@@ -122,14 +122,7 @@ Data is located in
 | Linux | `$XDG_DATA_HOME/macworp_desktop` (default `~/.local/share/macworp_desktop`) |
 | Windows | `%APPDATA%\CUBiMed.RUB\macworp_desktop` (`C:\Users\<user>\AppData\Roaming\CUBiMed.RUB\macworp_desktop`) |
 
-#### macOS
-Comming soon
-
-#### Linux
-Comming soon
-
-#### Windows
-Comming soon
+Installers (Windows per-user `.exe`, macOS Apple-silicon `.dmg`, Linux AppImage) are attached to each [release](https://github.com/cubimedrub/macworp/releases). They need Podman or Docker (Desktop) installed; the app checks this on first start. Installers are not code signed, so Windows and macOS warn on first start. Step-by-step instructions per OS: [docs/install.md](docs/install.md).
 
 ### Web
 Comming soon

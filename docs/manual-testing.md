@@ -64,5 +64,15 @@ Not automatable over SSH; run in the Windows VM's console. Context: `container-r
 2. `cd packages\desktop && dx run --desktop --args=-vvv`. Create a project, open its page, click **Open in file explorer**: Explorer opens the project folder (no `\\?\` form).
 3. Start a Container workflow with `sleep 600`. For the whole run keep clicking through the app: it must stay responsive (the earlier 100 % CPU freeze came from running the UI inside `block_on`). If it freezes, record the symptom, the log and `Get-Process` CPU, and add it to PLAN.md P7.
 
+## Desktop installers (release workflow)
+
+Nothing automated installs the bundles; check each by hand after a dry run (`Release` workflow, `workflow_dispatch`) or a `-rcN` tag.
+
+1. Download the artifact for the OS and compare with `SHA256SUMS`.
+2. **Windows (no admin account):** run the `.exe`; install must not ask for elevation, installs under `%LOCALAPPDATA%`, WebView2 present afterwards; SmartScreen "Run anyway" works; Start menu entry has the MAcWorP icon; uninstall removes it.
+3. **macOS (arm64):** open the `.dmg`, drag to Applications, first start blocked, right-click Open works, Dock icon is the MAcWorP icon.
+4. **Linux:** `chmod +x`, run the AppImage; window opens with the icon; on a host without FUSE `--appimage-extract-and-run` works.
+5. On each: the status bar shows the doctor result of the installed container engine, a `Container` workflow runs, the data folder from the README table is created.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

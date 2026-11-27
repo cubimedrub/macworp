@@ -1,0 +1,55 @@
+# Installing the MAcWorP desktop app
+
+Installers are attached to each [GitHub release](https://github.com/cubimedrub/macworp/releases) together with `SHA256SUMS`. Check the download with `sha256sum -c SHA256SUMS --ignore-missing` (Linux), `shasum -a 256 -c SHA256SUMS --ignore-missing` (macOS) or `Get-FileHash <file>` (Windows PowerShell, compare by eye).
+
+## Prerequisites (all systems)
+
+MAcWorP runs workflow engines inside containers, so it needs one container engine:
+
+* **Podman** (recommended) or **Docker** on Linux.
+* **Podman** (podman machine started) or **Docker Desktop** on macOS and Windows.
+
+On first start the app runs a self check (the *doctor*) and lists the result in the status bar and on the Settings page: engine found, version, API socket reachable, memory of the container VM, folders shared with the VM. Fix anything marked as a warning or error before starting a workflow; the messages name the fix. The same check is available on the command line with `macworp_worker doctor`. Details: [container-runtimes.md](container-runtimes.md).
+
+## The installers are not code signed
+
+Signing certificates are not affordable for this project, so Windows and macOS warn on first start. The files are built by the public release workflow (`.github/workflows/release.yml`) and can be checked against `SHA256SUMS`.
+
+### Windows (`macworp-desktop-<version>-windows-x86_64.exe`)
+
+1. Run the installer. It installs **per user**, no administrator rights needed. The WebView2 runtime is installed with it when missing.
+2. SmartScreen shows "Windows protected your PC": click **More info**, then **Run anyway**.
+3. Start MAcWorP from the Start menu.
+
+### macOS (`macworp-desktop-<version>-macos-arm64.dmg`, Apple silicon only)
+
+1. Open the `.dmg` and drag MAcWorP to Applications.
+2. The first start is blocked ("cannot be opened because the developer cannot be verified"). Either right-click the app, choose **Open**, then **Open** again, or run once:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/MAcWorP.app
+   ```
+3. Intel Macs are not covered by the release; build from source (see README).
+
+### Linux (`macworp-desktop-<version>-linux-x86_64.AppImage`)
+
+```bash
+chmod +x macworp-desktop-*.AppImage
+./macworp-desktop-*.AppImage
+```
+
+The AppImage needs the WebKitGTK runtime from the distribution (Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-0`; Fedora: `sudo dnf install webkit2gtk4.1`). On systems without FUSE 2 run it with `--appimage-extract-and-run`.
+
+## Server components
+
+Each release also publishes, with the same version tag:
+
+* container images `ghcr.io/cubimedrub/macworp-backend`, `macworp-web` and `macworp-worker`,
+* the standalone worker binary `macworp-worker-<version>-linux-{x86_64,arm64}`.
+
+Engine images (`macworp-nextflow`, `macworp-snakemake`, `macworp-cwl`) are published separately by the engine images workflow.
+
+## Making a release (maintainers)
+
+1. Set `[workspace.package] version` in `Cargo.toml`, add a `## <version>` section to `CHANGELOG.md`, merge to `dev`.
+2. Dry run: start the **Release** workflow by hand (`workflow_dispatch`). It builds everything and keeps it as workflow artifacts; nothing is published.
+3. Tag and push: `git tag v<version> && git push origin v<version>`. A suffix such as `v<version>-rc1` is published as a pre-release.

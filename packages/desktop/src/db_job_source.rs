@@ -23,6 +23,10 @@ pub struct DbJobSource {
     apptainer_cache: ReferenceDirectory,
     /// Folder of the shared CWL step cache
     cwl_cache: PathBuf,
+    /// The backend's storage root. A path stored relative to it (a local workflow folder below
+    /// it) is resolved against it at every claim, like a remote worker does with its mount.
+    /// `None` leaves paths as they are.
+    storage_directory: Option<PathBuf>,
 }
 
 fn source_error(error: impl std::fmt::Display) -> SourceError {
@@ -53,7 +57,17 @@ impl DbJobSource {
             reference_directory,
             apptainer_cache,
             cwl_cache,
+            storage_directory: None,
         }
+    }
+
+    /// Sets the storage root that relative paths of claimed jobs are resolved against.
+    ///
+    /// # Arguments
+    /// * `storage_directory` - the backend's storage root, absolute
+    pub fn with_storage_directory(mut self, storage_directory: PathBuf) -> Self {
+        self.storage_directory = Some(storage_directory);
+        self
     }
 
     /// Directory of the project a run belongs to, `None` if the project is gone or has no path
@@ -96,7 +110,7 @@ impl JobSource for DbJobSource {
                 };
                 match self.project_dir(&run).await? {
                     Some(project_dir) => {
-                        return Ok(Some(Job {
+                        let mut job = Job {
                             run_id: run.id,
                             project_dir,
                             reference_dir: std::path::absolute(self.reference_directory.get()).ok(),
@@ -104,7 +118,11 @@ impl JobSource for DbJobSource {
                             cwl_cache: std::path::absolute(&self.cwl_cache).ok(),
                             configuration: run.configuration,
                             progress: None,
-                        }));
+                        };
+                        if let Some(storage_directory) = &self.storage_directory {
+                            job.resolve_storage(storage_directory);
+                        }
+                        return Ok(Some(job));
                     }
                     None => {
                         self.finish_run(
@@ -223,10 +241,26 @@ mod tests {
     }
 
     async fn queue(db: &DatabaseConnection, user: i64, project: i64) -> i64 {
+        queue_with(db, user, project, WorkflowConfiguration::default()).await
+    }
+
+    /// Queues a run with the given configuration and returns its id.
+    ///
+    /// # Arguments
+    /// * `db` - database holding the project
+    /// * `user` - id of the user starting the run
+    /// * `project` - id of the project the run belongs to
+    /// * `configuration` - workflow configuration snapshot of the run
+    async fn queue_with(
+        db: &DatabaseConnection,
+        user: i64,
+        project: i64,
+        configuration: WorkflowConfiguration,
+    ) -> i64 {
         ActiveRun {
             project_id: Set(project),
             started_by: Set(Some(user)),
-            configuration: Set(WorkflowConfiguration::default()),
+            configuration: Set(configuration),
             parameters: Set(serde_json::Value::Object(Default::default())),
             comment: Set(String::new()),
             status: Set(RunStatus::Queued),
@@ -239,6 +273,46 @@ mod tests {
         .await
         .unwrap()
         .id
+    }
+
+    /// A local workflow folder below the storage root is stored relative to it; the claimed job
+    /// has it resolved against the root, and a folder outside the root stays as it is.
+    #[tokio::test]
+    async fn claim_resolves_local_workflow_against_the_storage_root() {
+        use macworp_core::workflow_configuration::source::Source;
+
+        let (db, user, project, dir) = setup().await;
+        let storage = dir.path().join("storage");
+        let source = DbJobSource::new(
+            db.clone(),
+            0,
+            ReferenceDirectory::new(PathBuf::from("reference")),
+            ReferenceDirectory::new(PathBuf::from("images")),
+            PathBuf::from("cwl"),
+        )
+        .with_storage_directory(storage.clone());
+
+        let outside = dir.path().join("picked");
+        for (stored, expected) in [
+            (
+                PathBuf::from("workflows/local/3"),
+                storage.join("workflows/local/3"),
+            ),
+            (outside.clone(), outside),
+        ] {
+            let mut configuration = WorkflowConfiguration::default();
+            let Source::Local(local) = configuration.source_mut() else {
+                panic!("the default source is local");
+            };
+            *local.location_mut() = stored;
+            queue_with(&db, user, project, configuration).await;
+
+            let mut job = source.claim().await.unwrap().unwrap();
+            let Source::Local(local) = job.configuration.source_mut() else {
+                panic!("the source stays local");
+            };
+            assert_eq!(local.location(), &expected);
+        }
     }
 
     #[tokio::test]

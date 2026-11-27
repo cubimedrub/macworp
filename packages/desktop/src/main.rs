@@ -296,6 +296,7 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
     // Single local user: workflows may live in any folder, picked in the native dialog
     *backend_config.allow_local_paths_mut() = true;
     *backend_config.storage_path_mut() = app_data_directory.display().to_string();
+    let storage_directory = backend_config.storage_directory();
     *backend_config.database_url_mut() = database_url.clone();
     *backend_config.secret_mut() = jwt_secret;
     *backend_config.interface_mut() = "127.0.0.1".to_string();
@@ -374,6 +375,7 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
         let reference_directory = settings.reference_directory();
         let apptainer_cache = settings.apptainer_cache();
         let cwl_cache = settings.cwl_cache();
+        let storage_directory = storage_directory.clone();
         let settings = settings.clone();
         let worker_slot = worker_slot.clone();
         let sleep_prevention = sleep_prevention.clone();
@@ -394,6 +396,7 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
                 reference_directory,
                 apptainer_cache,
                 cwl_cache,
+                storage_directory,
                 &settings,
                 sleep_prevention,
             )
@@ -465,6 +468,8 @@ type WorkerHandle = (watch::Sender<bool>, tokio::task::JoinHandle<()>);
 /// * `reference_directory` - live handle of the global reference data folder
 /// * `apptainer_cache` - live handle of the Snakemake image cache folder
 /// * `cwl_cache` - folder of the CWL step cache
+/// * `storage_directory` - the backend's storage root, against which paths stored relative to it
+///   (a local workflow folder below it) are resolved
 /// * `settings` - supplies the storage limits and the state directory for usage files; the
 ///   worker's stores are attached to it so limit changes apply live
 /// * `sleep_prevention` - the worker holds it while a run executes, so the computer stays awake
@@ -477,6 +482,7 @@ async fn start_worker(
     reference_directory: macworp_backend::reference_directory::ReferenceDirectory,
     apptainer_cache: macworp_backend::reference_directory::ReferenceDirectory,
     cwl_cache: std::path::PathBuf,
+    storage_directory: std::path::PathBuf,
     settings: &settings::Settings,
     sleep_prevention: Arc<macworp_worker::sleep_prevention::SleepPrevention>,
 ) -> Result<WorkerHandle, Error> {
@@ -503,13 +509,16 @@ async fn start_worker(
     };
     let executors = standard_executors(&runtimes).await;
     let worker = Worker::new(
-        Arc::new(DbJobSource::new(
-            db,
-            max_log_bytes,
-            reference_directory,
-            apptainer_cache,
-            cwl_cache,
-        )),
+        Arc::new(
+            DbJobSource::new(
+                db,
+                max_log_bytes,
+                reference_directory,
+                apptainer_cache,
+                cwl_cache,
+            )
+            .with_storage_directory(storage_directory),
+        ),
         executors,
         WorkerOptions::default(),
     )

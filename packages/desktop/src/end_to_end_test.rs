@@ -469,6 +469,7 @@ impl TestApp {
             worker_reference.clone(),
             macworp_backend::reference_directory::ReferenceDirectory::new(apptainer_cache.clone()),
             cwl_cache.clone(),
+            storage_directory.clone(),
             &settings,
             macworp_worker::sleep_prevention::SleepPrevention::system(),
         )

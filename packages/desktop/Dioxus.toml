@@ -1,4 +1,5 @@
 [application]
+name = "MAcWorP"
 
 [web.app]
 
@@ -23,3 +24,26 @@ script = []
 [bundle]
 publisher = "Core Unit Bioinformatics (CUBiMed.RUB)"
 identifier = "de.ruhr-uni-bochum.cubimed"
+short_description = "Run Nextflow, Snakemake and CWL workflows from a desktop app"
+category = "Science"
+icon = [
+    "icons/32x32.png",
+    "icons/128x128.png",
+    "icons/128x128@2x.png",
+    "icons/icon.icns",
+    "icons/icon.ico",
+]
+
+# Per-user install: no administrator rights needed.
+[bundle.windows]
+webview_install_mode = { EmbedBootstrapper = { silent = true } }
+
+[bundle.windows.nsis]
+install_mode = "CurrentUser"
+
+[bundle.macos]
+minimum_system_version = "12.0"
+bundle_name = "MAcWorP"
+# Ad-hoc signature only (no Developer ID): the app starts after the Gatekeeper bypass.
+signing_identity = "-"
+hardened_runtime = false

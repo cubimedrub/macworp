@@ -1,6 +1,6 @@
 [package]
 name = "macworp_desktop"
-version = "0.1.0"
+version.workspace = true
 authors = ["Dirk Winkelhardt <dirk.winkelhardt@rub.de>"]
 edition = "2021"
 publish = false

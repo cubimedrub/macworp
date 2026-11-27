@@ -12,6 +12,7 @@ mod errors;
 mod file;
 mod pages;
 mod router;
+mod search_path;
 mod runtime_status;
 mod settings;
 mod storage;
@@ -98,6 +99,8 @@ struct CommandLineInterface {
 ///
 /// Database is SQL
 fn main() -> Result<(), Error> {
+    // Before anything else: changes the environment, see `search_path`
+    search_path::extend_for_macos_app();
     let cli_args = CommandLineInterface::parse();
 
     if let Some(subcommand) = &cli_args.subcommand {

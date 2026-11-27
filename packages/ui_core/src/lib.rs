@@ -32,6 +32,6 @@ pub mod storage;
 mod timer;
 
 /// The common favicon
-pub const FAVICON: Asset = asset!("/assets/favicon.ico");
+pub const FAVICON: Asset = asset!("/assets/macworp-favicon.svg");
 /// Shared CSS
 pub const MAIN_CSS: Asset = asset!("/assets/sass/main.sass");

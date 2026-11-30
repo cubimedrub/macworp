@@ -75,6 +75,38 @@ pub struct UsableRuntime {
     pub info: RuntimeInfo,
 }
 
+/// What the probe found out about one runtime candidate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CandidateState {
+    /// The runtime answers and passed its checks, with its version
+    Usable {
+        /// Version as the runtime reported it
+        version: String,
+    },
+    /// The program was not found on `PATH`
+    NotInstalled {
+        /// Program name searched for
+        binary: String,
+        /// `PATH` the search used, `None` if the variable is not set
+        searched: Option<String>,
+    },
+    /// The program exists but the runtime does not answer or failed a check (stopped machine,
+    /// daemon not running, version too old)
+    Unreachable {
+        /// Why, in the runtime's own words
+        reason: String,
+    },
+}
+
+/// One runtime candidate and what the probe made of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    /// Which runtime
+    pub kind: RuntimeKind,
+    /// Its state
+    pub state: CandidateState,
+}
+
 /// Result of probing the host for usable container runtimes.
 #[derive(Debug)]
 pub struct DoctorReport {
@@ -82,6 +114,8 @@ pub struct DoctorReport {
     pub checks: Vec<Check>,
     /// Usable runtimes in preference order (podman, docker, wslc)
     pub runtimes: Vec<UsableRuntime>,
+    /// Every candidate that was probed, usable or not, in preference order
+    pub candidates: Vec<Candidate>,
 }
 
 impl DoctorReport {
@@ -337,6 +371,7 @@ pub async fn doctor(preference: RuntimePreference) -> DoctorReport {
 pub async fn doctor_with(candidates: Vec<Arc<dyn ContainerRuntime>>) -> DoctorReport {
     let mut checks = Vec::new();
     let mut runtimes = Vec::new();
+    let mut probed = Vec::new();
     // Failed candidates only warn as long as another one works, decided at the end.
     let mut failed_indices = Vec::new();
 
@@ -344,6 +379,16 @@ pub async fn doctor_with(candidates: Vec<Arc<dyn ContainerRuntime>>) -> DoctorRe
         let kind = runtime.kind();
         match runtime.info().await {
             Err(error) => {
+                let state = match &error {
+                    RuntimeError::NotFound(binary) => CandidateState::NotInstalled {
+                        binary: binary.clone(),
+                        searched: std::env::var("PATH").ok(),
+                    },
+                    other => CandidateState::Unreachable {
+                        reason: other.to_string(),
+                    },
+                };
+                probed.push(Candidate { kind, state });
                 failed_indices.push(checks.len());
                 checks.push(Check {
                     name: kind.to_string(),
@@ -353,9 +398,21 @@ pub async fn doctor_with(candidates: Vec<Arc<dyn ContainerRuntime>>) -> DoctorRe
             }
             Ok(info) => {
                 let own = checks_for(&info);
-                if own.iter().any(|check| check.status == CheckStatus::Fail) {
+                if let Some(failed) = own.iter().find(|check| check.status == CheckStatus::Fail) {
+                    probed.push(Candidate {
+                        kind,
+                        state: CandidateState::Unreachable {
+                            reason: failed.message.clone(),
+                        },
+                    });
                     failed_indices.extend(checks.len()..checks.len() + own.len());
                 } else {
+                    probed.push(Candidate {
+                        kind,
+                        state: CandidateState::Usable {
+                            version: info.version.clone(),
+                        },
+                    });
                     runtimes.push(UsableRuntime { runtime, info });
                 }
                 checks.extend(own);
@@ -378,7 +435,11 @@ pub async fn doctor_with(candidates: Vec<Arc<dyn ContainerRuntime>>) -> DoctorRe
         }
     }
 
-    let mut report = DoctorReport { checks, runtimes };
+    let mut report = DoctorReport {
+        checks,
+        runtimes,
+        candidates: probed,
+    };
     let engines = report.engines_check();
     let apparmor = report
         .apparmor_check(
@@ -779,6 +840,9 @@ mod tests {
     use super::*;
     use crate::container_runtime::runtime::BoxFuture;
 
+    /// Marker error text that makes `Mock::info` answer `NotFound`
+    const NOT_FOUND: &str = "<not found>";
+
     #[derive(Debug)]
     struct Mock {
         kind: RuntimeKind,
@@ -805,6 +869,14 @@ mod tests {
             })
         }
 
+        fn not_found(kind: RuntimeKind) -> Arc<dyn ContainerRuntime> {
+            Arc::new(Self {
+                kind,
+                result: Err(NOT_FOUND.to_string()),
+                probe: Ok(()),
+            })
+        }
+
         fn down(kind: RuntimeKind) -> Arc<dyn ContainerRuntime> {
             Arc::new(Self {
                 kind,
@@ -824,6 +896,9 @@ mod tests {
         fn info(&self) -> BoxFuture<'_, Result<RuntimeInfo, RuntimeError>> {
             let result = match &self.result {
                 Ok(info) => Ok(info.clone()),
+                Err(stderr) if stderr == NOT_FOUND => {
+                    Err(RuntimeError::NotFound("mock".to_string()))
+                }
                 Err(stderr) => Err(RuntimeError::Failed {
                     binary: PathBuf::from("mock").display().to_string(),
                     status: "exit status: 1".to_string(),
@@ -840,6 +915,39 @@ mod tests {
             });
             Box::pin(async move { result })
         }
+    }
+
+    #[tokio::test]
+    async fn candidates_tell_stopped_from_missing_from_usable() {
+        let report = doctor_with(vec![
+            Mock::down(RuntimeKind::Podman),
+            Mock::ok(RuntimeKind::Docker, "27.1.1", true),
+            Mock::not_found(RuntimeKind::Wslc),
+        ])
+        .await;
+        let states: Vec<_> = report
+            .candidates
+            .iter()
+            .map(|candidate| (candidate.kind, candidate.state.clone()))
+            .collect();
+        assert_eq!(states.len(), 3);
+        assert!(matches!(
+            &states[0],
+            (RuntimeKind::Podman, CandidateState::Unreachable { reason }) if reason.contains("daemon unreachable")
+        ));
+        assert_eq!(
+            states[1],
+            (
+                RuntimeKind::Docker,
+                CandidateState::Usable {
+                    version: "27.1.1".to_string()
+                }
+            )
+        );
+        assert!(matches!(
+            &states[2],
+            (RuntimeKind::Wslc, CandidateState::NotInstalled { binary, .. }) if binary == "mock"
+        ));
     }
 
     #[test]

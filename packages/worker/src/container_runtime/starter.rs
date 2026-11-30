@@ -42,17 +42,45 @@ impl EngineStart {
         machines: &[Machine],
         docker_desktop: bool,
     ) -> Option<Self> {
+        Self::plan_all(kinds, system, machines, docker_desktop)
+            .into_iter()
+            .next()
+            .map(|(_, start)| start)
+    }
+
+    /// Everything that can be started, one entry per runtime, in preference order (podman,
+    /// docker). Same rules as [`Self::plan`]; the caller decides which of these runtimes is
+    /// really stopped (a runtime that already answers needs no start).
+    ///
+    /// # Arguments
+    /// * `kinds` - runtimes the user allows, see `RuntimePreference`
+    /// * `system` - the host
+    /// * `machines` - podman machines, see [`Machine::parse_list`]
+    /// * `docker_desktop` - whether Docker Desktop is installed
+    pub fn plan_all(
+        kinds: &[RuntimeKind],
+        system: HostSystem,
+        machines: &[Machine],
+        docker_desktop: bool,
+    ) -> Vec<(RuntimeKind, Self)> {
+        let mut plans = Vec::new();
         if system == HostSystem::Linux {
-            return None;
+            return plans;
         }
         if kinds.contains(&RuntimeKind::Podman)
             && let Some(machine) = machines.iter().find(|machine| !machine.running)
         {
-            return Some(Self::PodmanMachine {
-                name: machine.name.clone(),
-            });
+            plans.push((
+                RuntimeKind::Podman,
+                Self::PodmanMachine {
+                    name: machine.name.clone(),
+                },
+            ));
         }
-        (kinds.contains(&RuntimeKind::Docker) && docker_desktop).then_some(Self::DockerDesktop)
+        if kinds.contains(&RuntimeKind::Docker) && docker_desktop {
+            plans.push((RuntimeKind::Docker, Self::DockerDesktop));
+        }
+        plans
     }
 
     /// Plans for this computer by looking at the podman machines and at Docker Desktop.
@@ -60,9 +88,22 @@ impl EngineStart {
     /// # Arguments
     /// * `kinds` - runtimes the user allows
     pub async fn detect(kinds: &[RuntimeKind]) -> Option<Self> {
+        Self::detect_all(kinds)
+            .await
+            .into_iter()
+            .next()
+            .map(|(_, start)| start)
+    }
+
+    /// Like [`Self::plan_all`] for this computer: looks at the podman machines and at Docker
+    /// Desktop.
+    ///
+    /// # Arguments
+    /// * `kinds` - runtimes the user allows
+    pub async fn detect_all(kinds: &[RuntimeKind]) -> Vec<(RuntimeKind, Self)> {
         let system = HostSystem::current();
         if system == HostSystem::Linux {
-            return None;
+            return Vec::new();
         }
         let machines = if kinds.contains(&RuntimeKind::Podman) {
             Machine::list().await
@@ -75,7 +116,7 @@ impl EngineStart {
                     .run("docker", &["desktop".into(), "--help".into()])
                     .await
                     .is_ok());
-        Self::plan(kinds, system, &machines, docker_desktop)
+        Self::plan_all(kinds, system, &machines, docker_desktop)
     }
 
     /// Name of the engine for the button and the dialog.
@@ -230,6 +271,37 @@ mod tests {
         assert_eq!(
             EngineStart::plan(&[RuntimeKind::Wslc], HostSystem::Windows, &stopped, true),
             None
+        );
+    }
+
+    #[test]
+    fn plans_one_start_per_runtime() {
+        let both = [RuntimeKind::Podman, RuntimeKind::Docker];
+        let stopped = [machine("m", false)];
+        assert_eq!(
+            EngineStart::plan_all(&both, HostSystem::MacOs, &stopped, true),
+            vec![
+                (
+                    RuntimeKind::Podman,
+                    EngineStart::PodmanMachine { name: "m".into() }
+                ),
+                (RuntimeKind::Docker, EngineStart::DockerDesktop),
+            ]
+        );
+        // Only Docker Desktop to start when the machine runs
+        assert_eq!(
+            EngineStart::plan_all(&both, HostSystem::Windows, &[machine("m", true)], true),
+            vec![(RuntimeKind::Docker, EngineStart::DockerDesktop)]
+        );
+        // The user's choice of runtime limits the list
+        assert_eq!(
+            EngineStart::plan_all(&[RuntimeKind::Podman], HostSystem::MacOs, &stopped, true).len(),
+            1
+        );
+        assert!(EngineStart::plan_all(&both, HostSystem::Linux, &stopped, true).is_empty());
+        assert!(
+            EngineStart::plan_all(&[RuntimeKind::Wslc], HostSystem::Windows, &stopped, true)
+                .is_empty()
         );
     }
 

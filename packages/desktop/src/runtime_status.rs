@@ -1,13 +1,14 @@
 use std::sync::{Arc, OnceLock};
 
-use macworp_backend::runtime_control::{BoxFuture, RuntimeControl};
+use macworp_backend::runtime_control::{BoxFuture, RuntimeControl, StartError};
 use macworp_core::runtime_status::{
-    MemoryFix, RuntimeStatus, SleepStatus, StartOffer, StatusCheck, StatusLevel,
+    MemoryFix, RuntimeEntry, RuntimeState, RuntimeStatus, SleepStatus, StartOffer, StatusCheck,
+    StatusLevel,
 };
 use macworp_core::workflow_configuration::engine::Engine;
 use macworp_worker::container_runtime::{
-    doctor, Check, CheckStatus, ContainerRuntime, DoctorReport, EngineStart, MemoryAdjustment,
-    MemoryRange, RuntimeInfo, RuntimePreference,
+    doctor, Candidate, CandidateState, Check, CheckStatus, ContainerRuntime, DoctorReport,
+    EngineStart, MemoryAdjustment, MemoryRange, RuntimeInfo, RuntimeKind, RuntimePreference,
 };
 use macworp_worker::sleep_prevention::SleepPrevention;
 use tokio::sync::watch;
@@ -93,20 +94,56 @@ pub async fn memory_fix(report: &DoctorReport) -> Option<MemoryFix> {
     })
 }
 
-/// The offer to start a stopped container engine, `None` when a runtime answers or there is
-/// nothing the app can start.
+/// Every runtime the doctor looked for with its state in plain words. A runtime that does not
+/// answer is `Stopped` (with an offer to start it) when the app knows how to start it.
 ///
 /// # Arguments
-/// * `report` - the doctor report the status is built from
-pub async fn start_offer(report: &DoctorReport) -> Option<StartOffer> {
-    if report.is_ok() {
-        return None;
-    }
-    let start = EngineStart::detect(&preference().kinds()).await?;
-    Some(StartOffer {
-        name: start.name(),
-        impact: start.impact().to_string(),
-    })
+/// * `candidates` - what the doctor found out about each runtime
+/// * `starts` - what the app can start on this computer, see [`EngineStart::detect_all`]
+pub fn runtime_entries(
+    candidates: &[Candidate],
+    starts: &[(RuntimeKind, EngineStart)],
+) -> Vec<RuntimeEntry> {
+    candidates
+        .iter()
+        .map(|candidate| {
+            let name = candidate.kind.to_string();
+            let start = starts
+                .iter()
+                .find(|(kind, _)| *kind == candidate.kind)
+                .map(|(_, start)| start);
+            let (state, detail, start_offer) = match (&candidate.state, start) {
+                (CandidateState::Usable { version }, _) => {
+                    (RuntimeState::Usable, version.clone(), None)
+                }
+                (CandidateState::Unreachable { reason }, Some(start)) => (
+                    RuntimeState::Stopped,
+                    format!("{} is not running ({reason})", start.name()),
+                    Some(StartOffer {
+                        name: start.name(),
+                        impact: start.impact().to_string(),
+                    }),
+                ),
+                (CandidateState::Unreachable { reason }, None) => {
+                    (RuntimeState::Unreachable, reason.clone(), None)
+                }
+                (CandidateState::NotInstalled { binary, searched }, _) => (
+                    RuntimeState::NotInstalled,
+                    match searched {
+                        Some(path) => format!("`{binary}` not found on PATH ({path})"),
+                        None => format!("`{binary}` not found, PATH is not set"),
+                    },
+                    None,
+                ),
+            };
+            RuntimeEntry {
+                name,
+                state,
+                detail,
+                start_offer,
+            }
+        })
+        .collect()
 }
 
 /// The status of a doctor report with the things the UI can offer (more memory, starting).
@@ -116,8 +153,25 @@ pub async fn start_offer(report: &DoctorReport) -> Option<StartOffer> {
 pub async fn status_of(report: &DoctorReport) -> RuntimeStatus {
     let mut status = to_status(report);
     status.memory_fix = memory_fix(report).await;
-    status.start_offer = start_offer(report).await;
+    let starts = if report
+        .candidates
+        .iter()
+        .any(|candidate| !matches!(candidate.state, CandidateState::Usable { .. }))
+    {
+        EngineStart::detect_all(&preference().kinds()).await
+    } else {
+        Vec::new()
+    };
+    status.runtimes = runtime_entries(&report.candidates, &starts);
     status
+}
+
+/// Kinds of the runtimes, to compare two sets.
+///
+/// # Arguments
+/// * `runtimes` - usable container runtimes
+fn kinds_of(runtimes: &[Arc<dyn ContainerRuntime>]) -> Vec<RuntimeKind> {
+    runtimes.iter().map(|runtime| runtime.kind()).collect()
 }
 
 /// What MAcWorP keeps on disk and the container VM must see: name for messages and path. Asked
@@ -168,13 +222,13 @@ impl DesktopRuntime {
     async fn checked(&self) -> RuntimeStatus {
         let (status, runtimes) = check(&self.folders).await;
         if runtimes.is_some() {
-            // Only the first appearance matters: a worker that runs keeps its runtimes
+            // The embedded worker is replaced when the set of usable runtimes changes
             self.runtimes.send_if_modified(|current| {
-                if current.is_none() {
+                if current.as_ref().map(|c| kinds_of(c)) == runtimes.as_ref().map(|r| kinds_of(r)) {
+                    false
+                } else {
                     *current = runtimes;
                     true
-                } else {
-                    false
                 }
             });
         }
@@ -182,12 +236,32 @@ impl DesktopRuntime {
         status
     }
 
-    /// Starts the stopped engine, then checks again.
-    async fn start_engine(&self) -> Result<RuntimeStatus, String> {
-        let start = EngineStart::detect(&preference().kinds())
+    /// Starts one stopped engine, also while another runtime works, then checks again.
+    ///
+    /// # Arguments
+    /// * `runtime` - program name of the runtime to start, as listed in the status
+    async fn start_engine(&self, runtime: String) -> Result<RuntimeStatus, StartError> {
+        let stopped = self
+            .status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .runtimes
+            .iter()
+            .any(|entry| entry.name == runtime && entry.state == RuntimeState::Stopped);
+        let not_stopped = || StartError::NotStopped(format!("{runtime} is not stopped"));
+        if !stopped {
+            return Err(not_stopped());
+        }
+        let start = EngineStart::detect_all(&preference().kinds())
             .await
-            .ok_or("There is no container engine the app can start")?;
-        start.start().await.map_err(|error| error.to_string())?;
+            .into_iter()
+            .find(|(kind, _)| kind.to_string() == runtime)
+            .map(|(_, start)| start)
+            .ok_or_else(not_stopped)?;
+        start
+            .start()
+            .await
+            .map_err(|error| StartError::Failed(error.to_string()))?;
         Ok(self.checked().await)
     }
 
@@ -235,8 +309,8 @@ impl RuntimeControl for DesktopRuntime {
             .clone()
     }
 
-    fn start(&self) -> BoxFuture<'_, Result<RuntimeStatus, String>> {
-        Box::pin(self.start_engine())
+    fn start(&self, runtime: String) -> BoxFuture<'_, Result<RuntimeStatus, StartError>> {
+        Box::pin(self.start_engine(runtime))
     }
 
     fn adjust_memory(&self, mebibytes: u64) -> BoxFuture<'_, Result<RuntimeStatus, String>> {
@@ -298,7 +372,7 @@ fn from_parts(
             .collect(),
         unavailable_engines,
         memory_fix: None,
-        start_offer: None,
+        runtimes: Vec::new(),
     }
 }
 
@@ -410,13 +484,101 @@ mod tests {
     async fn start_button_starts_the_real_engine() {
         let folders: Folders = Arc::new(Vec::new);
         let (status, runtimes) = super::check(&folders).await;
-        println!("before: ok={} offer={:?}", status.ok, status.start_offer);
+        println!("before: ok={} runtimes={:?}", status.ok, status.runtimes);
+        let stopped = status
+            .runtimes
+            .iter()
+            .find(|entry| entry.state == RuntimeState::Stopped)
+            .expect("no stopped runtime to start")
+            .name
+            .clone();
         let (sender, mut receiver) = watch::channel(runtimes);
         let runtime = DesktopRuntime::new(status, sender, folders);
-        let after = runtime.start().await.unwrap();
-        println!("after: ok={} offer={:?}", after.ok, after.start_offer);
+        let after = runtime.start(stopped).await.unwrap();
+        println!("after: ok={} runtimes={:?}", after.ok, after.runtimes);
         assert!(after.ok);
         // The embedded worker would be told now
         assert!(receiver.borrow_and_update().is_some());
+    }
+
+    fn candidate(kind: RuntimeKind, state: CandidateState) -> Candidate {
+        Candidate { kind, state }
+    }
+
+    /// A stopped Podman machine is listed with its reason and an offer next to a working Docker;
+    /// a runtime that is not installed gets no offer, only where it was searched.
+    #[test]
+    fn entries_list_every_runtime_with_state_and_offer() {
+        let candidates = [
+            candidate(
+                RuntimeKind::Podman,
+                CandidateState::Unreachable {
+                    reason: "connection refused".into(),
+                },
+            ),
+            candidate(
+                RuntimeKind::Docker,
+                CandidateState::Usable {
+                    version: "29.9.3".into(),
+                },
+            ),
+            candidate(
+                RuntimeKind::Wslc,
+                CandidateState::NotInstalled {
+                    binary: "wslc".into(),
+                    searched: Some("/usr/bin".into()),
+                },
+            ),
+        ];
+        let starts = [(
+            RuntimeKind::Podman,
+            EngineStart::PodmanMachine {
+                name: "default".into(),
+            },
+        )];
+        let entries = runtime_entries(&candidates, &starts);
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].name, "podman");
+        assert_eq!(entries[0].state, RuntimeState::Stopped);
+        assert!(entries[0].detail.contains("connection refused"));
+        assert_eq!(
+            entries[0].start_offer.as_ref().map(|o| o.name.as_str()),
+            Some("podman machine default")
+        );
+        assert_eq!(entries[1].state, RuntimeState::Usable);
+        assert_eq!(entries[1].detail, "29.9.3");
+        assert!(entries[1].start_offer.is_none());
+        assert_eq!(entries[2].state, RuntimeState::NotInstalled);
+        assert!(entries[2].detail.contains("/usr/bin"));
+        assert!(entries[2].start_offer.is_none());
+    }
+
+    /// A runtime that does not answer and cannot be started from the app is only unreachable,
+    /// and a working runtime never gets an offer even when a start is planned for it.
+    #[test]
+    fn entries_without_a_start_are_unreachable_and_usable_ones_get_no_offer() {
+        let candidates = [
+            candidate(
+                RuntimeKind::Docker,
+                CandidateState::Unreachable {
+                    reason: "daemon down".into(),
+                },
+            ),
+            candidate(
+                RuntimeKind::Podman,
+                CandidateState::Usable {
+                    version: "6.1.4".into(),
+                },
+            ),
+        ];
+        let starts = [(
+            RuntimeKind::Podman,
+            EngineStart::PodmanMachine { name: "m".into() },
+        )];
+        let entries = runtime_entries(&candidates, &starts);
+        assert_eq!(entries[0].state, RuntimeState::Unreachable);
+        assert!(entries[0].start_offer.is_none());
+        assert_eq!(entries[1].state, RuntimeState::Usable);
+        assert!(entries[1].start_offer.is_none());
     }
 }

@@ -12,6 +12,16 @@ use macworp_core::{
 /// Boxed future, so the control can be used as a trait object.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+/// Why a runtime could not be started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StartError {
+    /// The named runtime is unknown or not stopped (it works, is missing, or cannot be started
+    /// from the app)
+    NotStopped(String),
+    /// Starting was tried and failed
+    Failed(String),
+}
+
 /// The container runtime of the machine the backend runs on.
 pub trait RuntimeControl: Send + Sync {
     /// The status as last checked, no new check.
@@ -23,8 +33,11 @@ pub trait RuntimeControl: Send + Sync {
     /// Engines no usable runtime can run, as of the last check: runs of these are rejected.
     fn unavailable_engines(&self) -> Vec<Engine>;
 
-    /// Starts the stopped container engine and returns the status once it answers.
-    fn start(&self) -> BoxFuture<'_, Result<RuntimeStatus, String>>;
+    /// Starts one stopped container engine and returns the status once it answers.
+    ///
+    /// # Arguments
+    /// * `runtime` - program name of the runtime to start, `RuntimeEntry::name`
+    fn start(&self, runtime: String) -> BoxFuture<'_, Result<RuntimeStatus, StartError>>;
 
     /// Changes the memory of the container VM, restarting it, and returns the status
     /// afterwards. The caller makes sure no run is active.

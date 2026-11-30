@@ -145,6 +145,50 @@ pub struct StartOffer {
     pub impact: String,
 }
 
+/// What the check found out about one container runtime.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RuntimeState {
+    /// Answers and passed its checks
+    Usable,
+    /// Installed, but the engine is not running and the app can start it
+    Stopped,
+    /// Installed, but does not answer or failed a check, the app cannot start it
+    Unreachable,
+    /// The program was not found
+    NotInstalled,
+}
+
+/// One container runtime the check looked for, with its state in plain words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeEntry {
+    /// Program name, also what `StartEngineRequest::runtime` names (`podman`, `docker`, `wslc`)
+    pub name: String,
+    /// State of the runtime
+    pub state: RuntimeState,
+    /// Version when usable, the reason otherwise (error text, folders searched)
+    pub detail: String,
+    /// What starting would do, set when the state is `Stopped`
+    pub start_offer: Option<StartOffer>,
+}
+
+impl RuntimeEntry {
+    /// Where to get the runtime, `None` for `wslc`, which comes with WSL.
+    pub fn install_url(&self) -> Option<&'static str> {
+        match self.name.as_str() {
+            "podman" => Some("https://podman.io/docs/installation"),
+            "docker" => Some("https://docs.docker.com/get-started/get-docker/"),
+            _ => None,
+        }
+    }
+}
+
+/// Body of the request to start a stopped container engine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartEngineRequest {
+    /// Runtime to start, `RuntimeEntry::name` of an entry in the state `Stopped`
+    pub runtime: String,
+}
+
 /// Snapshot of the container runtime check of the machine the backend runs on (desktop).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RuntimeStatus {
@@ -161,8 +205,8 @@ pub struct RuntimeStatus {
     /// The memory of the container VM can be changed (Settings): its limits, `None` if the
     /// platform cannot change it
     pub memory_fix: Option<MemoryFix>,
-    /// No runtime answers and one can be started from the app, `None` otherwise
-    pub start_offer: Option<StartOffer>,
+    /// Every runtime the check looked for, usable or not, in preference order
+    pub runtimes: Vec<RuntimeEntry>,
 }
 
 impl RuntimeStatus {
@@ -259,7 +303,7 @@ mod tests {
             checks: vec![],
             unavailable_engines: vec![],
             memory_fix: None,
-            start_offer: None,
+            runtimes: vec![],
         }
     }
 

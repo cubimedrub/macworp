@@ -8,10 +8,13 @@ use axum::{
 };
 use macworp_core::{
     routing::RuntimeRouting,
-    runtime_status::{AdjustMemoryRequest, RuntimeStatus, SleepStatus},
+    runtime_status::{AdjustMemoryRequest, RuntimeStatus, SleepStatus, StartEngineRequest},
 };
 
-use crate::{authentication::middleware::RequireUser, models::RunTable, state::State};
+use crate::{
+    authentication::middleware::RequireUser, models::RunTable, runtime_control::StartError,
+    state::State,
+};
 
 /// The container runtime of the machine the backend runs on, for the desktop app. Answers 404 when
 /// the embedding application provides no [`crate::runtime_control::RuntimeControl`].
@@ -52,16 +55,24 @@ impl RuntimeController {
         Ok(Json(Self::control(&state)?.refresh().await))
     }
 
-    /// Starts the stopped container engine.
+    /// Starts one stopped container engine, also while another runtime works. Refused (409)
+    /// while runs are queued or running: starting an engine can change what the worker uses, and
+    /// Docker Desktop opening is slow.
     async fn start(
         AxumState(state): AxumState<Arc<State>>,
         _user: RequireUser,
+        Json(request): Json<StartEngineRequest>,
     ) -> Result<Json<RuntimeStatus>, (StatusCode, String)> {
-        Self::control(&state)?
-            .start()
+        let control = Self::control(&state)?;
+        Self::refuse_while_runs_are_active(&state).await?;
+        control
+            .start(request.runtime)
             .await
             .map(Json)
-            .map_err(|message| (StatusCode::BAD_GATEWAY, message))
+            .map_err(|error| match error {
+                StartError::NotStopped(message) => (StatusCode::BAD_REQUEST, message),
+                StartError::Failed(message) => (StatusCode::BAD_GATEWAY, message),
+            })
     }
 
     /// Changes the memory of the container VM. Refused (409) while runs are queued or running:
@@ -72,6 +83,19 @@ impl RuntimeController {
         Json(request): Json<AdjustMemoryRequest>,
     ) -> Result<Json<RuntimeStatus>, (StatusCode, String)> {
         let control = Self::control(&state)?;
+        Self::refuse_while_runs_are_active(&state).await?;
+        control
+            .adjust_memory(request.mebibytes)
+            .await
+            .map(Json)
+            .map_err(|message| (StatusCode::BAD_GATEWAY, message))
+    }
+
+    /// Answers 409 while runs are queued or running.
+    ///
+    /// # Arguments
+    /// * `state` - the application state
+    async fn refuse_while_runs_are_active(state: &State) -> Result<(), (StatusCode, String)> {
         let active = RunTable::active_count(state.db())
             .await
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
@@ -82,11 +106,7 @@ impl RuntimeController {
                     .to_string(),
             ));
         }
-        control
-            .adjust_memory(request.mebibytes)
-            .await
-            .map(Json)
-            .map_err(|message| (StatusCode::BAD_GATEWAY, message))
+        Ok(())
     }
 
     /// The control the embedding application provided.

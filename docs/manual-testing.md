@@ -74,5 +74,14 @@ Nothing automated installs the bundles; check each by hand after a dry run (`Rel
 4. **Linux:** `chmod +x`, run the AppImage; window opens with the icon; on a host without FUSE `--appimage-extract-and-run` works.
 5. On each: the status bar shows the doctor result of the installed container engine, a `Container` workflow runs, the data folder from the README table is created.
 
+## Starting a stopped engine next to a working one
+Rules under test: the runtime details list every runtime with its state; a stopped runtime has a Start button even while another works; no button for a runtime that is not installed; the worker uses the started runtime without restarting the app.
+1. Mac: Docker Desktop running, `podman machine stop`. Start the app: the status bar badge shows Docker; open it: Podman is listed as *stopped* with the reason and "Start podman machine ...".
+2. Click Start: spinner, then Podman is *in use* and the badge lists both. A Snakemake or Nextflow run works.
+3. With a run active the button answers "Workflows are running..." (409), nothing starts.
+4. Reverse: quit Docker Desktop, Podman running: Docker is *stopped* with a Start button.
+5. Rename the `podman` binary away from `PATH`: Podman is *not installed* with the searched `PATH` and an install link, no Start button.
+6. Record host and date in `container-runtimes.md` "Starting a stopped engine".
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

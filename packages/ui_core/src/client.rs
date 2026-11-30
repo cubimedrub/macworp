@@ -23,7 +23,7 @@ use macworp_core::{
         UserResponse, UserSummaryResponse, WorkflowIntegrationResponse, WorkflowSchemasResponse,
     },
     routing::*,
-    runtime_status::{AdjustMemoryRequest, RuntimeStatus, SleepStatus},
+    runtime_status::{AdjustMemoryRequest, RuntimeStatus, SleepStatus, StartEngineRequest},
     workflow_configuration::WorkflowConfiguration,
 };
 
@@ -223,13 +223,21 @@ impl<'a> RuntimeClient<'a> {
             .map_err(Error::Request)
     }
 
-    /// Starts the stopped container engine. Takes a while: no request timeout applies. A failure
-    /// comes back as its plain message.
+    /// Starts one stopped container engine. Takes a while: no request timeout applies. A refusal
+    /// (runs are active, the runtime is not stopped) or failure comes back as its plain message.
     ///
     /// # Arguments
     /// * `jwt` - token of the logged in user
-    pub async fn start(&self, jwt: &str) -> Result<RuntimeStatus, Error> {
-        self.post_plain(RuntimeRouting::START_PATH, jwt, None).await
+    /// * `runtime` - name of the runtime to start, as listed in the status
+    pub async fn start(&self, jwt: &str, runtime: &str) -> Result<RuntimeStatus, Error> {
+        self.post_plain(
+            RuntimeRouting::START_PATH,
+            jwt,
+            Some(StartEngineRequest {
+                runtime: runtime.to_string(),
+            }),
+        )
+        .await
     }
 
     /// Changes the memory of the container VM, which restarts it. Takes a while: no request
@@ -253,11 +261,11 @@ impl<'a> RuntimeClient<'a> {
     /// * `path` - route below the controller
     /// * `jwt` - token of the logged in user
     /// * `body` - JSON body, if the route takes one
-    async fn post_plain(
+    async fn post_plain<B: serde::Serialize>(
         &self,
         path: &str,
         jwt: &str,
-        body: Option<AdjustMemoryRequest>,
+        body: Option<B>,
     ) -> Result<RuntimeStatus, Error> {
         let mut request = reqwest::Client::new().post(self.url(path)).header(
             http::header::AUTHORIZATION,

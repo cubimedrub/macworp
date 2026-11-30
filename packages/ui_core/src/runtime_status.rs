@@ -5,7 +5,7 @@ use macworp_core::{
 };
 
 pub use macworp_core::runtime_status::{
-    MemoryFix, RuntimeStatus, SleepStatus, StatusCheck, StatusLevel,
+    MemoryFix, RuntimeEntry, RuntimeState, RuntimeStatus, SleepStatus, StatusCheck, StatusLevel,
 };
 
 /// Short tag of a check result.
@@ -74,10 +74,11 @@ pub struct RuntimeStatusHandle {
     pub refreshing: Signal<bool>,
     /// Re-runs the check and updates `status`
     pub refresh: Callback<()>,
-    /// Starts the stopped container engine; the platform refreshes `status` afterwards
-    pub start_engine: Callback<()>,
-    /// The engine is starting, this takes a while
-    pub starting: Signal<bool>,
+    /// Starts the stopped container engine of the named runtime (`RuntimeEntry::name`); the
+    /// platform refreshes `status` afterwards
+    pub start_engine: Callback<String>,
+    /// Name of the runtime whose engine is starting (this takes a while), `None` otherwise
+    pub starting: Signal<Option<String>>,
     /// Why the engine did not start, `None` otherwise
     pub start_error: Signal<Option<String>>,
     /// Sets the memory of the container VM (mebibytes) and restarts it; the platform refreshes
@@ -169,7 +170,7 @@ pub fn RuntimeStatusBar() -> Element {
                                 {status.unavailable_engines.iter().map(|e| e.to_string()).collect::<Vec<_>>().join(", ")}
                             }
                         }
-                        StartEnginePanel {}
+                        RuntimeList {}
                         if status.memory_fix.is_some() && status.checks.iter().any(|c| c.name == "memory" && c.level == StatusLevel::Warn) {
                             p {
                                 class: "alert alert-warning",
@@ -204,39 +205,98 @@ pub fn RuntimeStatusBar() -> Element {
     }
 }
 
-/// Offer to start a stopped container engine (a podman machine, Docker Desktop) with a button.
-/// Renders nothing without a [`RuntimeStatusHandle`] or when there is nothing to start.
+/// Every container runtime the check looked for with its state in plain words, and a button to
+/// start each stopped one, also while another runtime works. Renders nothing without a
+/// [`RuntimeStatusHandle`] or without entries.
 #[component]
-pub fn StartEnginePanel() -> Element {
+pub fn RuntimeList() -> Element {
     let Some(handle) = try_use_context::<RuntimeStatusHandle>() else {
         return rsx! {};
     };
-    let Some(offer) = handle.status.read().start_offer.clone() else {
+    let status = handle.status.read().clone();
+    if status.runtimes.is_empty() {
         return rsx! {};
-    };
-    let busy = *handle.starting.read();
+    }
+    let starting = handle.starting.read().clone();
+    let error = handle.start_error.read().clone();
+    let nothing_works = !status.ok;
     rsx! {
-        div {
-            class: "alert alert-warning",
-            role: "group",
-            h6 { class: "alert-heading", "The container engine is not running" }
-            p { class: "mb-2", "Workflows cannot run until it is started. {offer.impact}" }
-            if let Some(message) = handle.start_error.read().clone() {
-                p { class: "mb-2 text-danger", "{message}" }
+        if nothing_works && status.runtimes.iter().any(|entry| entry.state == RuntimeState::Stopped) {
+            div {
+                class: "alert alert-warning",
+                role: "alert",
+                h6 { class: "alert-heading", "The container engine is not running" }
+                "Workflows cannot run until it is started."
             }
-            button {
-                r#type: "button",
-                class: "btn btn-warning",
-                disabled: busy,
-                onclick: move |_| handle.start_engine.call(()),
-                if busy {
-                    span { class: "spinner-border spinner-border-sm me-2", role: "status" }
-                    "Starting..."
-                } else {
-                    "Start {offer.name}"
+        }
+        ul {
+            class: "list-unstyled",
+            for entry in status.runtimes.iter() {
+                li {
+                    key: "{entry.name}",
+                    class: "mb-2",
+                    span { class: "badge me-2 {state_badge_class(&entry.state)}", "{state_tag(&entry.state)}" }
+                    strong { "{entry.name}: " }
+                    "{entry.detail}"
+                    if let Some(offer) = entry.start_offer.clone() {
+                        div {
+                            class: "mt-1",
+                            small { class: "d-block text-muted", "{offer.impact}" }
+                            button {
+                                r#type: "button",
+                                class: "btn btn-sm btn-warning mt-1",
+                                disabled: starting.is_some(),
+                                onclick: {
+                                    let name = entry.name.clone();
+                                    move |_| handle.start_engine.call(name.clone())
+                                },
+                                if starting.as_deref() == Some(entry.name.as_str()) {
+                                    span { class: "spinner-border spinner-border-sm me-2", role: "status" }
+                                    "Starting..."
+                                } else {
+                                    "Start {offer.name}"
+                                }
+                            }
+                        }
+                    }
+                    if entry.state == RuntimeState::NotInstalled {
+                        if let Some(url) = entry.install_url() {
+                            " "
+                            a { href: "{url}", target: "_blank", rel: "noopener noreferrer", "How to install" }
+                        }
+                    }
                 }
             }
         }
+        if let Some(message) = error {
+            p { class: "text-danger", "{message}" }
+        }
+    }
+}
+
+/// Badge colour of a runtime state.
+///
+/// # Arguments
+/// * `state` - the state
+fn state_badge_class(state: &RuntimeState) -> &'static str {
+    match state {
+        RuntimeState::Usable => "text-bg-success",
+        RuntimeState::Stopped => "text-bg-warning",
+        RuntimeState::Unreachable => "text-bg-danger",
+        RuntimeState::NotInstalled => "text-bg-secondary",
+    }
+}
+
+/// Short word for a runtime state.
+///
+/// # Arguments
+/// * `state` - the state
+fn state_tag(state: &RuntimeState) -> &'static str {
+    match state {
+        RuntimeState::Usable => "in use",
+        RuntimeState::Stopped => "stopped",
+        RuntimeState::Unreachable => "not reachable",
+        RuntimeState::NotInstalled => "not installed",
     }
 }
 

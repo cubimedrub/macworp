@@ -8,7 +8,7 @@ use macworp_core::{
 use serde_json::json;
 
 use crate::{
-    runtime_control::{BoxFuture, RuntimeControl},
+    runtime_control::{BoxFuture, RuntimeControl, StartError},
     test_support::TestApp,
 };
 
@@ -32,8 +32,8 @@ struct FakeRuntime {
     refreshed: Mutex<u32>,
     /// Error `adjust_memory` and `start` answer with
     failure: Option<&'static str>,
-    /// Number of `start` calls
-    started: Mutex<u32>,
+    /// Runtime names passed to `start`
+    started: Mutex<Vec<String>>,
 }
 
 impl FakeRuntime {
@@ -54,7 +54,7 @@ impl FakeRuntime {
             }],
             unavailable_engines: vec![],
             memory_fix: None,
-            start_offer: None,
+            runtimes: vec![],
         }
     }
 }
@@ -75,11 +75,14 @@ impl RuntimeControl for FakeRuntime {
         vec![Engine::Cwl]
     }
 
-    fn start(&self) -> BoxFuture<'_, Result<RuntimeStatus, String>> {
-        Box::pin(async {
-            *self.started.lock().unwrap() += 1;
+    fn start(&self, runtime: String) -> BoxFuture<'_, Result<RuntimeStatus, StartError>> {
+        Box::pin(async move {
+            if runtime != "podman" {
+                return Err(StartError::NotStopped(format!("{runtime} is not stopped")));
+            }
+            self.started.lock().unwrap().push(runtime);
             match self.failure {
-                Some(message) => Err(message.to_string()),
+                Some(message) => Err(StartError::Failed(message.to_string())),
                 None => Ok(Self::status_named("started")),
             }
         })
@@ -188,10 +191,12 @@ async fn start_forwards_and_engines_follow_the_runtime() {
     let fake = Arc::new(FakeRuntime::default());
     let app = TestApp::new_with_runtime_control(fake.clone()).await;
     let alice = app.user("alice").await;
-    let (status, body) = app.post(&alice, START, None).await;
+    let (status, body) = app
+        .post(&alice, START, Some(json!({"runtime": "podman"})))
+        .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["checks"][0]["name"], json!("started"));
-    assert_eq!(*fake.started.lock().unwrap(), 1);
+    assert_eq!(*fake.started.lock().unwrap(), ["podman"]);
     assert_eq!(app.state.unavailable_engines(), vec![Engine::Cwl]);
 
     let failing = Arc::new(FakeRuntime {
@@ -200,6 +205,37 @@ async fn start_forwards_and_engines_follow_the_runtime() {
     });
     let app = TestApp::new_with_runtime_control(failing).await;
     let alice = app.user("alice").await;
-    let (status, _) = app.post(&alice, START, None).await;
+    let (status, _) = app
+        .post(&alice, START, Some(json!({"runtime": "podman"})))
+        .await;
     assert_eq!(status, StatusCode::BAD_GATEWAY);
+}
+
+/// A runtime that is not stopped (unknown, working, missing) is a 400 and nothing is started.
+#[tokio::test]
+async fn start_of_a_runtime_that_is_not_stopped_is_refused() {
+    let fake = Arc::new(FakeRuntime::default());
+    let app = TestApp::new_with_runtime_control(fake.clone()).await;
+    let alice = app.user("alice").await;
+    let (status, _) = app
+        .post(&alice, START, Some(json!({"runtime": "docker"})))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(fake.started.lock().unwrap().is_empty());
+}
+
+/// A queued or running run keeps an engine from being started (409), nothing is called.
+#[tokio::test]
+async fn start_is_refused_while_a_run_is_active() {
+    let fake = Arc::new(FakeRuntime::default());
+    let app = TestApp::new_with_runtime_control(fake.clone()).await;
+    let alice = app.user("alice").await;
+    let project = app.project(&alice, "p").await;
+    let workflow = app.workflow(&alice, "w").await;
+    app.run(&project, &workflow).await;
+    let (status, _) = app
+        .post(&alice, START, Some(json!({"runtime": "podman"})))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(fake.started.lock().unwrap().is_empty());
 }

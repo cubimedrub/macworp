@@ -12,8 +12,8 @@ mod errors;
 mod file;
 mod pages;
 mod router;
-mod search_path;
 mod runtime_status;
+mod search_path;
 mod settings;
 mod storage;
 
@@ -384,29 +384,50 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
         let sleep_prevention = sleep_prevention.clone();
         let mut runtimes_receiver = runtimes_receiver;
         async move {
-            let runtimes = loop {
-                if let Some(runtimes) = runtimes_receiver.borrow_and_update().clone() {
-                    break runtimes;
+            let mut running_kinds: Vec<String> = Vec::new();
+            loop {
+                let runtimes = loop {
+                    let current = runtimes_receiver.borrow_and_update().clone();
+                    if let Some(runtimes) = current {
+                        if runtime_kinds(&runtimes) != running_kinds {
+                            break runtimes;
+                        }
+                    }
+                    if runtimes_receiver.changed().await.is_err() {
+                        return;
+                    }
+                };
+                // A runtime that appeared later (the user started another engine) replaces the
+                // worker, but never while runs are queued or running
+                if !running_kinds.is_empty() {
+                    while active_runs(&database_url).await {
+                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    }
+                    let previous = worker_slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+                    if let Some((stop, handle)) = previous {
+                        stop.send(true).ok();
+                        handle.await.ok();
+                    }
                 }
-                if runtimes_receiver.changed().await.is_err() {
-                    return;
+                running_kinds = runtime_kinds(&runtimes);
+                match start_worker(
+                    &database_url,
+                    max_log_bytes,
+                    runtimes,
+                    reference_directory.clone(),
+                    apptainer_cache.clone(),
+                    cwl_cache.clone(),
+                    storage_directory.clone(),
+                    &settings,
+                    sleep_prevention.clone(),
+                )
+                .await
+                {
+                    Ok(worker) => {
+                        *worker_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(worker)
+                    }
+                    Err(error) => tracing::error!("The embedded worker could not start: {error}"),
                 }
-            };
-            match start_worker(
-                &database_url,
-                max_log_bytes,
-                runtimes,
-                reference_directory,
-                apptainer_cache,
-                cwl_cache,
-                storage_directory,
-                &settings,
-                sleep_prevention,
-            )
-            .await
-            {
-                Ok(worker) => *worker_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(worker),
-                Err(error) => tracing::error!("The embedded worker could not start: {error}"),
             }
         }
     });
@@ -455,6 +476,29 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
         backend_shutdown_signal_sender,
         backend,
     })
+}
+
+/// Names of the runtimes, to tell whether the set the worker runs with changed.
+///
+/// # Arguments
+/// * `runtimes` - usable container runtimes
+fn runtime_kinds(runtimes: &[Arc<dyn ContainerRuntime>]) -> Vec<String> {
+    runtimes
+        .iter()
+        .map(|runtime| runtime.kind().to_string())
+        .collect()
+}
+
+/// Whether runs are queued or running. A database that cannot be asked counts as active, the
+/// worker is not replaced then.
+///
+/// # Arguments
+/// * `database_url` - the backend database
+async fn active_runs(database_url: &str) -> bool {
+    match sea_orm::Database::connect(database_url).await {
+        Ok(db) => RunTable::active_count(&db).await.map_or(true, |n| n > 0),
+        Err(_) => true,
+    }
 }
 
 /// How to stop the embedded worker: the stop signal and the task that ends when it has stopped.
@@ -622,7 +666,7 @@ fn App() -> Element {
     let initial_status = consume_context::<InitialRuntimeStatus>();
     let mut status = use_signal(|| initial_status.0);
     let mut refreshing = use_signal(|| false);
-    let mut starting = use_signal(|| false);
+    let mut starting = use_signal(|| None::<String>);
     let mut start_error = use_signal(|| None::<String>);
     let mut adjusting = use_signal(|| false);
     let mut adjust_error = use_signal(|| None::<String>);
@@ -653,15 +697,15 @@ fn App() -> Element {
             refreshing.set(false);
         });
     });
-    let start_engine = use_callback(move |()| {
+    let start_engine = use_callback(move |runtime: String| {
         spawn(async move {
-            starting.set(true);
+            starting.set(Some(runtime.clone()));
             start_error.set(None);
             let result = match Session::new(storage_signal, config_signal) {
                 Ok(session) => session
                     .client
                     .runtime()
-                    .start(&session.jwt)
+                    .start(&session.jwt, &runtime)
                     .await
                     .map_err(|error| error.to_string()),
                 Err(error) => Err(error),
@@ -670,7 +714,7 @@ fn App() -> Element {
                 Ok(new_status) => status.set(new_status),
                 Err(message) => start_error.set(Some(message)),
             }
-            starting.set(false);
+            starting.set(None);
         });
     });
     let adjust_memory = use_callback(move |mebibytes: u64| {

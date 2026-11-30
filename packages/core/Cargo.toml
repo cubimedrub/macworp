@@ -3,6 +3,7 @@ name = "macworp_core"
 version = "0.1.0"
 edition = "2024"
 publish = false
+rust-version.workspace = true
 
 [dependencies]
 chrono = { workspace = true, features = ["serde"] }

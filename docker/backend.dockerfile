@@ -1,4 +1,6 @@
-FROM rust:1.89 AS build-stage
+# Must equal `rust-version` in the root Cargo.toml (checked by CI).
+ARG RUST_VERSION=1.95
+FROM rust:${RUST_VERSION} AS build-stage
 
 WORKDIR /usr/src/macworp
 COPY . .

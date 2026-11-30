@@ -2,6 +2,7 @@
 edition      = "2024"
 name         = "macworp_database_migration"
 publish      = false
+rust-version.workspace = true
 version      = "0.1.0"
 
 [dependencies]

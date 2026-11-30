@@ -13,6 +13,9 @@ members = [
 [workspace.package]
 # Release version: the `vX.Y.Z` tag must match (checked by the release workflow).
 version = "0.1.0"
+# Minimum Rust version of every package. Cargo refuses an older rustc and picks dependency versions
+# that build on it. The `RUST_VERSION` default in `docker/*.dockerfile` must equal it (checked by CI).
+rust-version = "1.95"
 
 [workspace.dependencies]
 axum = { version = "0.8.8" }

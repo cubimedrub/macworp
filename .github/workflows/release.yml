@@ -4,7 +4,8 @@
 # `workflow_dispatch` is a dry run: everything is built and uploaded as workflow artifacts, but no
 # release is created and no image is pushed.
 #
-# Artifacts: desktop installers (Windows NSIS per-user .exe, macOS arm64 .dmg, Linux AppImage),
+# Artifacts: desktop installers (Windows NSIS per-user .exe for x86_64 and arm64, macOS arm64 .dmg,
+# Linux AppImage for x86_64 and arm64),
 # the standalone worker binary (Linux x86_64 and arm64), SHA256SUMS, and the backend, web and
 # worker images on ghcr.io/<owner>/macworp-<name>:<version>.
 # Nothing is code signed (see docs/install.md for the OS warnings this causes).
@@ -49,6 +50,10 @@ jobs:
             package_type: appimage
             suffix: linux-x86_64
             extension: AppImage
+          - os: ubuntu-24.04-arm
+            package_type: appimage
+            suffix: linux-arm64
+            extension: AppImage
           - os: macos-15
             package_type: dmg
             suffix: macos-arm64
@@ -56,6 +61,10 @@ jobs:
           - os: windows-2025
             package_type: nsis
             suffix: windows-x86_64
+            extension: exe
+          - os: windows-11-arm
+            package_type: nsis
+            suffix: windows-arm64
             extension: exe
     runs-on: ${{ matrix.os }}
     steps:
@@ -67,6 +76,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev xdg-utils file
+      # aws-lc-sys (rustls) cannot be built by cl.exe for aarch64-pc-windows-msvc, it needs clang-cl
+      # (checked on a Windows 11 ARM64 VM: without it the build stops in aws-lc-sys).
+      - name: clang-cl for Windows ARM
+        if: matrix.suffix == 'windows-arm64'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command clang-cl -ErrorAction SilentlyContinue)) { choco install llvm -y --no-progress }
+          "C:\Program Files\LLVM\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "CC_aarch64_pc_windows_msvc=clang-cl" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - uses: cargo-bins/cargo-binstall@main
       - name: Install the Dioxus CLI
         run: cargo binstall -y dioxus-cli@${{ env.DIOXUS_CLI_VERSION }}

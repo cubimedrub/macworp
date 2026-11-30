@@ -15,7 +15,7 @@ On first start the app runs a self check (the *doctor*) and lists the result in 
 
 Signing certificates are not affordable for this project, so Windows and macOS warn on first start. The files are built by the public release workflow (`.github/workflows/release.yml`) and can be checked against `SHA256SUMS`.
 
-### Windows (`macworp-desktop-<version>-windows-x86_64.exe`)
+### Windows (`macworp-desktop-<version>-windows-x86_64.exe`, or `-windows-arm64.exe` on ARM PCs)
 
 1. Run the installer. It installs **per user**, no administrator rights needed. The WebView2 runtime is installed with it when missing.
 2. SmartScreen shows "Windows protected your PC": click **More info**, then **Run anyway**.
@@ -30,7 +30,7 @@ Signing certificates are not affordable for this project, so Windows and macOS w
    ```
 3. Intel Macs are not covered by the release; build from source (see README).
 
-### Linux (`macworp-desktop-<version>-linux-x86_64.AppImage`)
+### Linux (`macworp-desktop-<version>-linux-x86_64.AppImage`, or `-linux-arm64.AppImage` on ARM)
 
 ```bash
 chmod +x macworp-desktop-*.AppImage

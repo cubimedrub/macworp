@@ -8,7 +8,7 @@
 # Artifacts: desktop installers (Windows NSIS per-user .exe for x86_64 and arm64, macOS arm64 .dmg,
 # Linux AppImage for x86_64 and arm64),
 # the standalone worker binary (Linux x86_64 and arm64), SHA256SUMS, and the backend, web and
-# worker images on ghcr.io/<owner>/macworp-<name>:<version>.
+# worker images (amd64 + arm64, built natively) on ghcr.io/<owner>/macworp-<name>:<version>.
 # Nothing is code signed (see docs/install.md for the OS warnings this causes).
 name: Release
 
@@ -165,9 +165,11 @@ jobs:
           path: dist/macworp-worker-*
           if-no-files-found: error
 
+  # One native build per architecture (no QEMU: a Rust build under emulation is ~10x slower and burns
+  # runner minutes). On a tag each pushes its image by digest; `images-manifest` joins them into one tag.
   images:
     needs: version
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     permissions:
       contents: read
       packages: write
@@ -175,9 +177,9 @@ jobs:
       fail-fast: false
       matrix:
         name: [backend, web, worker]
+        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         if: github.ref_type == 'tag'
@@ -188,19 +190,63 @@ jobs:
       # Image names must be lower case
       - id: image
         run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/macworp-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v6
+      - id: build
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: docker/${{ matrix.name }}.dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: ${{ github.ref_type == 'tag' }}
-          tags: ${{ steps.image.outputs.name }}:${{ needs.version.outputs.version }}
-          cache-from: type=gha,scope=release-${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=release-${{ matrix.name }}
+          platforms: linux/${{ matrix.arch }}
+          # Dry run: build only. Tag: push the untagged image by digest.
+          outputs: ${{ github.ref_type == 'tag' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', steps.image.outputs.name) || 'type=cacheonly' }}
+          cache-from: type=gha,scope=release-${{ matrix.name }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.name }}-${{ matrix.arch }}
+      - name: Export the digest
+        if: github.ref_type == 'tag'
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          digest="${{ steps.build.outputs.digest }}"
+          touch "$RUNNER_TEMP/digests/${digest#sha256:}"
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: digests-${{ matrix.name }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+
+  # Joins the per-architecture images into one multi-arch tag (tag pushes only).
+  images-manifest:
+    if: github.ref_type == 'tag'
+    needs: [version, images]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [backend, web, worker]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digests-${{ matrix.name }}-*
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create the multi-arch tag
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/macworp-${{ matrix.name }}"
+          docker buildx imagetools create -t "$image:${{ needs.version.outputs.version }}" $(printf "$image@sha256:%s " *)
+          docker buildx imagetools inspect "$image:${{ needs.version.outputs.version }}"
 
   release:
     if: github.ref_type == 'tag'
-    needs: [version, desktop, worker, images]
+    needs: [version, desktop, worker, images-manifest]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -209,6 +255,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: assets
+          # Installers and the worker binary only, not the image digests
+          pattern: "{desktop,worker}-*"
           merge-multiple: true
       - name: Checksums
         working-directory: assets

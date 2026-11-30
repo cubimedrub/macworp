@@ -25,6 +25,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Docker Rust version matches rust-version
+        run: |
+          want=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          for f in docker/*.dockerfile; do
+            grep -q '^FROM rust:' "$f" || continue
+            got=$(sed -n 's/^ARG RUST_VERSION=//p' "$f")
+            [ "$got" = "$want" ] || { echo "::error file=$f::RUST_VERSION is '$got', Cargo.toml rust-version is '$want'"; exit 1; }
+          done
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

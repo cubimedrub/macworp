@@ -7,6 +7,6 @@ RUN cd packages/worker \
     && cargo build -r
 
 
-FROM ubuntu:bookworm
+FROM debian:bookworm-slim
 
 COPY --from=build-stage --chown=root:root --chmod=555 /usr/src/macworp/target/release/macworp_worker /usr/bin/macworp_worker

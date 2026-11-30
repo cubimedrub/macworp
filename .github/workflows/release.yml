@@ -115,6 +115,8 @@ jobs:
             aarch64) sha256=04f45ea45b5aa07bb2b071aed9dbf7a5185d3953b11b47358c1311f11ea94a96 ;;
           esac
           arch=$(uname -m)
+          # appimagetool validates the .desktop file with desktop-file-validate
+          sudo apt-get install -y desktop-file-utils
           curl -sSfL -o "$RUNNER_TEMP/appimagetool" "https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-$arch.AppImage"
           echo "$sha256  $RUNNER_TEMP/appimagetool" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/appimagetool"

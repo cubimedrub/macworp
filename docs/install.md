@@ -39,6 +39,12 @@ chmod +x macworp-desktop-*.AppImage
 
 The AppImage needs the WebKitGTK runtime from the distribution (Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-0`; Fedora: `sudo dnf install webkit2gtk4.1`). On systems without FUSE 2 run it with `--appimage-extract-and-run`.
 
+**SELinux (Fedora, RHEL):** Nextflow and CWL start their own task containers, which can only read project folders labelled `container_file_t`. A folder in your home directory is not, and the run then fails with a path error such as `Not a valid path value`. MAcWorP warns in the run log and names the fix; label the project folder once (only this folder changes, never switch SELinux off):
+
+```bash
+chcon -R -t container_file_t ~/Documents/my-project
+```
+
 ## Server components
 
 Each release also publishes, with the same version tag:

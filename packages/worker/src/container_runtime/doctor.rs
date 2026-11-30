@@ -239,7 +239,7 @@ impl DoctorReport {
         Some(Check {
             name: "selinux".to_string(),
             status: CheckStatus::Warn,
-            message: "SELinux is enforcing: engine containers run with `--security-opt label=disable` (their bind mounts would be denied otherwise); other containers and the host stay confined. Containers the engine itself starts (CWL tool containers, Nextflow tasks) need the data folders labelled `container_file_t`, see the `selinux-labels` check".to_string(),
+            message: "SELinux is enforcing. Workflows run, but the engines (Nextflow, CWL) start their own task containers, and those can only read project folders labelled `container_file_t`; a folder in your home directory is not, and such a run fails with a confusing path error. MAcWorP warns in the run log when a project folder needs the label and shows the one command that fixes it (`chcon -R -t container_file_t '<folder>'`). Engine containers themselves run with `--security-opt label=disable`; other containers and the host stay confined. See the `selinux-labels` check for the folders MAcWorP owns".to_string(),
         })
     }
 

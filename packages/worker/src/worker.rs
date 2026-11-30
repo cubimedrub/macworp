@@ -26,6 +26,7 @@ use crate::{
     job_source::{Error as SourceError, JobSource},
     log_proxy::{HostAccess, ProgressReceiver},
     progress::ProgressUpdate,
+    selinux,
     sleep_prevention::SleepPrevention,
 };
 
@@ -91,7 +92,12 @@ pub struct Worker {
     shared_folders: Option<Arc<SharedFolders>>,
     /// Keeps the computer awake while a run executes (desktop); `None` leaves sleep alone
     sleep_prevention: Option<Arc<SleepPrevention>>,
+    /// Tells whether SELinux enforces and the full label of a folder; replaceable for tests
+    selinux_probe: SelinuxProbe,
 }
+
+/// Whether SELinux enforces and the full label of a folder (`None` if unreadable).
+type SelinuxProbe = Arc<dyn Fn(&std::path::Path) -> (bool, Option<String>) + Send + Sync>;
 
 impl Worker {
     pub fn new(
@@ -109,7 +115,23 @@ impl Worker {
             apptainer_cache_store: None,
             shared_folders: None,
             sleep_prevention: None,
+            selinux_probe: Arc::new(|folder| {
+                (
+                    crate::executors::selinux_enforcing(),
+                    selinux::DirectoryLabel::of(folder).current(),
+                )
+            }),
         }
+    }
+
+    /// Replaces how the worker asks for the SELinux state and a folder's label.
+    ///
+    /// # Arguments
+    /// * `probe` - answers whether SELinux enforces and the label of the folder it is given
+    #[cfg(test)]
+    fn with_selinux_probe(mut self, probe: SelinuxProbe) -> Self {
+        self.selinux_probe = probe;
+        self
     }
 
     /// Lets the worker keep the computer from sleeping while a run executes (on mains power).
@@ -284,6 +306,19 @@ impl Worker {
             self.options.cancel_poll_interval,
         ));
 
+        // Engines that start containers themselves need a folder labelled for containers on an
+        // SELinux host; tell the user before the run fails with a confusing mount error
+        let selinux_warning = self.selinux_warning(&job).await;
+        if let Some(warning) = &selinux_warning {
+            tracing::warn!("Run {}: {warning}", job.run_id);
+            let _ = log_tx
+                .send(LogLine {
+                    stream: LogStream::Engine,
+                    line: warning.clone(),
+                })
+                .await;
+        }
+
         // Images the workflow brings are built before the engine starts
         // Kept until the run ended: the names stay reserved while the engine uses the images
         let mut image_hold = None;
@@ -347,6 +382,18 @@ impl Worker {
             },
             outcome => outcome,
         };
+        let outcome = match outcome {
+            Outcome::Failed {
+                exit_code,
+                error: Some(error),
+                reason,
+            } => Outcome::Failed {
+                exit_code,
+                error: Some(selinux::explain_denial(error, selinux_warning.as_deref())),
+                reason,
+            },
+            outcome => outcome,
+        };
 
         drop(image_hold);
         if let (Some(store), Some(tracking)) = (image_store, image_tracking) {
@@ -399,6 +446,26 @@ impl Worker {
             )),
             reason: Some(FailureReason::StartFailed),
         })
+    }
+
+    /// The SELinux warning for the project folder of a run that starts containers through the
+    /// engine (Nextflow, CWL), `None` when there is nothing to warn about.
+    ///
+    /// # Arguments
+    /// * `job` - the claimed run
+    async fn selinux_warning(&self, job: &Job) -> Option<String> {
+        if !matches!(job.configuration.engine(), Engine::Nextflow | Engine::Cwl) {
+            return None;
+        }
+        let probe = self.selinux_probe.clone();
+        let folder = job.project_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            let (enforcing, label) = probe(&folder);
+            selinux::unlabelled_folder_warning(enforcing, &folder, label.as_deref())
+        })
+        .await
+        .ok()
+        .flatten()
     }
 
     /// The image store of the runtime `kind` (the first one if unknown or none matches).
@@ -1211,6 +1278,37 @@ mod tests {
                         if e.contains("/opt/p") && e.contains("File sharing")
                 ));
             }
+        }
+    }
+
+    /// On an SELinux host a Nextflow run in an unlabelled project folder gets the warning in its
+    /// log, a failing one the cause in its error; labelled folders, other engines and hosts
+    /// without SELinux get neither.
+    #[tokio::test]
+    async fn unlabelled_project_folder_is_warned_about() {
+        const HOME: &str = "unconfined_u:object_r:user_home_t:s0";
+        const CONTAINER: &str = "unconfined_u:object_r:container_file_t:s0";
+        for (engine, enforcing, label, warns) in [
+            ("Nextflow", true, HOME, true),
+            ("Nextflow", true, CONTAINER, false),
+            ("Nextflow", false, HOME, false),
+            ("Container", true, HOME, false),
+        ] {
+            let source = Arc::new(FakeSource::default());
+            let mut job = job(engine);
+            job.project_dir = "/home/x/p".into();
+            source.jobs.lock().unwrap().push(job);
+            worker(&source, false)
+                .with_selinux_probe(Arc::new(move |_| (enforcing, Some(label.to_string()))))
+                .run_next()
+                .await
+                .unwrap();
+            let logged = source.logs.lock().unwrap().iter().any(|(_, _, lines)| {
+                lines
+                    .iter()
+                    .any(|l| l.contains("chcon -R -t container_file_t"))
+            });
+            assert_eq!(logged, warns, "{engine} enforcing={enforcing} {label}");
         }
     }
 }

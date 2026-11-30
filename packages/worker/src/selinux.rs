@@ -90,6 +90,47 @@ impl<'a> DirectoryLabel<'a> {
     }
 }
 
+/// Warning for a run whose project folder containers started by the engine itself cannot use,
+/// `None` when SELinux does not enforce, the folder is labelled for containers, or its label
+/// cannot be read (then nothing is known).
+///
+/// # Arguments
+/// * `enforcing` - whether SELinux enforces, see `executors::selinux_enforcing`
+/// * `folder` - the project folder of the run
+/// * `label` - its full label, see [`DirectoryLabel::current`]
+pub fn unlabelled_folder_warning(
+    enforcing: bool,
+    folder: &Path,
+    label: Option<&str>,
+) -> Option<String> {
+    let label = label?;
+    if !enforcing || DirectoryLabel::allows_containers(label) {
+        return None;
+    }
+    let shown = folder.display();
+    Some(format!(
+        "Warning: SELinux is enforcing and `{shown}` is labelled {label}. Containers the engine starts for its tasks cannot read it and the run may fail. Label this folder for containers (nothing else changes): chcon -R -t {CONTAINER_TYPE} '{shown}'. To keep the label permanently (for example the storage folder of a server): {}",
+        DirectoryLabel::of(folder).admin_command()
+    ))
+}
+
+/// Adds the SELinux cause to an engine error that a denied bind mount produces.
+///
+/// # Arguments
+/// * `error` - the failure text of the run
+/// * `warning` - [`unlabelled_folder_warning`] of the run, `None` if it had none
+pub fn explain_denial(error: String, warning: Option<&str>) -> String {
+    let denied = ["Not a valid path value", "Permission denied"]
+        .iter()
+        .any(|text| error.contains(text));
+    match warning {
+        Some(warning) if denied => format!(
+            "{error}\nThis is probably SELinux denying the engine's task containers access to the project folder. {warning}"
+        ),
+        _ => error,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,5 +159,44 @@ mod tests {
         let command = DirectoryLabel::of(Path::new("/srv/macworp")).admin_command();
         assert!(command.contains("'/srv/macworp(/.*)?'"));
         assert!(command.contains("restorecon -R '/srv/macworp'"));
+    }
+
+    const HOME: &str = "unconfined_u:object_r:user_home_t:s0";
+    const CONTAINER: &str = "unconfined_u:object_r:container_file_t:s0";
+
+    /// Warns only on an enforcing host with a folder that is not labelled for containers, and
+    /// names the exact fix.
+    #[test]
+    fn warning_needs_enforcing_and_an_unlabelled_folder() {
+        let folder = Path::new("/home/x/p");
+        let warning = unlabelled_folder_warning(true, folder, Some(HOME)).unwrap();
+        assert!(warning.contains("chcon -R -t container_file_t '/home/x/p'"));
+        assert!(warning.contains("semanage fcontext"));
+        assert!(warning.contains(HOME));
+        assert!(unlabelled_folder_warning(false, folder, Some(HOME)).is_none());
+        assert!(unlabelled_folder_warning(true, folder, Some(CONTAINER)).is_none());
+        // An unreadable label tells nothing
+        assert!(unlabelled_folder_warning(true, folder, None).is_none());
+    }
+
+    /// The cause is added to the engine's denial errors only when the folder was unlabelled.
+    #[test]
+    fn denial_errors_get_the_cause() {
+        let warning = "Warning: fix it";
+        for error in [
+            "Not a valid path value",
+            "cannot open .command.sh: Permission denied",
+        ] {
+            let text = explain_denial(error.to_string(), Some(warning));
+            assert!(text.starts_with(error) && text.contains("SELinux") && text.contains("fix it"));
+        }
+        assert_eq!(
+            explain_denial("Not a valid path value".into(), None),
+            "Not a valid path value"
+        );
+        assert_eq!(
+            explain_denial("exit code 1".into(), Some(warning)),
+            "exit code 1"
+        );
     }
 }

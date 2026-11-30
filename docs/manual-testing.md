@@ -83,5 +83,13 @@ Rules under test: the runtime details list every runtime with its state; a stopp
 5. Rename the `podman` binary away from `PATH`: Podman is *not installed* with the searched `PATH` and an install link, no Start button.
 6. Record host and date in `container-runtimes.md` "Starting a stopped engine".
 
+## SELinux warning (Fedora)
+Rules under test: on an enforcing host a Nextflow/CWL run in an unlabelled project folder warns in the run log with the `chcon` command; a labelled folder or the `Container` engine does not.
+1. `getenforce` prints `Enforcing`. Create a project in `~/Documents/macworp-test` (label `user_home_t`, check with `ls -dZ`).
+2. Start a Nextflow run: the first log line is the SELinux warning with `chcon -R -t container_file_t '...'`; if the run fails with `Not a valid path value`, the error names SELinux.
+3. Run the `chcon` command, start again: no warning, run passes.
+4. The runtime details show the `selinux` warning in plain words.
+5. Record host and date in `container-runtimes.md` "SELinux".
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

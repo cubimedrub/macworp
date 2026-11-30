@@ -111,7 +111,8 @@ mod tests {
     #[test]
     fn extra_folders_come_last_exist_and_are_unique() {
         let existing = ["/opt/homebrew/bin", "/usr/bin", "/home/u/.docker/bin"];
-        let path = SearchPath::from_value(&OsString::from("/usr/bin:/bin"));
+        // Built with the platform's separator (`:` on Unix, `;` on Windows).
+        let path = SearchPath::from_value(&env::join_paths(["/usr/bin", "/bin"]).unwrap());
         let extended = path.with_extra(
             &[
                 "/opt/homebrew/bin",
@@ -124,7 +125,13 @@ mod tests {
         );
         assert_eq!(
             extended.to_value().unwrap(),
-            OsString::from("/usr/bin:/bin:/opt/homebrew/bin:/home/u/.docker/bin")
+            env::join_paths([
+                PathBuf::from("/usr/bin"),
+                PathBuf::from("/bin"),
+                PathBuf::from("/opt/homebrew/bin"),
+                Path::new("/home/u").join(".docker/bin"),
+            ])
+            .unwrap()
         );
     }
 

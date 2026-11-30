@@ -98,6 +98,34 @@ jobs:
           # linuxdeploy is itself an AppImage and runners have no FUSE
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: dx bundle --release --desktop --package-types ${{ matrix.package_type }} --out-dir "$GITHUB_WORKSPACE/dist"
+      # The bundled WebKitGTK is built for Ubuntu: it looks for its helper programs (WebKitNetworkProcess)
+      # under /usr/lib/<triplet>/webkit2gtk-4.1, which other distributions do not have, and the AppImage
+      # does not ship them (Fedora: "Failed to spawn child process WebKitNetworkProcess"). So the
+      # AppImage uses the system WebKitGTK 4.1 and glib instead (a bundled glib older than the system's
+      # breaks system libraries: "undefined symbol: g_sort_array"). Checked on Fedora 45 aarch64.
+      - name: Use the system WebKitGTK and glib in the AppImage
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          set -eu
+          case "$(uname -m)" in
+            x86_64)  sha256=46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1 ;;
+            aarch64) sha256=04f45ea45b5aa07bb2b071aed9dbf7a5185d3953b11b47358c1311f11ea94a96 ;;
+          esac
+          arch=$(uname -m)
+          curl -sSfL -o "$RUNNER_TEMP/appimagetool" "https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-$arch.AppImage"
+          echo "$sha256  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          image=$(find dist -maxdepth 1 -type f -name '*.AppImage')
+          [ "$(echo "$image" | wc -l)" -eq 1 ] || { echo "::error::expected exactly one AppImage in dist"; ls -la dist; exit 1; }
+          chmod +x "$image"
+          work=$(mktemp -d)
+          (cd "$work" && "$GITHUB_WORKSPACE/$image" --appimage-extract >/dev/null)
+          rm -f "$work"/squashfs-root/usr/lib/lib{webkit2gtk-4.1,javascriptcoregtk-4.1,glib-2.0,gobject-2.0,gio-2.0,gmodule-2.0,gthread-2.0}.so*
+          ARCH="$arch" "$RUNNER_TEMP/appimagetool" "$work/squashfs-root" "$work/repacked.AppImage"
+          mv "$work/repacked.AppImage" "$image"
       - name: Name the installer
         shell: bash
         run: |

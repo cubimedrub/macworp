@@ -1,7 +1,8 @@
 # Builds the release artifacts and attaches them to a GitHub release.
 #
 # Trigger: pushing a tag `vX.Y.Z` (must equal `[workspace.package] version` in Cargo.toml, optionally with a `-rcN` suffix).
-# `workflow_dispatch` is a dry run: everything is built and uploaded as workflow artifacts, but no
+# `workflow_dispatch` (only usable once this file is on the default branch) and pushes to the branch
+# `release-dry-run` are dry runs: everything is built and uploaded as workflow artifacts, but no
 # release is created and no image is pushed.
 #
 # Artifacts: desktop installers (Windows NSIS per-user .exe for x86_64 and arm64, macOS arm64 .dmg,
@@ -14,6 +15,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    # Dry run: a push to this branch builds everything, uploads workflow artifacts only (no images pushed, no release).
+    branches: ["release-dry-run"]
   workflow_dispatch:
 
 permissions:
@@ -149,7 +152,7 @@ jobs:
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
-        if: github.event_name == 'push'
+        if: github.ref_type == 'tag'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -162,13 +165,13 @@ jobs:
           context: .
           file: docker/${{ matrix.name }}.dockerfile
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name == 'push' }}
+          push: ${{ github.ref_type == 'tag' }}
           tags: ${{ steps.image.outputs.name }}:${{ needs.version.outputs.version }}
           cache-from: type=gha,scope=release-${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=release-${{ matrix.name }}
 
   release:
-    if: github.event_name == 'push'
+    if: github.ref_type == 'tag'
     needs: [version, desktop, worker, images]
     runs-on: ubuntu-24.04
     permissions:

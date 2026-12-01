@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="860" viewBox="0 0 1000 860" font-family="Helvetica, Arial, sans-serif">
+  <rect width="1000" height="860" fill="#ffffff"/>
+  <text x="30" y="40" font-size="22" font-weight="bold" fill="#003560">00 Palette and theme tokens (RUB corporate design, new)</text>
+
+  <text x="30" y="72" font-size="14" font-weight="bold" fill="#003560">Main</text>
+  <rect x="30" y="80" width="150" height="60" fill="#003560"/><text x="40" y="106" font-size="12" fill="#fff">rub-blue</text><text x="40" y="124" font-size="11" fill="#fff">#003560</text>
+  <rect x="190" y="80" width="150" height="60" fill="#ffffff" stroke="#003560"/><text x="200" y="106" font-size="12" fill="#003560">white</text><text x="200" y="124" font-size="11" fill="#003560">#ffffff</text>
+
+  <text x="30" y="170" font-size="14" font-weight="bold" fill="#003560">Accent 100 (background only, text on them = rub-blue)</text>
+  <g font-size="11" fill="#003560">
+    <rect x="30" y="180" width="140" height="56" fill="#66b3fb"/><text x="38" y="204">light-blue-100</text><text x="38" y="222">#66b3fb</text>
+    <rect x="180" y="180" width="140" height="56" fill="#bb97ff"/><text x="188" y="204">purple-100</text><text x="188" y="222">#bb97ff</text>
+    <rect x="330" y="180" width="140" height="56" fill="#f878dc"/><text x="338" y="204">rose-100</text><text x="338" y="222">#f878dc</text>
+    <rect x="480" y="180" width="140" height="56" fill="#ff7c5f"/><text x="488" y="204">orange-100</text><text x="488" y="222">#ff7c5f</text>
+    <rect x="630" y="180" width="140" height="56" fill="#ffdf41"/><text x="638" y="204">yellow-100</text><text x="638" y="222">#ffdf41</text>
+    <rect x="780" y="180" width="140" height="56" fill="#37de6f"/><text x="788" y="204">green-100</text><text x="788" y="222">#37de6f</text>
+  </g>
+  <text x="30" y="260" font-size="14" font-weight="bold" fill="#003560">Accent 50 (soft backgrounds, text = rub-blue)</text>
+  <g font-size="11" fill="#003560">
+    <rect x="30" y="270" width="140" height="50" fill="#dcebfb" stroke="#a6b8c7"/><text x="38" y="292">light-blue-50</text><text x="38" y="308">#dcebfb</text>
+    <rect x="180" y="270" width="140" height="50" fill="#e9dcfb"/><text x="188" y="292">purple-50</text><text x="188" y="308">#e9dcfb</text>
+    <rect x="330" y="270" width="140" height="50" fill="#fbdcf6"/><text x="338" y="292">pink-50</text><text x="338" y="308">#fbdcf6</text>
+    <rect x="480" y="270" width="140" height="50" fill="#ffddd6"/><text x="488" y="292">orange-50</text><text x="488" y="308">#ffddd6</text>
+    <rect x="630" y="270" width="140" height="50" fill="#fff3cd"/><text x="638" y="292">yellow-50</text><text x="638" y="308">#fff3cd</text>
+    <rect x="780" y="270" width="140" height="50" fill="#d3f7d4"/><text x="788" y="292">green-50</text><text x="788" y="308">#d3f7d4</text>
+  </g>
+  <text x="30" y="346" font-size="14" font-weight="bold" fill="#003560">Plot colors (charts only: Plotly results, never UI chrome)</text>
+  <g font-size="10" fill="#ffffff">
+    <rect x="30" y="356" width="150" height="40" fill="#4296e9"/><text x="38" y="380">contrast-light-blue #4296e9</text>
+    <rect x="190" y="356" width="150" height="40" fill="#e560c8"/><text x="198" y="380">contrast-pink #e560c8</text>
+    <rect x="350" y="356" width="150" height="40" fill="#e8613d"/><text x="358" y="380">contrast-red #e8613d</text>
+    <rect x="510" y="356" width="150" height="40" fill="#899597"/><text x="518" y="380">contrast-grey #899597</text>
+    <rect x="670" y="356" width="150" height="40" fill="#18a748"/><text x="678" y="380">contrast-green #18a748</text>
+  </g>
+
+  <text x="30" y="430" font-size="14" font-weight="bold" fill="#003560">Semantic tokens</text>
+  <!-- dark -->
+  <rect x="30" y="440" width="450" height="380" rx="8" fill="#003560"/>
+  <text x="46" y="466" font-size="14" font-weight="bold" fill="#fff">Dark (default)</text>
+  <g font-size="11">
+    <rect x="46" y="478" width="96" height="46" fill="#003560" stroke="#406888"/><text x="52" y="498" fill="#fff">bg, sidebar</text><text x="52" y="514" fill="#bfcdd7">rub-blue</text>
+    <rect x="152" y="478" width="96" height="46" fill="#0f416a"/><text x="158" y="498" fill="#fff">surface</text><text x="158" y="514" fill="#bfcdd7">white 6% on blue</text>
+    <rect x="258" y="478" width="96" height="46" fill="#1f4d73"/><text x="264" y="498" fill="#fff">field (hover)</text><text x="264" y="514" fill="#bfcdd7">white 12%</text>
+    <rect x="364" y="478" width="96" height="46" fill="#406888"/><text x="370" y="498" fill="#fff">border</text><text x="370" y="514" fill="#fff">white 25%</text>
+    <rect x="46" y="534" width="96" height="46" fill="#ffffff"/><text x="52" y="554" fill="#003560">text</text><text x="52" y="570" fill="#003560">white</text>
+    <rect x="152" y="534" width="96" height="46" fill="#bfcdd7"/><text x="158" y="554" fill="#003560">muted text</text><text x="158" y="570" fill="#003560">white 75%</text>
+    <rect x="258" y="534" width="96" height="46" fill="#66b3fb"/><text x="264" y="554" fill="#003560">primary</text><text x="264" y="570" fill="#003560">light-blue-100</text>
+    <rect x="364" y="534" width="96" height="46" fill="#ffdf41"/><text x="370" y="554" fill="#003560">focus / warn</text><text x="370" y="570" fill="#003560">yellow-100</text>
+    <rect x="46" y="590" width="96" height="46" fill="#ff7c5f"/><text x="52" y="610" fill="#003560">danger</text><text x="52" y="626" fill="#003560">orange-100</text>
+    <rect x="152" y="590" width="96" height="46" fill="#37de6f"/><text x="158" y="610" fill="#003560">success</text><text x="158" y="626" fill="#003560">green-100</text>
+    <rect x="258" y="590" width="96" height="46" fill="#e9dcfb"/><text x="264" y="610" fill="#003560">info / shared</text><text x="264" y="626" fill="#003560">purple-50</text>
+    <rect x="364" y="590" width="96" height="46" fill="#bb97ff"/><text x="370" y="610" fill="#003560">neutral badge</text><text x="370" y="626" fill="#003560">purple-100</text>
+  </g>
+  <g font-size="12" fill="#fff">
+    <text x="46" y="666">Text: white on rub-blue only. Accents are fills with</text><text x="46" y="682">rub-blue text, never accent-colored text on blue.</text>
+    <text x="46" y="706">Primary button: light-blue-100 fill, rub-blue text</text>
+    <text x="46" y="726">Danger button: orange-100 fill, rub-blue text</text>
+    <text x="46" y="746">Focus ring: 2px yellow-100</text>
+    <text x="46" y="770">Surfaces and borders are white overlays on rub-blue</text><text x="46" y="786">(not in the corporate list, see open questions).</text>
+  </g>
+
+  <!-- light -->
+  <rect x="520" y="440" width="450" height="380" rx="8" fill="#dcebfb" stroke="#a6b8c7"/>
+  <text x="536" y="466" font-size="14" font-weight="bold" fill="#003560">Light</text>
+  <g font-size="11" fill="#003560">
+    <rect x="536" y="478" width="96" height="46" fill="#dcebfb" stroke="#a6b8c7"/><text x="542" y="498">page bg</text><text x="542" y="514">light-blue-50</text>
+    <rect x="642" y="478" width="96" height="46" fill="#ffffff" stroke="#a6b8c7"/><text x="648" y="498">surface, field</text><text x="648" y="514">white</text>
+    <rect x="748" y="478" width="96" height="46" fill="#003560"/><text x="754" y="498" fill="#fff">sidebar</text><text x="754" y="514" fill="#fff">rub-blue</text>
+    <rect x="854" y="478" width="96" height="46" fill="#a6b8c7"/><text x="860" y="498">border</text><text x="860" y="514">blue 35%</text>
+    <rect x="536" y="534" width="96" height="46" fill="#003560"/><text x="542" y="554" fill="#fff">text</text><text x="542" y="570" fill="#fff">rub-blue</text>
+    <rect x="642" y="534" width="96" height="46" fill="#406788"/><text x="648" y="554" fill="#fff">muted text</text><text x="648" y="570" fill="#fff">blue 75%</text>
+    <rect x="748" y="534" width="96" height="46" fill="#003560"/><text x="754" y="554" fill="#fff">primary</text><text x="754" y="570" fill="#fff">rub-blue + white</text>
+    <rect x="854" y="534" width="96" height="46" fill="#66b3fb"/><text x="860" y="554">focus ring</text><text x="860" y="570">light-blue-100</text>
+    <rect x="536" y="590" width="96" height="46" fill="#ff7c5f"/><text x="542" y="610">danger</text><text x="542" y="626">orange-100</text>
+    <rect x="642" y="590" width="96" height="46" fill="#37de6f"/><text x="648" y="610">success</text><text x="648" y="626">green-100</text>
+    <rect x="748" y="590" width="96" height="46" fill="#ffdf41"/><text x="754" y="610">warning</text><text x="754" y="626">yellow-100</text>
+    <rect x="854" y="590" width="96" height="46" fill="#e9dcfb"/><text x="860" y="610">info / shared</text><text x="860" y="626">purple-50</text>
+  </g>
+  <g font-size="12" fill="#003560">
+    <text x="536" y="666">Text: rub-blue on white / light-blue-50 / any 50 tint.</text>
+    <text x="536" y="690">Primary button: rub-blue fill, white text</text>
+    <text x="536" y="710">Soft alerts: 50 tint fill (orange/yellow/green/pink),</text><text x="536" y="726">rub-blue text, 100-accent left stripe</text>
+    <text x="536" y="750">Sidebar stays rub-blue in both themes</text>
+  </g>
+  <text x="30" y="846" font-size="11" fill="#003560">Allowed pairs: rub-blue/white and every accent (100, and 50 except light-blue-50) with rub-blue text. Tokens = CSS variables under [data-theme], mapped via Tailwind @theme.</text>
+</svg>

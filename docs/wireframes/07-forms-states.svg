@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" font-family="Helvetica, Arial, sans-serif">
+  <rect width="1000" height="640" fill="#fff"/>
+  <text x="20" y="30" font-size="20" font-weight="bold" fill="#003560">07 Components and states (dark)</text>
+  <rect x="20" y="50" width="960" height="570" rx="8" fill="#003560"/>
+
+  <!-- inputs -->
+  <text x="40" y="80" font-size="13" font-weight="bold" fill="#ffffff">Inputs</text>
+  <g font-size="11" fill="#bfcdd7">
+    <text x="40" y="104">Default</text>
+    <rect x="40" y="110" width="200" height="32" rx="4" fill="#0f416a" stroke="#406888"/>
+    <text x="270" y="104">Focus</text>
+    <rect x="270" y="110" width="200" height="32" rx="4" fill="#0f416a" stroke="#ffdf41" stroke-width="2"/>
+    <text x="500" y="104">Disabled</text>
+    <rect x="500" y="110" width="200" height="32" rx="4" fill="#003560" stroke="#406888" stroke-dasharray="3 3"/>
+    <text x="730" y="104">Error</text>
+    <rect x="730" y="110" width="220" height="32" rx="4" fill="#0f416a" stroke="#ff7c5f" stroke-width="2"/>
+    <text x="730" y="160" fill="#ffffff">Name is required</text>
+  </g>
+  <rect x="40" y="170" width="16" height="16" rx="3" fill="#0f416a" stroke="#bfcdd7"/><text x="64" y="183" font-size="12" fill="#ffffff">Checkbox</text>
+  <rect x="160" y="170" width="16" height="16" rx="3" fill="#66b3fb"/><text x="184" y="183" font-size="12" fill="#ffffff">Checked</text>
+  <rect x="290" y="168" width="40" height="20" rx="10" fill="#66b3fb"/><circle cx="320" cy="178" r="7" fill="#003560"/><text x="340" y="183" font-size="12" fill="#ffffff">Switch</text>
+
+  <!-- buttons -->
+  <text x="40" y="230" font-size="13" font-weight="bold" fill="#ffffff">Buttons</text>
+  <rect x="40" y="244" width="90" height="30" rx="4" fill="#66b3fb"/><text x="85" y="264" font-size="12" text-anchor="middle" fill="#003560">Primary</text>
+  <rect x="140" y="244" width="90" height="30" rx="4" fill="none" stroke="#bfcdd7"/><text x="185" y="264" font-size="12" text-anchor="middle" fill="#ffffff">Secondary</text>
+  <rect x="240" y="244" width="90" height="30" rx="4" fill="#ff7c5f"/><text x="285" y="264" font-size="12" text-anchor="middle" fill="#003560">Danger</text>
+  <rect x="340" y="244" width="90" height="30" rx="4" fill="#66b3fb" opacity="0.4"/><text x="385" y="264" font-size="12" text-anchor="middle" fill="#003560">Disabled</text>
+  <rect x="440" y="244" width="110" height="30" rx="4" fill="#66b3fb" opacity="0.7"/><text x="495" y="264" font-size="12" text-anchor="middle" fill="#003560">◌ Saving…</text>
+  <rect x="560" y="244" width="30" height="30" rx="4" fill="none" stroke="#bfcdd7"/><text x="575" y="264" font-size="13" text-anchor="middle" fill="#ffffff">⟳</text>
+  <text x="600" y="264" font-size="11" fill="#bfcdd7">icon-only needs aria-label</text>
+
+  <!-- badges -->
+  <text x="40" y="310" font-size="13" font-weight="bold" fill="#ffffff">Badges</text>
+  <g font-size="10">
+    <rect x="40" y="320" width="64" height="18" rx="9" fill="#66b3fb"/><text x="72" y="333" text-anchor="middle" fill="#003560">Nextflow</text>
+    <rect x="112" y="320" width="64" height="18" rx="9" fill="#e9dcfb"/><text x="144" y="333" text-anchor="middle" fill="#003560">shared</text>
+    <rect x="184" y="320" width="64" height="18" rx="9" fill="#ffdf41"/><text x="216" y="333" text-anchor="middle" fill="#003560">running</text>
+    <rect x="256" y="320" width="64" height="18" rx="9" fill="#ffdf41"/><text x="288" y="333" text-anchor="middle" fill="#003560">warning</text>
+    <rect x="328" y="320" width="64" height="18" rx="9" fill="#ff7c5f"/><text x="360" y="333" text-anchor="middle" fill="#003560">failed</text>
+    <rect x="400" y="320" width="64" height="18" rx="9" fill="#bb97ff"/><text x="432" y="333" text-anchor="middle" fill="#003560">neutral</text>
+  </g>
+
+  <!-- alerts -->
+  <text x="40" y="376" font-size="13" font-weight="bold" fill="#ffffff">Alerts (inline, same place and wording: "Failed to …")</text>
+  <rect x="40" y="388" width="440" height="36" rx="4" fill="#0f416a" stroke="#ff7c5f"/><rect x="40" y="388" width="5" height="36" fill="#ff7c5f"/><text x="58" y="411" font-size="12" fill="#003560">Failed to save workflow: name already exists</text>
+  <rect x="500" y="388" width="440" height="36" rx="4" fill="#0f416a" stroke="#66b3fb"/><rect x="500" y="388" width="5" height="36" fill="#66b3fb"/><text x="518" y="411" font-size="12" fill="#ffffff">Workflow saved</text>
+  <rect x="40" y="434" width="440" height="36" rx="4" fill="#0f416a" stroke="#ffdf41"/><rect x="40" y="434" width="5" height="36" fill="#ffdf41"/><text x="58" y="457" font-size="12" fill="#ffffff">Docker engine not available</text>
+
+  <!-- empty state -->
+  <text x="40" y="510" font-size="13" font-weight="bold" fill="#ffffff">Empty state</text>
+  <rect x="40" y="520" width="440" height="84" rx="6" fill="#0f416a" stroke="#406888" stroke-dasharray="5 4"/>
+  <text x="260" y="552" font-size="12" text-anchor="middle" fill="#bfcdd7">No projects yet</text>
+  <rect x="215" y="562" width="90" height="26" rx="4" fill="#66b3fb"/><text x="260" y="580" font-size="11" text-anchor="middle" fill="#003560">+ New project</text>
+
+  <!-- table -->
+  <text x="500" y="510" font-size="13" font-weight="bold" fill="#ffffff">Table (own overflow-x-auto)</text>
+  <rect x="500" y="520" width="440" height="84" rx="6" fill="#0f416a" stroke="#406888"/>
+  <rect x="500" y="520" width="440" height="26" rx="6" fill="#003560"/>
+  <g font-size="11" fill="#ffffff"><text x="514" y="538">Name</text><text x="640" y="538">Role</text><text x="760" y="538">Actions</text>
+  <text x="514" y="568">alice</text><text x="640" y="568">Owner</text><text x="514" y="590">bob</text><text x="640" y="590">Viewer</text></g>
+  <rect x="500" y="598" width="260" height="5" rx="2" fill="#bfcdd7"/>
+</svg>

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="760" viewBox="0 0 1000 760" font-family="Helvetica, Arial, sans-serif">
+  <rect width="1000" height="760" fill="#fff"/>
+  <text x="20" y="30" font-size="20" font-weight="bold" fill="#003560">04 Workflow editor: separated inputs (dark)</text>
+
+  <rect x="20" y="50" width="640" height="680" fill="#003560"/>
+  <text x="40" y="82" font-size="16" font-weight="bold" fill="#ffffff">Edit workflow</text>
+  <rect x="470" y="64" width="60" height="26" rx="4" fill="#ff7c5f" stroke="#ff7c5f"/><text x="500" y="81" font-size="11" text-anchor="middle" fill="#003560">Delete</text>
+  <rect x="538" y="64" width="50" height="26" rx="4" fill="#0f416a" stroke="#66b3fb"/><text x="563" y="81" font-size="11" text-anchor="middle" fill="#ffffff">Copy</text>
+  <rect x="596" y="64" width="50" height="26" rx="4" fill="#66b3fb"/><text x="621" y="81" font-size="11" text-anchor="middle" fill="#003560">Save</text>
+
+  <!-- section card: general -->
+  <rect x="40" y="104" width="600" height="190" rx="8" fill="#0f416a" stroke="#406888"/>
+  <text x="58" y="130" font-size="13" font-weight="bold" fill="#ffffff">General</text>
+  <text x="58" y="154" font-size="11" fill="#bfcdd7">Name *</text>
+  <rect x="58" y="160" width="564" height="32" rx="4" fill="#003560" stroke="#406888"/><text x="70" y="181" font-size="12" fill="#ffffff">nf-core/rnaseq</text>
+  <text x="58" y="214" font-size="11" fill="#bfcdd7">Engine</text>
+  <rect x="58" y="220" width="270" height="32" rx="4" fill="#003560" stroke="#406888"/><text x="70" y="241" font-size="12" fill="#ffffff">Nextflow</text><text x="310" y="241" font-size="10" fill="#bfcdd7">▾</text>
+  <text x="352" y="214" font-size="11" fill="#bfcdd7">Source</text>
+  <rect x="352" y="220" width="270" height="32" rx="4" fill="#003560" stroke="#ffdf41" stroke-width="2"/><text x="364" y="241" font-size="12" fill="#ffffff">nf-core</text>
+  <text x="540" y="268" font-size="10" fill="#ffffff">focus: white/yellow ring</text>
+
+  <!-- section card: description -->
+  <rect x="40" y="310" width="600" height="150" rx="8" fill="#0f416a" stroke="#406888"/>
+  <text x="58" y="336" font-size="13" font-weight="bold" fill="#ffffff">Description (Markdown)</text>
+  <rect x="58" y="346" width="564" height="96" rx="4" fill="#003560" stroke="#406888"/><text x="70" y="368" font-size="12" fill="#bfcdd7">Describe the workflow…</text>
+
+  <!-- section card: parameters -->
+  <rect x="40" y="476" width="600" height="236" rx="8" fill="#0f416a" stroke="#406888"/>
+  <text x="58" y="502" font-size="13" font-weight="bold" fill="#ffffff">Parameters</text>
+  <rect x="540" y="486" width="86" height="24" rx="4" fill="#66b3fb"/><text x="583" y="502" font-size="11" text-anchor="middle" fill="#003560">+ Add</text>
+  <rect x="58" y="522" width="564" height="84" rx="6" fill="#003560" stroke="#406888"/>
+  <text x="70" y="544" font-size="12" fill="#ffffff">⠿  input (path)</text>
+  <rect x="580" y="530" width="30" height="24" rx="4" fill="#ff7c5f" stroke="#ff7c5f"/><text x="595" y="547" font-size="12" text-anchor="middle" fill="#003560">🗑</text>
+  <rect x="70" y="558" width="260" height="30" rx="4" fill="#0f416a" stroke="#406888"/>
+  <rect x="342" y="558" width="260" height="30" rx="4" fill="#0f416a" stroke="#406888"/>
+  <rect x="58" y="616" width="564" height="84" rx="6" fill="#003560" stroke="#406888"/>
+  <text x="70" y="638" font-size="12" fill="#ffffff">⠿  genome (select)</text>
+
+  <g font-size="12" fill="#003560">
+    <text x="690" y="100" font-weight="bold">Input rules</text>
+    <text x="690" y="124">• Label above the field, always visible</text>
+    <text x="690" y="144">• Field fill darker than card (dark)</text>
+    <text x="700" y="160">/ white on gray card (light)</text>
+    <text x="690" y="180">• 1px border contrast &gt;= 3:1 to card</text>
+    <text x="690" y="200">• Focus: 2px yellow (dark) / rub-blue (light)</text>
+    <text x="700" y="216">ring, never removed</text>
+    <text x="690" y="236">• Group = card with heading, nested</text>
+    <text x="700" y="252">groups get a left accent border</text>
+    <text x="690" y="272">• Error: red border + message below</text>
+    <text x="690" y="292">• Real &lt;form&gt;, Enter submits single-</text>
+    <text x="700" y="308">line fields, Save disabled if invalid</text>
+    <text x="690" y="328">• Actions order: Delete · Copy · Save</text>
+    <text x="690" y="348">• Narrow screens: fields stack to 1 col</text>
+  </g>
+</svg>

@@ -30,6 +30,9 @@ tokio = { workspace = true, features = ["full"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
+# The window of the Linux app is a GTK window, see `linux_window`. Same version as the one tao uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { workspace = true }
 
 [dev-dependencies]
 macworp_database_migration = { workspace = true }

@@ -4613,6 +4613,7 @@ dependencies = [
  "clap",
  "dioxus",
  "directories",
+ "gtk",
  "macworp_backend",
  "macworp_core",
  "macworp_database_migration",

@@ -103,7 +103,8 @@ jobs:
       # does not ship them (Fedora: "Failed to spawn child process WebKitNetworkProcess"). So the
       # AppImage uses the system WebKitGTK 4.1 and glib instead (a bundled glib older than the system's
       # breaks system libraries: "undefined symbol: g_sort_array"). Checked on Fedora 45 aarch64.
-      - name: Use the system WebKitGTK and glib in the AppImage
+      # The system GTK 3 stack is used as well (see the second `rm` below).
+      - name: Use the system WebKitGTK, GTK and glib in the AppImage
         if: runner.os == 'Linux'
         shell: bash
         env:
@@ -126,6 +127,10 @@ jobs:
           work=$(mktemp -d)
           (cd "$work" && "$GITHUB_WORKSPACE/$image" --appimage-extract >/dev/null)
           rm -f "$work"/squashfs-root/usr/lib/lib{webkit2gtk-4.1,javascriptcoregtk-4.1,glib-2.0,gobject-2.0,gio-2.0,gmodule-2.0,gthread-2.0}.so*
+          # The GTK stack too: GTK draws the title bar and the menu bar, and a bundled Ubuntu GTK does not
+          # match the desktop's theme, settings and decoration handling (Fedora 45 KDE Plasma Wayland:
+          # window without close/minimise buttons, empty File menu).
+          rm -f "$work"/squashfs-root/usr/lib/lib{gtk-3,gdk-3,gdk_pixbuf-2.0,pango-1.0,pangocairo-1.0,pangoft2-1.0,cairo,cairo-gobject,atk-1.0,atk-bridge-2.0,atspi,epoxy}.so*
           ARCH="$arch" "$RUNNER_TEMP/appimagetool" "$work/squashfs-root" "$work/repacked.AppImage"
           mv "$work/repacked.AppImage" "$image"
       - name: Name the installer

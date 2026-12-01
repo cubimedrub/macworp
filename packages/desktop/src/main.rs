@@ -10,6 +10,9 @@ mod db_job_source;
 mod end_to_end_test;
 mod errors;
 mod file;
+/// Header bar title bar and no menu bar on Linux, see the module.
+#[cfg(target_os = "linux")]
+mod linux_window;
 mod pages;
 mod router;
 mod runtime_status;
@@ -153,6 +156,19 @@ struct Running {
 }
 
 impl Running {
+    /// The window settings of the app. On Linux the window gets a header bar as its title bar and
+    /// no menu bar, see `linux_window`; macOS and Windows keep the default window and menu.
+    ///
+    /// # Returns
+    ///
+    /// The configuration to pass to `LaunchBuilder::with_cfg`.
+    fn window_configuration() -> dioxus::desktop::Config {
+        let configuration = dioxus::desktop::Config::new();
+        #[cfg(target_os = "linux")]
+        let configuration = linux_window::LinuxWindow::configure(configuration);
+        configuration
+    }
+
     /// Shows the window and returns when it is closed. Must be called with the tokio runtime
     /// entered, not inside `block_on`, see `main`.
     fn launch(&mut self) {
@@ -452,6 +468,7 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
     storage.set_jwt(Some(jwt))?;
 
     let ui = dioxus::LaunchBuilder::new()
+        .with_cfg(Running::window_configuration())
         .with_context(config)
         .with_context(storage)
         .with_context(runtime_status)

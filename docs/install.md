@@ -37,7 +37,7 @@ chmod +x macworp-desktop-*.AppImage
 ./macworp-desktop-*.AppImage
 ```
 
-The AppImage needs the WebKitGTK runtime from the distribution (Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-0`; Fedora: `sudo dnf install webkit2gtk4.1`). On systems without FUSE 2 run it with `--appimage-extract-and-run`.
+The AppImage needs the WebKitGTK 4.1 runtime from the distribution (Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-0`; Fedora: `sudo dnf install webkit2gtk4.1`); it pulls in GTK 3, which the AppImage uses as well, so the window follows your desktop's theme and title bar. The window has its own title bar (a GTK header bar with minimise, maximise and close buttons) and no menu bar, and runs natively on Wayland and X11. Drag it by the empty part of the title bar; a double click maximizes or restores it. It follows the desktop's GTK theme (Breeze-GTK on KDE, Adwaita on GNOME). Checked by hand on 2026-12-01 with a local build (not yet the released AppImage): KDE Plasma on Wayland (Fedora 45 aarch64), LXQt and XFCE; GNOME, COSMIC and x86_64 are untested. On systems without FUSE 2 run it with `--appimage-extract-and-run`.
 
 **SELinux (Fedora, RHEL):** Nextflow and CWL start their own task containers, which can only read project folders labelled `container_file_t`. A folder in your home directory is not, and the run then fails with a path error such as `Not a valid path value`. MAcWorP warns in the run log and names the fix; label the project folder once (only this folder changes, never switch SELinux off):
 

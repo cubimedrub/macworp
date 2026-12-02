@@ -13,7 +13,10 @@ use tokio::{
 };
 use tokio_util::io::StreamReader;
 
-use crate::filesystems::errors::{Error, RemoteFilesystemError};
+use crate::filesystems::{
+    errors::{Error, RemoteFilesystemError},
+    file_metadata::FileMetadata,
+};
 
 /// Suffix of the hidden file a chunked upload is written to until it is complete.
 const PARTIAL_UPLOAD_SUFFIX: &str = "macworp_partial_upload";
@@ -316,7 +319,23 @@ impl DirectoryFiles {
             })
     }
 
-    /// Deletes the file or folder `path` below `base`.
+    /// Deletes the metadata sidecar of the file `path` below `base` if there is one. Best effort:
+    /// the file itself is already gone, so a sidecar that cannot be removed (or is a symlink,
+    /// which `join_paths` refuses) is left alone.
+    ///
+    /// # Arguments
+    /// * `base` - Directory the path is confined to
+    /// * `path` - File that was deleted, relative to `base`
+    async fn delete_sidecar(base: &Path, path: &Path) {
+        if let Ok(sidecar) = Self::join_paths(base, &FileMetadata::sidecar_path(path))
+            && sidecar.is_file()
+        {
+            let _ = tokio::fs::remove_file(sidecar).await;
+        }
+    }
+
+    /// Deletes the file or folder `path` below `base`. The metadata sidecar of a deleted file (see
+    /// [`FileMetadata`]) goes with it, so no orphan is left that the listing hides.
     ///
     /// # Arguments
     /// * `base` - Directory the path is confined to
@@ -327,7 +346,9 @@ impl DirectoryFiles {
         if target_path.is_file() {
             tokio::fs::remove_file(target_path).await.map_err(|err| {
                 Error::RemoteFilesystem(RemoteFilesystemError::DeleteFileFailed(err))
-            })
+            })?;
+            Self::delete_sidecar(base, &path).await;
+            Ok(())
         } else if target_path.is_dir() {
             tokio::fs::remove_dir_all(target_path).await.map_err(|err| {
                 Error::RemoteFilesystem(RemoteFilesystemError::DeleteDirectoryFailed(err))
@@ -468,5 +489,31 @@ mod tests {
             std::fs::read(base.join(".a.txt.macworp_partial_upload")).unwrap()[..2],
             *b"ab"
         );
+    }
+
+    /// Deleting a file deletes its metadata sidecar, deleting a sidecar alone or a file without
+    /// one works as usual, and other files stay.
+    #[tokio::test]
+    async fn deleting_a_file_deletes_its_sidecar() {
+        let directory = tempfile::tempdir().unwrap();
+        let base = directory.path();
+        for name in ["a.png", "a.png.mmdata", "b.png", "b.png.mmdata", "c.png"] {
+            std::fs::write(base.join(name), "x").unwrap();
+        }
+
+        DirectoryFiles::delete_path(base, PathBuf::from("a.png"))
+            .await
+            .unwrap();
+        assert!(!base.join("a.png").exists());
+        assert!(!base.join("a.png.mmdata").exists());
+
+        DirectoryFiles::delete_path(base, PathBuf::from("c.png"))
+            .await
+            .unwrap();
+        assert!(!base.join("c.png").exists());
+
+        // The sidecar of another file is untouched
+        assert!(base.join("b.png").exists());
+        assert!(base.join("b.png.mmdata").exists());
     }
 }

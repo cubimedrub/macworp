@@ -41,6 +41,10 @@ pub const APPTAINER_CACHE_DIRECTORY: &str = "cache/apptainer";
 /// did not change.
 pub const CWL_CACHE_DIRECTORY: &str = "cache/cwl";
 
+/// Extension of the metadata sidecar of a result file (`plot.png.mmdata`), see
+/// `ProjectFileMetadataResponse`. Sidecars are hidden from directory listings.
+pub const METADATA_EXTENSION: &str = "mmdata";
+
 /// Name of the virtual top-level folder under which the global reference data appears in the
 /// file browser of every project. A `Path` parameter value starting with it is rewritten to the
 /// absolute reference directory when the run is rendered. Chosen to be unlikely to clash with a

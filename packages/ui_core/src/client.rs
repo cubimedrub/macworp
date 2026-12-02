@@ -19,9 +19,9 @@ use macworp_core::{
     responses::{
         EnginesResponse, GroupResponse, LastRunResponse, LoginProviderResponse,
         NfCorePipelinesResponse, NfCoreReleasesResponse, OneTimeTokenResponse, PrefetchResponse,
-        ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse, RunLogsResponse,
-        RunResponse, ShareResponse, UserResponse, UserSummaryResponse, WorkflowIntegrationResponse,
-        WorkflowSchemasResponse,
+        ProjectFileMetadataResponse, ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse,
+        RunLogsResponse, RunResponse, ShareResponse, UserResponse, UserSummaryResponse,
+        WorkflowIntegrationResponse, WorkflowSchemasResponse,
     },
     routing::*,
     runtime_status::{AdjustMemoryRequest, RuntimeStatus, SleepStatus, StartEngineRequest},
@@ -1067,6 +1067,51 @@ impl<'a> ProjectsClient<'a> {
             ));
         }
         Ok(Some(response.json::<ProjectFileSizeResponse>().await?))
+    }
+
+    /// Label of a result file from its `.mmdata` sidecar: header (the path if the workflow gave
+    /// none) and optional description.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `id` - The project id
+    /// * `path` - Result file, relative to the project
+    ///
+    /// Returns `None` when the file does not exist (HTTP 404).
+    pub async fn file_metadata(
+        &self,
+        jwt: &str,
+        id: i64,
+        path: &std::path::Path,
+    ) -> Result<Option<ProjectFileMetadataResponse>, Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            self.controller_path,
+            ProjectsRouting::METADATA_PATH.replace("{id}", &id.to_string())
+        );
+        let response = reqwest::Client::new()
+            .get(&url)
+            .query(&[("path", path.to_string_lossy().as_ref())])
+            .header(
+                http::header::AUTHORIZATION,
+                format!("{} {jwt}", TokenType::Jwt),
+            )
+            .timeout(std::time::Duration::from_secs(self.base_client.timeout()))
+            .send()
+            .await?;
+        if response.status() == http::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            return Err(Error::from_status(
+                status,
+                format!("Failed to get file metadata: HTTP {status}, response text: {text}"),
+            ));
+        }
+        Ok(Some(response.json::<ProjectFileMetadataResponse>().await?))
     }
 
     /// Bytes of a file of a project for display in a viewer. Authenticated by the JWT header, so

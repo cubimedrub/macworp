@@ -4,6 +4,9 @@ pub mod errors;
 /// File operations confined to a base directory
 pub mod directory_files;
 
+/// Metadata sidecar files (`.mmdata`) of result files
+pub mod file_metadata;
+
 /// Streamed download of files and zipped folders
 pub mod download;
 

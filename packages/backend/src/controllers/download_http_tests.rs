@@ -223,6 +223,63 @@ async fn file_size_reports_size() {
     assert_eq!(app.get(&bob, &uri("a.txt")).await.0, StatusCode::OK);
 }
 
+/// The metadata endpoint reads the `.mmdata` sidecar (Viewer), falls back to the path, answers
+/// 404 for a missing file or a lone sidecar, and the sidecar is hidden from the listing.
+#[tokio::test]
+async fn metadata_comes_from_hidden_sidecar() {
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let bob = app.user("bob").await;
+    let project = project_with_files(&app, &alice).await;
+    let root = app.state.config().projects_directory().join("p");
+    std::fs::write(
+        root.join("data/b.txt.mmdata"),
+        r#"{"header": "Beta", "description": "Second letter"}"#,
+    )
+    .unwrap();
+    std::fs::write(root.join("lonely.png.mmdata"), r#"{"header": "x"}"#).unwrap();
+    let metadata = |path: &str| format!("/projects/metadata/{}?path={path}", project.id);
+
+    let (status, body) = app.get(&alice, &metadata("data/b.txt")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["header"], "Beta");
+    assert_eq!(body["description"], "Second letter");
+
+    let (status, body) = app.get(&alice, &metadata("a.txt")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["header"], "a.txt");
+    assert!(body["description"].is_null());
+
+    assert_eq!(
+        app.get(&alice, &metadata("nope")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        app.get(&alice, &metadata("lonely.png")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        app.get(&bob, &metadata("a.txt")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    app.share::<Project>(project.id, Principal::User(bob.id), Role::Viewer)
+        .await;
+    assert_eq!(app.get(&bob, &metadata("a.txt")).await.0, StatusCode::OK);
+
+    // Sidecars are not listed, the files they label are
+    let (_, listing) = app
+        .get(
+            &alice,
+            &format!("/projects/edit/{}?subpath=data", project.id),
+        )
+        .await;
+    assert_eq!(listing["files"], serde_json::json!(["b.txt"]));
+    let (_, listing) = app
+        .get(&alice, &format!("/projects/edit/{}?subpath=", project.id))
+        .await;
+    assert_eq!(listing["files"], serde_json::json!(["a.txt"]));
+}
+
 /// Missing path 404, `..` stays inside the project, symlinks are refused and left out of archives.
 #[cfg(unix)]
 #[tokio::test]

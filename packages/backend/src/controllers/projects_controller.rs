@@ -16,7 +16,9 @@ use macworp_core::{
         NewProjectRequest, ProjectCreateFolderRequest, ProjectPathDeletionRequest,
         ProjectWriteTextRequest,
     },
-    responses::{ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse},
+    responses::{
+        ProjectFileMetadataResponse, ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse,
+    },
     routing::ProjectsRouting,
 };
 use sea_orm::{EntityTrait, ModelTrait, QueryFilter, TransactionError, TransactionTrait};
@@ -29,7 +31,8 @@ use crate::{
         Authorized, Editor, OneTimeTokenAuthorized, Owner, Principal, Resource, Viewer,
     },
     filesystems::{
-        download::Download, is_filesystem::IsFilesystem, project_content::ProjectContent,
+        directory_files::DirectoryFiles, download::Download, file_metadata::FileMetadata,
+        is_filesystem::IsFilesystem, project_content::ProjectContent,
     },
     models::{ActiveProject, Project, ProjectTable, User},
     state::State as AppState,
@@ -103,7 +106,7 @@ pub struct ProjectDownloadQuery {
     pub inline: bool,
 }
 
-/// Query of the file size endpoint.
+/// Query of the file size and metadata endpoints.
 #[derive(Deserialize)]
 pub struct ProjectFileSizeQuery {
     /// File, relative to the project (or below the virtual reference folder)
@@ -140,6 +143,7 @@ where
             .route(ProjectsRouting::WRITE_TEXT_PATH, put(Self::write_text))
             .route(ProjectsRouting::DOWNLOAD_PATH, get(Self::download))
             .route(ProjectsRouting::FILE_SIZE_PATH, get(Self::file_size))
+            .route(ProjectsRouting::METADATA_PATH, get(Self::file_metadata))
             .with_state(state)
     }
 
@@ -427,6 +431,21 @@ where
         let size =
             crate::filesystems::directory_files::DirectoryFiles::file_size(&base, &path).await?;
         Ok(Json(ProjectFileSizeResponse { size }))
+    }
+
+    /// Label of a result file from its `.mmdata` sidecar (Viewer): header and description, the
+    /// header being the path itself if the workflow wrote none. 404 if the file does not exist,
+    /// 403 if it passes a symlink.
+    pub async fn file_metadata(
+        State(state): State<Arc<AppState>>,
+        Authorized { model: project, .. }: Authorized<Project, Viewer>,
+        Query(params): Query<ProjectFileSizeQuery>,
+    ) -> Result<Json<ProjectFileMetadataResponse>, Error> {
+        let shown_path = params.path.clone();
+        let (base, path, _, _) = Self::base_of(state.as_ref(), &project, params.path)?;
+        // Fails if the file itself is missing, a lone sidecar is not a result
+        DirectoryFiles::file_size(&base, &path).await?;
+        Ok(Json(FileMetadata::read(&base, &path, &shown_path).await))
     }
 
     /// Where a path of a project request lives: the reference data for paths below the virtual

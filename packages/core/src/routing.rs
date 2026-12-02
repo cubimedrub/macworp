@@ -117,6 +117,11 @@ impl ProjectsRouting {
     /// user's own auto-render setting before it loads the file; query parameter `path`; the
     /// reference prefix works as for [`Self::DOWNLOAD_PATH`]. 404 if it is not a file.
     pub const FILE_SIZE_PATH: &str = "/file-size/{id}";
+    /// GET (Viewer): label of a result file (`ProjectFileMetadataResponse`) from its `.mmdata`
+    /// sidecar, query parameter `path`; the reference prefix works as for
+    /// [`Self::DOWNLOAD_PATH`]. Without a usable sidecar the header is the path. 404 if the file
+    /// does not exist.
+    pub const METADATA_PATH: &str = "/metadata/{id}";
 }
 
 impl IsRouting for ProjectsRouting {

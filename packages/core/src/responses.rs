@@ -407,6 +407,16 @@ pub struct ProjectFileSizeResponse {
     pub size: u64,
 }
 
+/// Answer of `GET /projects/metadata/{id}`: how to label a result file, from its `.mmdata`
+/// sidecar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectFileMetadataResponse {
+    /// Title of the result; the file path if the workflow gave none
+    pub header: String,
+    /// Text to show with the result, if the workflow gave one
+    pub description: Option<String>,
+}
+
 /// Answer of `POST /user/one-time-token`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OneTimeTokenResponse {

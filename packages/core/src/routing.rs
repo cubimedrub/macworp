@@ -122,12 +122,16 @@ impl ProjectsRouting {
     /// [`Self::DOWNLOAD_PATH`]. Without a usable sidecar the header is the path. 404 if the file
     /// does not exist.
     pub const METADATA_PATH: &str = "/metadata/{id}";
-    /// GET (Viewer): one page of a delimited text table (`TablePage`, `.csv` / `.tsv`); query
-    /// parameters `path`, `offset` (default 0), `limit` (default 50, at most 1000), `sort` (column
-    /// index) and `desc`. The reference prefix works as for [`Self::DOWNLOAD_PATH`]. 404 if the
+    /// GET (Viewer): one page of a table file (`TablePage`; `.csv` `.tsv` `.xlsx` `.xlsm` `.ods`);
+    /// query parameters `path`, `sheet` (spreadsheets, default the first sheet; 422 if unknown),
+    /// `offset` (default 0), `limit` (default 50, at most 1000), `sort` (column index) and `desc`. The reference prefix works as for [`Self::DOWNLOAD_PATH`]. 404 if the
     /// file does not exist, 413 if it is too large to read, 422 for another format or a file that
     /// is no table.
     pub const TABLE_PATH: &str = "/table/{id}";
+    /// GET (Viewer): sheet names (`TableSheets`) of a spreadsheet file (`.xlsx` `.xlsm` `.ods`),
+    /// query parameter `path`; the reference prefix works as for [`Self::DOWNLOAD_PATH`]. 404 if
+    /// the file does not exist, 413 if it is too large, 422 for another format or a broken file.
+    pub const TABLE_SHEETS_PATH: &str = "/table-sheets/{id}";
 }
 
 impl IsRouting for ProjectsRouting {

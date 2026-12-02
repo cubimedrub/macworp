@@ -367,6 +367,63 @@ async fn table_endpoint_pages_sorts_and_checks_access() {
     assert_eq!(app.get(&bob, &table("path=t.csv")).await.0, StatusCode::OK);
 }
 
+/// Spreadsheets: sheet names, a page of a named sheet, 422 for an unknown sheet, a broken file and
+/// a sheet list of a CSV, outsiders 404.
+#[tokio::test]
+async fn spreadsheet_endpoints_list_sheets_and_page() {
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let bob = app.user("bob").await;
+    let project = project_with_files(&app, &alice).await;
+    let root = app.state.config().projects_directory().join("p");
+    std::fs::write(
+        root.join("book.xlsx"),
+        crate::filesystems::table::tests::xlsx(),
+    )
+    .unwrap();
+    std::fs::write(root.join("broken.xlsx"), "not a zip").unwrap();
+    std::fs::write(root.join("t.csv"), "a\n1\n").unwrap();
+    let sheets = |path: &str| format!("/projects/table-sheets/{}?path={path}", project.id);
+    let table = |query: &str| format!("/projects/table/{}?{query}", project.id);
+
+    let (status, body) = app.get(&alice, &sheets("book.xlsx")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["sheets"], serde_json::json!(["Samples", "Empty"]));
+
+    let (status, body) = app.get(&alice, &table("path=book.xlsx")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["columns"],
+        serde_json::json!(["name", "count", "ratio", "day"])
+    );
+    assert_eq!(
+        body["rows"],
+        serde_json::json!([["alpha", 3, 1.5, "2023-03-15"]])
+    );
+    let (_, body) = app.get(&alice, &table("path=book.xlsx&sheet=Empty")).await;
+    assert_eq!(body["total_rows"], 0);
+
+    for (uri, expected) in [
+        (
+            table("path=book.xlsx&sheet=Nope"),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (table("path=broken.xlsx"), StatusCode::UNPROCESSABLE_ENTITY),
+        (sheets("broken.xlsx"), StatusCode::UNPROCESSABLE_ENTITY),
+        (sheets("t.csv"), StatusCode::UNPROCESSABLE_ENTITY),
+        (sheets("nope.xlsx"), StatusCode::NOT_FOUND),
+    ] {
+        assert_eq!(app.get(&alice, &uri).await.0, expected, "{uri}");
+    }
+    assert_eq!(
+        app.get(&bob, &sheets("book.xlsx")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    app.share::<Project>(project.id, Principal::User(bob.id), Role::Viewer)
+        .await;
+    assert_eq!(app.get(&bob, &sheets("book.xlsx")).await.0, StatusCode::OK);
+}
+
 /// Missing path 404, `..` stays inside the project, symlinks are refused and left out of archives.
 #[cfg(unix)]
 #[tokio::test]

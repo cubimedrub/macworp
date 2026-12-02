@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 axum = { workspace = true, features = ["multipart", "macros"] }
 base64 = { workspace = true }
+calamine = { workspace = true }
 chrono = { workspace = true, features = ["clock"] }
 clap = { workspace = true, optional = true }
 csv = { workspace = true }

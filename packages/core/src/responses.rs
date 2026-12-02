@@ -446,6 +446,13 @@ pub struct TablePage {
     pub total_rows: usize,
 }
 
+/// Answer of `GET /projects/table-sheets/{id}`: the sheets of a spreadsheet file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TableSheets {
+    /// Sheet names in workbook order (empty for a workbook without sheets)
+    pub sheets: Vec<String>,
+}
+
 /// Answer of `POST /user/one-time-token`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OneTimeTokenResponse {

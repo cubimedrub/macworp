@@ -18,7 +18,7 @@ use macworp_core::{
     },
     responses::{
         ProjectFileMetadataResponse, ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse,
-        TablePage,
+        TablePage, TableSheets,
     },
     routing::ProjectsRouting,
 };
@@ -37,7 +37,7 @@ use crate::{
         file_metadata::FileMetadata,
         is_filesystem::IsFilesystem,
         project_content::ProjectContent,
-        table::{MAX_TABLE_BYTES, Table},
+        table::{MAX_TABLE_BYTES, Table, TableFormat},
     },
     models::{ActiveProject, Project, ProjectTable, User},
     state::State as AppState,
@@ -125,6 +125,8 @@ pub struct ProjectFileSizeQuery {
 pub struct ProjectTableQuery {
     /// Table file, relative to the project (or below the virtual reference folder)
     pub path: PathBuf,
+    /// Sheet of a spreadsheet, the first one if not given
+    pub sheet: Option<String>,
     /// Index of the first row of the page
     #[serde(default)]
     pub offset: usize,
@@ -177,6 +179,7 @@ where
             .route(ProjectsRouting::FILE_SIZE_PATH, get(Self::file_size))
             .route(ProjectsRouting::METADATA_PATH, get(Self::file_metadata))
             .route(ProjectsRouting::TABLE_PATH, get(Self::table))
+            .route(ProjectsRouting::TABLE_SHEETS_PATH, get(Self::table_sheets))
             .with_state(state)
     }
 
@@ -481,23 +484,52 @@ where
         Ok(Json(FileMetadata::read(&base, &path, &shown_path).await))
     }
 
-    /// One page of a CSV/TSV file of the project (Viewer), optionally sorted by a column. 404 for a
-    /// missing file, 413 above `MAX_TABLE_BYTES`, 422 for another format, 403 through a symlink.
+    /// One page of a table file of the project (Viewer: CSV, TSV, XLSX, XLSM, ODS; one sheet of a
+    /// spreadsheet), optionally sorted by a column. 404 for a missing file, 413 above
+    /// `MAX_TABLE_BYTES`, 422 for another format, an unknown sheet or a broken file, 403 through a
+    /// symlink.
     pub async fn table(
         State(state): State<Arc<AppState>>,
         Authorized { model: project, .. }: Authorized<Project, Viewer>,
         Query(params): Query<ProjectTableQuery>,
     ) -> Result<Json<TablePage>, Error> {
         let (base, path, _, _) = Self::base_of(state.as_ref(), &project, params.path)?;
-        let delimiter = Table::delimiter_of(&path)?;
+        let format = TableFormat::of(&path)?;
         let bytes = DirectoryFiles::read_bytes(&base, &path, MAX_TABLE_BYTES).await?;
         let page = tokio::task::spawn_blocking(move || {
-            Table::parse_delimited(&bytes, delimiter)
-                .map(|table| table.page(params.offset, params.limit, params.sort, params.desc))
+            match format {
+                TableFormat::Delimited(delimiter) => Table::parse_delimited(&bytes, delimiter),
+                _ => Table::parse_spreadsheet(&bytes, format, params.sheet.as_deref()),
+            }
+            .map(|table| table.page(params.offset, params.limit, params.sort, params.desc))
         })
         .await
         .map_err(|error| crate::filesystems::errors::Error::InvalidTable(error.to_string()))??;
         Ok(Json(page))
+    }
+
+    /// Sheet names of a spreadsheet file of the project (Viewer). 404 for a missing file, 413
+    /// above `MAX_TABLE_BYTES`, 422 for a format without sheets or a broken file.
+    pub async fn table_sheets(
+        State(state): State<Arc<AppState>>,
+        Authorized { model: project, .. }: Authorized<Project, Viewer>,
+        Query(params): Query<ProjectFileSizeQuery>,
+    ) -> Result<Json<TableSheets>, Error> {
+        let (base, path, _, _) = Self::base_of(state.as_ref(), &project, params.path)?;
+        let format = TableFormat::of(&path)?;
+        if !format.is_spreadsheet() {
+            return Err(crate::filesystems::errors::Error::UnsupportedTableFormat(
+                "no sheets".into(),
+            )
+            .into());
+        }
+        let bytes = DirectoryFiles::read_bytes(&base, &path, MAX_TABLE_BYTES).await?;
+        let sheets = tokio::task::spawn_blocking(move || Table::sheet_names(&bytes, format))
+            .await
+            .map_err(|error| {
+                crate::filesystems::errors::Error::InvalidTable(error.to_string())
+            })??;
+        Ok(Json(TableSheets { sheets }))
     }
 
     /// Where a path of a project request lives: the reference data for paths below the virtual

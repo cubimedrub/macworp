@@ -417,6 +417,35 @@ pub struct ProjectFileMetadataResponse {
     pub description: Option<String>,
 }
 
+/// One cell of a table. Untagged in JSON: `null`, `true`, `3`, `1.5` or `"text"`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TableCell {
+    /// Empty cell
+    Empty(()),
+    /// Truth value
+    Bool(bool),
+    /// Whole number
+    Integer(i64),
+    /// Any other number
+    Float(f64),
+    /// Text
+    Text(String),
+}
+
+/// Answer of `GET /projects/table/{id}`: a page of rows of a table file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TablePage {
+    /// Column names (generated, `Column N`, for an empty header cell)
+    pub columns: Vec<String>,
+    /// The rows of this page, every row with one cell per column
+    pub rows: Vec<Vec<TableCell>>,
+    /// Index of the first row of this page in the sorted table
+    pub offset: usize,
+    /// Number of rows in the whole table (without the header)
+    pub total_rows: usize,
+}
+
 /// Answer of `POST /user/one-time-token`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OneTimeTokenResponse {

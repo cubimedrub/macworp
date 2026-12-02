@@ -17,6 +17,7 @@ axum = { workspace = true, features = ["multipart", "macros"] }
 base64 = { workspace = true }
 chrono = { workspace = true, features = ["clock"] }
 clap = { workspace = true, optional = true }
+csv = { workspace = true }
 futures-util = { workspace = true }
 http = { workspace = true }
 jsonwebtoken = { workspace = true, features = ["rust_crypto"] }

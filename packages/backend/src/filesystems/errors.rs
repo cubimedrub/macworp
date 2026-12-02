@@ -25,6 +25,14 @@ pub enum Error {
     #[error("File does not exist: {0:?}")]
     FileNotFound(PathBuf),
 
+    /// The file extension is not a table format the viewer reads
+    #[error("Not a table format: {0:?}")]
+    UnsupportedTableFormat(String),
+
+    /// The file is not a readable table
+    #[error("Invalid table: {0}")]
+    InvalidTable(String),
+
     #[error(transparent)]
     LocalFilesystem(#[from] LocalFilesystemError),
 

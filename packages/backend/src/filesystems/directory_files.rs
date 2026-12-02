@@ -231,13 +231,13 @@ impl DirectoryFiles {
         }
     }
 
-    /// Reads a small UTF-8 text file below `base`.
+    /// Reads a small file below `base` as bytes.
     ///
     /// # Arguments
     /// * `base` - Directory the path is confined to
     /// * `path` - File to read, relative to `base`
     /// * `limit` - Largest accepted size in bytes
-    pub async fn read_text(base: &Path, path: &Path, limit: usize) -> Result<String, Error> {
+    pub async fn read_bytes(base: &Path, path: &Path, limit: usize) -> Result<Vec<u8>, Error> {
         let target_path = Self::join_paths(base, path)?;
         let size = match tokio::fs::metadata(&target_path).await {
             Ok(metadata) if metadata.is_file() => metadata.len(),
@@ -250,7 +250,17 @@ impl DirectoryFiles {
         if size > limit as u64 {
             return Err(Error::TextFileTooLarge(limit));
         }
-        let bytes = tokio::fs::read(&target_path).await?;
+        Ok(tokio::fs::read(&target_path).await?)
+    }
+
+    /// Reads a small UTF-8 text file below `base`.
+    ///
+    /// # Arguments
+    /// * `base` - Directory the path is confined to
+    /// * `path` - File to read, relative to `base`
+    /// * `limit` - Largest accepted size in bytes
+    pub async fn read_text(base: &Path, path: &Path, limit: usize) -> Result<String, Error> {
+        let bytes = Self::read_bytes(base, path, limit).await?;
         String::from_utf8(bytes).map_err(|_| Error::NotText)
     }
 

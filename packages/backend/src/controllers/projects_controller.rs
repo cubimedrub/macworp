@@ -18,6 +18,7 @@ use macworp_core::{
     },
     responses::{
         ProjectFileMetadataResponse, ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse,
+        TablePage,
     },
     routing::ProjectsRouting,
 };
@@ -31,8 +32,12 @@ use crate::{
         Authorized, Editor, OneTimeTokenAuthorized, Owner, Principal, Resource, Viewer,
     },
     filesystems::{
-        directory_files::DirectoryFiles, download::Download, file_metadata::FileMetadata,
-        is_filesystem::IsFilesystem, project_content::ProjectContent,
+        directory_files::DirectoryFiles,
+        download::Download,
+        file_metadata::FileMetadata,
+        is_filesystem::IsFilesystem,
+        project_content::ProjectContent,
+        table::{MAX_TABLE_BYTES, Table},
     },
     models::{ActiveProject, Project, ProjectTable, User},
     state::State as AppState,
@@ -74,9 +79,11 @@ impl IntoResponse for Error {
             Error::Filesystem(crate::filesystems::errors::Error::TextFileTooLarge(_)) => {
                 StatusCode::PAYLOAD_TOO_LARGE.into_response()
             }
-            Error::Filesystem(crate::filesystems::errors::Error::NotText) => {
-                StatusCode::UNPROCESSABLE_ENTITY.into_response()
-            }
+            Error::Filesystem(
+                crate::filesystems::errors::Error::NotText
+                | crate::filesystems::errors::Error::UnsupportedTableFormat(_)
+                | crate::filesystems::errors::Error::InvalidTable(_),
+            ) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
             _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         }
     }
@@ -113,6 +120,31 @@ pub struct ProjectFileSizeQuery {
     pub path: PathBuf,
 }
 
+/// Query of the table endpoint.
+#[derive(Deserialize)]
+pub struct ProjectTableQuery {
+    /// Table file, relative to the project (or below the virtual reference folder)
+    pub path: PathBuf,
+    /// Index of the first row of the page
+    #[serde(default)]
+    pub offset: usize,
+    /// Rows per page
+    #[serde(default = "ProjectTableQuery::default_limit")]
+    pub limit: usize,
+    /// Index of the column to sort by
+    pub sort: Option<usize>,
+    /// Sort descending
+    #[serde(default)]
+    pub desc: bool,
+}
+
+impl ProjectTableQuery {
+    /// Rows per page when the request names none.
+    fn default_limit() -> usize {
+        50
+    }
+}
+
 #[derive(Deserialize)]
 pub struct ProjectFileUploadQuery {
     /// File name to upload
@@ -144,6 +176,7 @@ where
             .route(ProjectsRouting::DOWNLOAD_PATH, get(Self::download))
             .route(ProjectsRouting::FILE_SIZE_PATH, get(Self::file_size))
             .route(ProjectsRouting::METADATA_PATH, get(Self::file_metadata))
+            .route(ProjectsRouting::TABLE_PATH, get(Self::table))
             .with_state(state)
     }
 
@@ -446,6 +479,25 @@ where
         // Fails if the file itself is missing, a lone sidecar is not a result
         DirectoryFiles::file_size(&base, &path).await?;
         Ok(Json(FileMetadata::read(&base, &path, &shown_path).await))
+    }
+
+    /// One page of a CSV/TSV file of the project (Viewer), optionally sorted by a column. 404 for a
+    /// missing file, 413 above `MAX_TABLE_BYTES`, 422 for another format, 403 through a symlink.
+    pub async fn table(
+        State(state): State<Arc<AppState>>,
+        Authorized { model: project, .. }: Authorized<Project, Viewer>,
+        Query(params): Query<ProjectTableQuery>,
+    ) -> Result<Json<TablePage>, Error> {
+        let (base, path, _, _) = Self::base_of(state.as_ref(), &project, params.path)?;
+        let delimiter = Table::delimiter_of(&path)?;
+        let bytes = DirectoryFiles::read_bytes(&base, &path, MAX_TABLE_BYTES).await?;
+        let page = tokio::task::spawn_blocking(move || {
+            Table::parse_delimited(&bytes, delimiter)
+                .map(|table| table.page(params.offset, params.limit, params.sort, params.desc))
+        })
+        .await
+        .map_err(|error| crate::filesystems::errors::Error::InvalidTable(error.to_string()))??;
+        Ok(Json(page))
     }
 
     /// Where a path of a project request lives: the reference data for paths below the virtual

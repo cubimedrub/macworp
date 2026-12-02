@@ -320,6 +320,53 @@ async fn metadata_comes_from_hidden_sidecar() {
     assert_eq!(listing["files"], serde_json::json!(["a.txt"]));
 }
 
+/// The table endpoint pages and sorts CSV/TSV (Viewer), 404 for a missing file, 422 for other
+/// formats and for outsiders 404.
+#[tokio::test]
+async fn table_endpoint_pages_sorts_and_checks_access() {
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let bob = app.user("bob").await;
+    let project = project_with_files(&app, &alice).await;
+    let root = app.state.config().projects_directory().join("p");
+    std::fs::write(root.join("t.csv"), "n,s\n10,b\n2,a\n7,c\n").unwrap();
+    std::fs::write(root.join("t.tsv"), "n\ts\n1\tx\n").unwrap();
+    let table = |query: &str| format!("/projects/table/{}?{query}", project.id);
+
+    let (status, body) = app.get(&alice, &table("path=t.csv&limit=2&sort=0")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["columns"], serde_json::json!(["n", "s"]));
+    assert_eq!(body["rows"], serde_json::json!([[2, "a"], [7, "c"]]));
+    assert_eq!(body["total_rows"], 3);
+
+    let (_, body) = app
+        .get(
+            &alice,
+            &table("path=t.csv&offset=1&limit=5&sort=0&desc=true"),
+        )
+        .await;
+    assert_eq!(body["rows"], serde_json::json!([[7, "c"], [2, "a"]]));
+
+    let (_, body) = app.get(&alice, &table("path=t.tsv")).await;
+    assert_eq!(body["rows"], serde_json::json!([[1, "x"]]));
+
+    assert_eq!(
+        app.get(&alice, &table("path=nope.csv")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        app.get(&alice, &table("path=a.txt")).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        app.get(&bob, &table("path=t.csv")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    app.share::<Project>(project.id, Principal::User(bob.id), Role::Viewer)
+        .await;
+    assert_eq!(app.get(&bob, &table("path=t.csv")).await.0, StatusCode::OK);
+}
+
 /// Missing path 404, `..` stays inside the project, symlinks are refused and left out of archives.
 #[cfg(unix)]
 #[tokio::test]

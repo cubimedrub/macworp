@@ -10,6 +10,9 @@ pub mod storage_shim;
 /// Metadata sidecar files (`.mmdata`) of result files
 pub mod file_metadata;
 
+/// Tables of delimited text files as pages of typed cells
+pub mod table;
+
 /// Streamed download of files and zipped folders
 pub mod download;
 

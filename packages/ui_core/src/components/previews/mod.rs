@@ -16,6 +16,10 @@ pub mod pdf;
 mod section;
 /// SVG viewer, static or interactive
 mod svg;
+/// Table viewer for CSV and TSV files
+mod table;
+/// Page and sort state of the table viewer
+mod table_view;
 /// Text viewer
 mod text;
 

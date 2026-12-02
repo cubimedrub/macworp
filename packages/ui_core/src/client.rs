@@ -20,7 +20,7 @@ use macworp_core::{
         EnginesResponse, GroupResponse, LastRunResponse, LoginProviderResponse,
         NfCorePipelinesResponse, NfCoreReleasesResponse, OneTimeTokenResponse, PrefetchResponse,
         ProjectFileMetadataResponse, ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse,
-        RunLogsResponse, RunResponse, ShareResponse, UserResponse, UserSummaryResponse,
+        RunLogsResponse, RunResponse, ShareResponse, TablePage, UserResponse, UserSummaryResponse,
         WorkflowIntegrationResponse, WorkflowSchemasResponse,
     },
     routing::*,
@@ -690,6 +690,19 @@ impl<'a> LoginClient<'a> {
     }
 }
 
+/// Which page of a table file to fetch (`ProjectsClient::table`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TableRequest {
+    /// Index of the first row of the page
+    pub offset: usize,
+    /// Rows per page
+    pub limit: usize,
+    /// Index of the column to sort by
+    pub sort: Option<usize>,
+    /// Sort descending
+    pub descending: bool,
+}
+
 /// Projects subclient
 ///
 pub struct ProjectsClient<'a> {
@@ -1123,6 +1136,61 @@ impl<'a> ProjectsClient<'a> {
             ));
         }
         Ok(Some(response.json::<ProjectFileMetadataResponse>().await?))
+    }
+
+    /// One page of a CSV/TSV file of a project, optionally sorted by a column.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `id` - The project id
+    /// * `path` - Table file, relative to the project
+    /// * `request` - Which page, and how to sort
+    ///
+    /// Returns `None` when the file does not exist (HTTP 404).
+    pub async fn table(
+        &self,
+        jwt: &str,
+        id: i64,
+        path: &std::path::Path,
+        request: TableRequest,
+    ) -> Result<Option<TablePage>, Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            self.controller_path,
+            ProjectsRouting::TABLE_PATH.replace("{id}", &id.to_string())
+        );
+        let mut query = vec![
+            ("path", path.to_string_lossy().into_owned()),
+            ("offset", request.offset.to_string()),
+            ("limit", request.limit.to_string()),
+            ("desc", request.descending.to_string()),
+        ];
+        if let Some(column) = request.sort {
+            query.push(("sort", column.to_string()));
+        }
+        let response = reqwest::Client::new()
+            .get(&url)
+            .query(&query)
+            .header(
+                http::header::AUTHORIZATION,
+                format!("{} {jwt}", TokenType::Jwt),
+            )
+            .timeout(std::time::Duration::from_secs(self.base_client.timeout()))
+            .send()
+            .await?;
+        if response.status() == http::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            return Err(Error::from_status(
+                status,
+                format!("Failed to read the table: HTTP {status}, response text: {text}"),
+            ));
+        }
+        Ok(Some(response.json::<TablePage>().await?))
     }
 
     /// Bytes of a file of a project for display in a viewer. Authenticated by the JWT header, so

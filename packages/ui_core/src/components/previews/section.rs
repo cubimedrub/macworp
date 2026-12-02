@@ -8,6 +8,7 @@ use super::{
     image::ImageViewer,
     pdf::PdfViewer,
     svg::{starts_interactive, SvgViewer},
+    table::TableViewer,
     text::TextViewer,
     PreviewKind,
 };
@@ -365,7 +366,10 @@ fn PreviewViewer<S: IsStorage + 'static>(props: PreviewViewerProps) -> Element {
                 height: "40rem",
             }
         },
-        PreviewKind::Table | PreviewKind::Plotly => rsx! {
+        PreviewKind::Table => rsx! {
+            TableViewer::<S> { project_id: props.project_id, path: props.path.clone() }
+        },
+        PreviewKind::Spreadsheet | PreviewKind::Plotly => rsx! {
             div { class: "text-muted", "No viewer for {props.kind.label()} files yet." }
         },
     }

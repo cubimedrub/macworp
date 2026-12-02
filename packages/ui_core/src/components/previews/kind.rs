@@ -11,8 +11,10 @@ pub enum PreviewKind {
     Pdf,
     /// Plain text (`.txt`)
     Text,
-    /// Table (`.csv .tsv .xlsx`)
+    /// Delimited text table (`.csv .tsv`)
     Table,
+    /// Spreadsheet with several sheets (`.xlsx .ods`)
+    Spreadsheet,
     /// Plotly chart definition (`.plotly.json`)
     Plotly,
 }
@@ -35,7 +37,8 @@ impl PreviewKind {
             "html" | "htm" => Self::Html,
             "pdf" => Self::Pdf,
             "txt" => Self::Text,
-            "csv" | "tsv" | "xlsx" => Self::Table,
+            "csv" | "tsv" => Self::Table,
+            "xlsx" | "ods" => Self::Spreadsheet,
             _ => return None,
         })
     }
@@ -49,6 +52,7 @@ impl PreviewKind {
             Self::Pdf => "PDF",
             Self::Text => "Text",
             Self::Table => "Table",
+            Self::Spreadsheet => "Spreadsheet",
             Self::Plotly => "Plot",
         }
     }
@@ -72,7 +76,8 @@ mod tests {
             ("notes.txt", PreviewKind::Text),
             ("a.csv", PreviewKind::Table),
             ("a.tsv", PreviewKind::Table),
-            ("a.xlsx", PreviewKind::Table),
+            ("a.xlsx", PreviewKind::Spreadsheet),
+            ("a.ODS", PreviewKind::Spreadsheet),
             ("curve.plotly.json", PreviewKind::Plotly),
             ("curve.PLOTLY.JSON", PreviewKind::Plotly),
         ];

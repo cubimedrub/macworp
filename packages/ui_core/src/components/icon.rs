@@ -3,9 +3,9 @@ use dioxus_free_icons::icons::ld_icons::{
     LdArrowDown, LdArrowLeft, LdArrowLeftRight, LdArrowUp, LdBan, LdCheck, LdChevronDown,
     LdChevronRight, LdChevronsLeft, LdChevronsRight, LdCircleCheck, LdCopy, LdCornerLeftUp, LdDna,
     LdDownload, LdEye, LdEyeOff, LdFile, LdFileInput, LdFolder, LdFolderOpen, LdFolderPlus,
-    LdGripVertical, LdLoaderCircle, LdLockOpen, LdLogOut, LdMenu, LdMoon, LdPlay, LdPlus,
-    LdRefreshCw, LdSave, LdSettings, LdShare2, LdSun, LdTable, LdTrash2, LdTriangleAlert, LdUser,
-    LdUserCog, LdUserX, LdUsers, LdWorkflow, LdX,
+    LdGripVertical, LdLoaderCircle, LdLockOpen, LdLogOut, LdMaximize, LdMenu, LdMoon, LdPlay,
+    LdPlus, LdRefreshCw, LdRotateCw, LdSave, LdSettings, LdShare2, LdSun, LdTable, LdTrash2,
+    LdTriangleAlert, LdUser, LdUserCog, LdUserX, LdUsers, LdWorkflow, LdX, LdZoomIn, LdZoomOut,
 };
 use dioxus_free_icons::Icon as SvgIcon;
 
@@ -71,6 +71,14 @@ pub enum IconName {
     Moon,
     /// Plus sign (add)
     Plus,
+    /// Magnifier with a plus (zoom in)
+    ZoomIn,
+    /// Magnifier with a minus (zoom out)
+    ZoomOut,
+    /// Arrow turning clockwise (rotate)
+    RotateRight,
+    /// Corners pointing outwards (fit to window)
+    Maximize,
     /// Play triangle (start)
     Play,
     /// Two arrows in a circle (reload)
@@ -161,6 +169,10 @@ pub fn Icon(props: IconProps) -> Element {
         IconName::Menu => draw!(LdMenu),
         IconName::Moon => draw!(LdMoon),
         IconName::Plus => draw!(LdPlus),
+        IconName::ZoomIn => draw!(LdZoomIn),
+        IconName::ZoomOut => draw!(LdZoomOut),
+        IconName::RotateRight => draw!(LdRotateCw),
+        IconName::Maximize => draw!(LdMaximize),
         IconName::Play => draw!(LdPlay),
         IconName::Refresh => draw!(LdRefreshCw),
         IconName::Save => draw!(LdSave),

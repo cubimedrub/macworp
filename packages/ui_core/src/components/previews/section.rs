@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use dioxus::prelude::*;
 use macworp_core::responses::{ProjectFileMetadataResponse, ProjectResponse};
 
-use super::{text::TextViewer, PreviewKind};
+use super::{image::ImageViewer, text::TextViewer, PreviewKind};
 use crate::{
     client::Client,
     components::{
@@ -297,11 +297,13 @@ struct PreviewViewerProps {
 #[component]
 fn PreviewViewer<S: IsStorage + 'static>(props: PreviewViewerProps) -> Element {
     match props.kind {
+        PreviewKind::Image => rsx! {
+            ImageViewer::<S> { project_id: props.project_id, path: props.path.clone() }
+        },
         PreviewKind::Text => rsx! {
             TextViewer::<S> { project_id: props.project_id, path: props.path.clone() }
         },
-        PreviewKind::Image
-        | PreviewKind::Svg
+        PreviewKind::Svg
         | PreviewKind::Html
         | PreviewKind::Pdf
         | PreviewKind::Table

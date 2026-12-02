@@ -115,7 +115,8 @@ No automated test renders the UI. Put files in a project folder (a run's output 
 4. **Download:** web: the download button of a card saves the file; desktop: no download button (use the native explorer).
 5. **Delete:** delete `plot.png` in the file browser (web): its `.mmdata` is gone from the folder too.
 6. **Text:** `notes.txt` (with umlauts, long lines, a Windows line-break variant) is shown in a monospace block of at most 24 rem height that scrolls inside the card; an empty file says "The file is empty."; markup in the file (`<b>x</b>`) is shown literally.
-7. Until the other viewers exist (see `PLAN.md`, P8) a rendered card of another kind shows "No viewer for ... files yet."
+7. **Image:** `plot.png` shows as a thumbnail that fits the card (at most 24 rem high); clicking it opens a full-window viewer. Check zoom with the buttons, `+`/`-` and the mouse wheel (the percentage changes, limits 10 % to 1600 %), drag to move, `R` and the rotate button turn a quarter, `0` and the fit button reset, `Esc` and the close button close it; the keys work without clicking first. Same on the desktop. A GIF shows animated.
+8. Until the other viewers exist (see `PLAN.md`, P8) a rendered card of another kind shows "No viewer for ... files yet."
 
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

@@ -1220,6 +1220,43 @@ impl<'a> ProjectsClient<'a> {
         path: &std::path::Path,
         one_time_token: &str,
     ) -> Result<String, Error> {
+        self.file_url(id, path, one_time_token, false)
+    }
+
+    /// URL that shows a file in the page (`<img>`, `<iframe>`) when the browser loads it: like
+    /// [`Self::download_url`], but the backend sends displayable types with their media type
+    /// and `inline` instead of as an attachment. Valid for one request, so every element that
+    /// loads it needs a token of its own.
+    ///
+    /// # Arguments
+    /// * `id` - The project id
+    /// * `path` - File, relative to the project
+    /// * `one_time_token` - Token from [`UsersClient::one_time_token`], valid for one request
+    ///
+    /// Fails with [`Error::InvalidUrl`] if the base URL of the client cannot be parsed.
+    pub fn inline_url(
+        &self,
+        id: i64,
+        path: &std::path::Path,
+        one_time_token: &str,
+    ) -> Result<String, Error> {
+        self.file_url(id, path, one_time_token, true)
+    }
+
+    /// The download endpoint URL with query, see [`Self::download_url`] and [`Self::inline_url`].
+    ///
+    /// # Arguments
+    /// * `id` - The project id
+    /// * `path` - File or folder, relative to the project
+    /// * `one_time_token` - Token for the request
+    /// * `inline` - Whether to ask for display instead of saving
+    fn file_url(
+        &self,
+        id: i64,
+        path: &std::path::Path,
+        one_time_token: &str,
+        inline: bool,
+    ) -> Result<String, Error> {
         let url = format!(
             "{}{}{}",
             self.base_client.base_url(),
@@ -1230,6 +1267,9 @@ impl<'a> ProjectsClient<'a> {
         url.query_pairs_mut()
             .append_pair("path", &path.to_string_lossy())
             .append_pair(ONE_TIME_TOKEN_PARAM, one_time_token);
+        if inline {
+            url.query_pairs_mut().append_pair(INLINE_PARAM, "true");
+        }
         Ok(url.into())
     }
 
@@ -2045,5 +2085,32 @@ fn all_query(all: bool) -> Vec<(&'static str, &'static str)> {
         vec![("all", "true")]
     } else {
         Vec::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    /// The download URL carries path and token, the inline URL additionally `inline=true`; the
+    /// path is percent-encoded.
+    #[test]
+    fn file_urls_carry_path_token_and_inline_flag() {
+        let client = Client::new("http://backend:3001".to_string(), 5);
+        let download = client
+            .projects()
+            .download_url(7, Path::new("out/my plot.png"), "tok")
+            .unwrap();
+        assert_eq!(
+            download,
+            "http://backend:3001/projects/download/7?path=out%2Fmy+plot.png&one-time-token=tok"
+        );
+        let inline = client
+            .projects()
+            .inline_url(7, Path::new("out/my plot.png"), "tok")
+            .unwrap();
+        assert_eq!(inline, format!("{download}&inline=true"));
     }
 }

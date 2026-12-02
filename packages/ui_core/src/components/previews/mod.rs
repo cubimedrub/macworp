@@ -1,5 +1,9 @@
 /// Loading of file bytes for viewers
 mod fetch;
+/// Image viewer with a full-size lightbox
+mod image;
+/// Zoom and position state of the image lightbox
+mod image_view;
 /// Which viewer a previewable file gets
 pub mod kind;
 /// The Preview section of a project page

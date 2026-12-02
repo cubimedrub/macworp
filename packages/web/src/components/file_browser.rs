@@ -27,6 +27,9 @@ pub enum Error {
     /// The browser refused to open the download link
     #[error("Unable to start the download")]
     Navigation,
+    /// The browser blocked the new tab
+    #[error("The browser did not open a new tab, allow pop-ups for this site")]
+    NewTab,
 }
 
 /// Mutable version of the file browser offers uploads,
@@ -165,6 +168,52 @@ impl IsFileBrowser for FileBrowser {
                 disabled: is_deleting_path,
                 Icon { name: IconName::Trash, class: "me-1" }
                 "(2x click)"
+            }
+        }
+    };
+
+    const PathOpen: Component<DownloadPathProps> = |props| {
+        let storage = use_context::<Signal<Self::Storage>>();
+        let config = use_context::<Signal<Configuration>>();
+
+        // The tab is opened by the click itself, before the token is fetched: browsers only
+        // allow a new tab as the direct result of a click. It then navigates to the file, which
+        // the backend sends for display with a one-time token.
+        let mut open_action = use_action(
+            move |id: i64, path: PathBuf, tab: Option<web_sys::Window>| async move {
+                let tab = tab.ok_or(Error::NewTab)?;
+                let jwt = storage
+                    .read()
+                    .jwt()
+                    .map_err(Error::Storage)?
+                    .ok_or(Error::NotLoggedIn)?;
+                let config = config.read().clone();
+
+                let client = Client::new(config.base_url().to_string(), config.timeout());
+                let token = client.users().one_time_token(&jwt).await?;
+                let url = client.projects().inline_url(id, &path, &token)?;
+                tab.location()
+                    .set_href(&url)
+                    .map_err(|_| Error::Navigation)?;
+                Ok::<(), Error>(())
+            },
+        );
+
+        let failure = open_action
+            .value()
+            .and_then(|result| result.err().map(|error| error.to_string()));
+        rsx! {
+            button {
+                class: if failure.is_some() { "btn btn-sm btn-outline-danger" } else { "btn btn-sm btn-outline-secondary" },
+                r#type: "button",
+                title: failure.unwrap_or_else(|| "Open in a new tab".to_string()),
+                aria_label: "Open in a new tab",
+                onclick: move |_| {
+                    let tab = web_sys::window()
+                        .and_then(|window| window.open_with_url_and_target("about:blank", "_blank").ok().flatten());
+                    open_action.call(props.project.read().id, props.path.clone(), tab);
+                },
+                Icon { name: IconName::OpenExternal }
             }
         }
     };

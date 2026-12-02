@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 use macworp_core::responses::{ProjectFileMetadataResponse, ProjectResponse};
 
 use super::{
+    frame::SandboxedFrame,
     image::ImageViewer,
     pdf::PdfViewer,
     svg::{starts_interactive, SvgViewer},
@@ -280,6 +281,11 @@ fn PreviewCard<F: IsFileBrowser + 'static>(props: PreviewCardProps) -> Element {
                                 }
                             }
                         }
+                        F::PathOpen {
+                            project: props.project,
+                            reference: false,
+                            path: props.path.clone(),
+                        }
                         F::PathDownload {
                             project: props.project,
                             reference: false,
@@ -352,7 +358,14 @@ fn PreviewViewer<S: IsStorage + 'static>(props: PreviewViewerProps) -> Element {
                 interactive: props.interactive,
             }
         },
-        PreviewKind::Html | PreviewKind::Table | PreviewKind::Plotly => rsx! {
+        PreviewKind::Html => rsx! {
+            SandboxedFrame::<S> {
+                project_id: props.project_id,
+                path: props.path.clone(),
+                height: "40rem",
+            }
+        },
+        PreviewKind::Table | PreviewKind::Plotly => rsx! {
             div { class: "text-muted", "No viewer for {props.kind.label()} files yet." }
         },
     }

@@ -4,6 +4,9 @@ pub mod errors;
 /// File operations confined to a base directory
 pub mod directory_files;
 
+/// In-memory storage for HTML documents in a sandboxed frame
+pub mod storage_shim;
+
 /// Metadata sidecar files (`.mmdata`) of result files
 pub mod file_metadata;
 

@@ -54,6 +54,13 @@ pub trait IsFileBrowser {
     /// the listing.
     #[allow(non_upper_case_globals)]
     const PathDownload: Component<DownloadPathProps>;
+
+    /// Button that opens a file outside the page: in a new browser tab on the web (as the backend
+    /// sends it for display, so reports and PDFs get the whole window and no size limit applies),
+    /// with the default application of the system on the desktop. Takes the properties of the
+    /// download button; only files are opened.
+    #[allow(non_upper_case_globals)]
+    const PathOpen: Component<DownloadPathProps>;
 }
 
 #[derive(Clone, PartialEq, Props)]

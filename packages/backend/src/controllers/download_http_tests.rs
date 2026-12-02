@@ -231,6 +231,38 @@ async fn file_size_reports_size() {
     assert_eq!(app.get(&bob, &uri("a.txt")).await.0, StatusCode::OK);
 }
 
+/// An HTML document shown inline gets the storage shim behind its `<head>` tag and a matching
+/// length, also when it is bigger than the part searched for the tag; the same file as a
+/// download stays byte for byte.
+#[tokio::test]
+async fn inline_html_gets_the_storage_shim_but_downloads_do_not() {
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let project = project_with_files(&app, &alice).await;
+    let root = app.state.config().projects_directory().join("p");
+    let rest = "x".repeat(100_000);
+    let document =
+        format!("<!DOCTYPE html><html><head><title>t</title></head><body>{rest}</body></html>");
+    std::fs::write(root.join("report.html"), &document).unwrap();
+    let uri = |extra: &str| format!("/projects/download/{}?path=report.html{extra}", project.id);
+
+    let (status, headers, body) = app.get_raw(Some(&alice), &uri("&inline=true")).await;
+    assert_eq!(status, StatusCode::OK);
+    let text = String::from_utf8(body.clone()).unwrap();
+    assert!(
+        text.starts_with("<!DOCTYPE html><html><head><script>"),
+        "{}",
+        &text[..80]
+    );
+    assert!(text.contains("</script><title>t</title>"));
+    assert!(text.ends_with(&format!("{rest}</body></html>")));
+    assert_eq!(headers[header::CONTENT_LENGTH], body.len().to_string());
+
+    let (_, headers, body) = app.get_raw(Some(&alice), &uri("")).await;
+    assert_eq!(body, document.as_bytes());
+    assert_eq!(headers[header::CONTENT_LENGTH], document.len().to_string());
+}
+
 /// The metadata endpoint reads the `.mmdata` sidecar (Viewer), falls back to the path, answers
 /// 404 for a missing file or a lone sidecar, and the sidecar is hidden from the listing.
 #[tokio::test]

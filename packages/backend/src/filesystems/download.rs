@@ -12,7 +12,12 @@ use tokio::sync::mpsc;
 use tokio_util::io::ReaderStream;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-use crate::filesystems::{directory_files::DirectoryFiles, errors::Error};
+use futures_util::StreamExt;
+use tokio::io::AsyncReadExt;
+
+use crate::filesystems::{
+    directory_files::DirectoryFiles, errors::Error, storage_shim::StorageShim,
+};
 
 /// Download of a file or folder below an already confined path: a file is streamed as it is, a
 /// folder is zipped while it is streamed, so nothing is compressed in advance or buffered on disk.
@@ -80,6 +85,41 @@ impl Download {
         })
     }
 
+    /// Whether a file name is an HTML document (`.html`, `.htm`).
+    ///
+    /// # Arguments
+    /// * `name` - File name
+    fn is_html(name: &str) -> bool {
+        name.rsplit_once('.').is_some_and(|(_, extension)| {
+            extension.eq_ignore_ascii_case("html") || extension.eq_ignore_ascii_case("htm")
+        })
+    }
+
+    /// Body of an HTML document for display: the [`StorageShim`] is inserted into the first
+    /// bytes, the rest of the file streams as it is.
+    ///
+    /// Returns the body and its length.
+    ///
+    /// # Arguments
+    /// * `file` - The opened document, at its start
+    /// * `length` - Size of the file in bytes
+    async fn body_with_storage_shim(
+        mut file: tokio::fs::File,
+        length: u64,
+    ) -> Result<(Body, u64), Error> {
+        /// Bytes searched for the opening tags
+        const HEAD_BYTES: u64 = 16 * 1024;
+        let mut head = Vec::new();
+        (&mut file).take(HEAD_BYTES).read_to_end(&mut head).await?;
+        let injected = StorageShim::inject(&head);
+        let length = length - head.len() as u64 + injected.len() as u64;
+        let body = Body::from_stream(
+            futures_util::stream::once(async move { Ok::<_, io::Error>(Bytes::from(injected)) })
+                .chain(ReaderStream::new(file)),
+        );
+        Ok((body, length))
+    }
+
     /// Leaves the top-level entry `name` out of the archive of a folder.
     ///
     /// # Arguments
@@ -103,12 +143,15 @@ impl Download {
         };
         if metadata.is_file() {
             let file = tokio::fs::File::open(&self.path).await?;
-            let body = Body::from_stream(ReaderStream::new(file));
             let inline = self.inline.then(|| Self::inline_type(&self.name)).flatten();
+            let (body, length) = if inline.is_some() && Self::is_html(&self.name) {
+                Self::body_with_storage_shim(file, metadata.len()).await?
+            } else {
+                (Body::from_stream(ReaderStream::new(file)), metadata.len())
+            };
             Ok(match inline {
                 Some((content_type, policy)) => {
-                    let mut response =
-                        Self::response(content_type, &self.name, Some(metadata.len()), body);
+                    let mut response = Self::response(content_type, &self.name, Some(length), body);
                     response.headers_mut().insert(
                         header::CONTENT_DISPOSITION,
                         HeaderValue::from_static("inline"),
@@ -121,12 +164,7 @@ impl Download {
                     }
                     response
                 }
-                None => Self::response(
-                    "application/octet-stream",
-                    &self.name,
-                    Some(metadata.len()),
-                    body,
-                ),
+                None => Self::response("application/octet-stream", &self.name, Some(length), body),
             })
         } else if metadata.is_dir() {
             let name = format!("{}.zip", self.name);

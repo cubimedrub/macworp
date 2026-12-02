@@ -1,6 +1,6 @@
 use std::fmt::Debug;
 
-use crate::theme::Theme;
+use crate::{render_setting::AutoRender, theme::Theme};
 
 pub trait IsStorage: Clone + Send + Sync + Debug {
     const JWT_KEY: &str = "jwt";
@@ -8,6 +8,8 @@ pub trait IsStorage: Clone + Send + Sync + Debug {
     const SHOW_ALL_KEY: &str = "show_all";
     /// Key under which the colour theme is stored
     const THEME_KEY: &str = "theme";
+    /// Key under which the choice of which results are rendered automatically is stored
+    const AUTO_RENDER_KEY: &str = "auto_render";
 
     type Error: std::error::Error + Clone + Send + Sync;
 
@@ -29,4 +31,11 @@ pub trait IsStorage: Clone + Send + Sync + Debug {
 
     /// Remembers the colour theme
     fn set_theme(&mut self, theme: Theme) -> Result<(), Self::Error>;
+
+    /// Which result files are rendered without asking, [`AutoRender::default`] if never set or
+    /// not readable
+    fn auto_render(&self) -> Result<AutoRender, Self::Error>;
+
+    /// Remembers which result files are rendered without asking
+    fn set_auto_render(&mut self, auto_render: AutoRender) -> Result<(), Self::Error>;
 }

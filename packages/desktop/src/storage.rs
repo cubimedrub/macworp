@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use macworp_ui_core::storage::IsStorage;
-use macworp_ui_core::theme::Theme;
+use macworp_ui_core::{render_setting::AutoRender, theme::Theme};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -26,6 +26,8 @@ pub enum Error {
 struct Preferences {
     /// Colour theme name (`dark` or `light`); absent means the default
     theme: Option<String>,
+    /// Which result files are rendered automatically (see `AutoRender`); absent means the default
+    auto_render: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -61,6 +63,20 @@ impl Storage {
     }
 }
 
+impl Storage {
+    /// Writes the display choices to `ui.toml`.
+    fn save_preferences(&self) -> Result<(), Error> {
+        let text = toml::to_string(&self.preferences).map_err(|error| Error::Save {
+            path: self.preferences_path.clone(),
+            message: error.to_string(),
+        })?;
+        std::fs::write(&self.preferences_path, text).map_err(|error| Error::Save {
+            path: self.preferences_path.clone(),
+            message: error.to_string(),
+        })
+    }
+}
+
 impl IsStorage for Storage {
     type Error = Error;
 
@@ -93,14 +109,21 @@ impl IsStorage for Storage {
 
     fn set_theme(&mut self, theme: Theme) -> Result<(), Self::Error> {
         self.preferences.theme = Some(theme.as_str().to_string());
-        let text = toml::to_string(&self.preferences).map_err(|error| Error::Save {
-            path: self.preferences_path.clone(),
-            message: error.to_string(),
-        })?;
-        std::fs::write(&self.preferences_path, text).map_err(|error| Error::Save {
-            path: self.preferences_path.clone(),
-            message: error.to_string(),
-        })
+        self.save_preferences()
+    }
+
+    fn auto_render(&self) -> Result<AutoRender, Self::Error> {
+        Ok(self
+            .preferences
+            .auto_render
+            .as_deref()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or_default())
+    }
+
+    fn set_auto_render(&mut self, auto_render: AutoRender) -> Result<(), Self::Error> {
+        self.preferences.auto_render = Some(auto_render.to_string());
+        self.save_preferences()
     }
 }
 
@@ -127,6 +150,22 @@ mod tests {
         );
         let text = std::fs::read_to_string(directory.path().join(FILE_NAME)).unwrap();
         assert!(text.contains("theme = \"light\""), "{text}");
+    }
+
+    /// The auto-render choice is written next to the theme and read back after a restart; without
+    /// one the default (up to 1 MiB) applies.
+    #[test]
+    fn auto_render_survives_restart() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut storage = Storage::new(directory.path());
+        assert_eq!(storage.auto_render().unwrap(), AutoRender::default());
+        storage.set_auto_render(AutoRender::UpTo(2048)).unwrap();
+        storage.set_theme(Theme::Light).unwrap();
+        let restarted = Storage::new(directory.path());
+        assert_eq!(restarted.auto_render().unwrap(), AutoRender::UpTo(2048));
+        assert_eq!(restarted.theme().unwrap(), Theme::Light);
+        let text = std::fs::read_to_string(directory.path().join(FILE_NAME)).unwrap();
+        assert!(text.contains("auto_render = \"up-to:2048\""), "{text}");
     }
 
     /// A damaged file falls back to defaults instead of failing.

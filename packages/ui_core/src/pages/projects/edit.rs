@@ -14,7 +14,7 @@ use crate::{
     components::{
         file_browser::IsFileBrowser, projects::workflow_start_dialog::WorkflowStartDialog,
         runs::RunPanel, sharing::share_dialog::ShareDialog, ConfirmationDialog, FileBrowser,
-        OwnerlessBadge, Spinner,
+        OwnerlessBadge, Previews, Spinner,
     },
     configuration::Configuration,
     router::IsRouter,
@@ -523,6 +523,9 @@ pub fn Edit<T: IsProjectEdit + 'static>(props: EditProps) -> Element {
                                 }
                             }
                         }
+                    }
+                    if !props.reference {
+                        Previews::<T::FileBrowser> { project: *project }
                     }
                 ),
                 Some(Err(err)) => rsx!(

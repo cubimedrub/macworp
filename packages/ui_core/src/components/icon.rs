@@ -2,10 +2,10 @@ use dioxus::prelude::*;
 use dioxus_free_icons::icons::ld_icons::{
     LdArrowDown, LdArrowLeft, LdArrowLeftRight, LdArrowUp, LdBan, LdCheck, LdChevronDown,
     LdChevronRight, LdChevronsLeft, LdChevronsRight, LdCircleCheck, LdCopy, LdCornerLeftUp, LdDna,
-    LdDownload, LdFile, LdFileInput, LdFolder, LdFolderOpen, LdFolderPlus, LdGripVertical,
-    LdLoaderCircle, LdLockOpen, LdLogOut, LdMenu, LdMoon, LdPlay, LdPlus, LdRefreshCw, LdSave,
-    LdSettings, LdShare2, LdSun, LdTable, LdTrash2, LdTriangleAlert, LdUser, LdUserCog, LdUserX,
-    LdUsers, LdWorkflow, LdX,
+    LdDownload, LdEye, LdEyeOff, LdFile, LdFileInput, LdFolder, LdFolderOpen, LdFolderPlus,
+    LdGripVertical, LdLoaderCircle, LdLockOpen, LdLogOut, LdMenu, LdMoon, LdPlay, LdPlus,
+    LdRefreshCw, LdSave, LdSettings, LdShare2, LdSun, LdTable, LdTrash2, LdTriangleAlert, LdUser,
+    LdUserCog, LdUserX, LdUsers, LdWorkflow, LdX,
 };
 use dioxus_free_icons::Icon as SvgIcon;
 
@@ -43,6 +43,10 @@ pub enum IconName {
     Diagram,
     /// Arrow down onto a line (download)
     Download,
+    /// An eye (show)
+    Eye,
+    /// A crossed-out eye (hide)
+    EyeOff,
     /// A file
     File,
     /// A file with an arrow into it (import)
@@ -143,6 +147,8 @@ pub fn Icon(props: IconProps) -> Element {
         IconName::Dna => draw!(LdDna),
         IconName::Diagram => draw!(LdWorkflow),
         IconName::Download => draw!(LdDownload),
+        IconName::Eye => draw!(LdEye),
+        IconName::EyeOff => draw!(LdEyeOff),
         IconName::File => draw!(LdFile),
         IconName::FileImport => draw!(LdFileInput),
         IconName::Folder => draw!(LdFolder),

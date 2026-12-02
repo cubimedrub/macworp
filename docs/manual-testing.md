@@ -106,5 +106,15 @@ No automated test renders the UI. Build with `dx serve` (web) and `dx run --desk
 9. **Show all (administrators, web):** the switch is in the sidebar footer, applies to the project, workflow and group lists, and is hidden for other users and on the desktop.
 10. **Icons:** the buttons in the file browser, workflow editor and run list show icons (offline: unplug the network, no icons may be missing).
 
+## Preview section (web and desktop)
+No automated test renders the UI. Put files in a project folder (a run's output works too): `plot.png` with `plot.png.mmdata` containing `{"header": "Coverage", "description": "Reads per base"}`, `big.csv` above 1 MiB, `curve.plotly.json`, `report.html`, `data.json`, `notes.txt`.
+
+1. **Cards:** the project page shows a Preview section below the file browser (and its upload list), one card per file with a viewer kind (not `data.json`). `plot.png` shows the header "Coverage", the description, the badge and the size; the others show their file path as header. The `.mmdata` file is not in the file browser.
+2. **Empty folder:** a folder without renderable files has no Preview section; the reference data page never has one.
+3. **Setting:** the selector in the section header offers Nothing / Files up to / Everything (default: files up to 1 MiB). With "Files up to 0.5 MiB" `big.csv` shows a Show button; Show turns into Hide and back. With "Nothing" every card needs Show, with "Everything" none does. Reload the page (desktop: restart, `ui.toml` holds `auto_render = "up-to:524288"`): the choice stays.
+4. **Download:** web: the download button of a card saves the file; desktop: no download button (use the native explorer).
+5. **Delete:** delete `plot.png` in the file browser (web): its `.mmdata` is gone from the folder too.
+6. Until the viewers exist (see `PLAN.md`, P8) a rendered card shows "No viewer for ... files yet."
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

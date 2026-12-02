@@ -1,5 +1,5 @@
 use macworp_ui_core::storage::IsStorage;
-use macworp_ui_core::theme::Theme;
+use macworp_ui_core::{render_setting::AutoRender, theme::Theme};
 use thiserror::Error;
 
 use web_sys::{window, Storage as LocalStorage};
@@ -89,6 +89,21 @@ impl IsStorage for Storage {
     fn set_theme(&mut self, theme: Theme) -> Result<(), Self::Error> {
         self.inner_storage
             .set_item(Self::THEME_KEY, theme.as_str())
+            .map_err(|_| Error::LocalStorageAccess)
+    }
+
+    fn auto_render(&self) -> Result<AutoRender, Self::Error> {
+        Ok(self
+            .inner_storage
+            .get_item(Self::AUTO_RENDER_KEY)
+            .map_err(|_| Error::LocalStorageAccess)?
+            .and_then(|value| value.parse().ok())
+            .unwrap_or_default())
+    }
+
+    fn set_auto_render(&mut self, auto_render: AutoRender) -> Result<(), Self::Error> {
+        self.inner_storage
+            .set_item(Self::AUTO_RENDER_KEY, &auto_render.to_string())
             .map_err(|_| Error::LocalStorageAccess)
     }
 }

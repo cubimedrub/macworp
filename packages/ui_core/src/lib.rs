@@ -18,6 +18,8 @@ pub mod logout;
 pub mod pages;
 /// Reordering helpers for workflow parameter lists
 pub mod parameter_arrangement;
+/// Which result files are rendered automatically
+pub mod render_setting;
 /// Defintion of a router
 pub mod router;
 /// Container runtime status bar (only shown if the platform provides a handle)

@@ -10,6 +10,8 @@ pub mod icon;
 pub mod ownerless_badge;
 /// Loads the Plotly script for chart viewers
 pub mod plotly;
+/// Previews of the renderable files of a folder, shown as cards with viewers
+pub mod previews;
 pub mod projects;
 /// Runs of a project: list, progress bar and logs
 pub mod runs;
@@ -29,5 +31,6 @@ pub use design_styles::DesignStyles;
 pub use file_browser::FileBrowser;
 pub use ownerless_badge::OwnerlessBadge;
 pub use plotly::PlotlyScript;
+pub use previews::Previews;
 pub use show_all_toggle::{ShowAll, ShowAllToggle};
 pub use spiner::Spinner;

@@ -20,8 +20,8 @@ pub struct ImageViewerProps {
 }
 
 /// Image that fits the card; a click opens it full size in [`ImageLightbox`] to zoom, rotate and
-/// move it. The `<img>` loads the file from the backend itself (inline URL with a one-time
-/// token), so the browser streams, decodes and caches it and no image data passes through the
+/// move it. The `<img>` loads the file itself (the window's own protocol on the desktop, else the
+/// inline URL of the backend with a one-time token), so the browser streams, decodes and caches it and no image data passes through the
 /// UI. An SVG shown this way cannot run script.
 #[component]
 pub fn ImageViewer<S: IsStorage + 'static>(props: ImageViewerProps) -> Element {
@@ -76,8 +76,8 @@ struct ImageLightboxProps {
 
 /// Full-window image viewer: zoom with the buttons, the keys `+`/`-` or the mouse wheel, move by
 /// dragging, rotate with the button or `R`, back to fit with `0`, close with `Esc` or the close
-/// button. Covers the whole window, so it keeps the dark backdrop of the modals. It asks for its
-/// own one-time token, the one of the thumbnail is used up.
+/// button. Covers the whole window, so it keeps the dark backdrop of the modals. Away from the desktop it
+/// asks for its own one-time token, the one of the thumbnail is used up.
 #[component]
 fn ImageLightbox<S: IsStorage + 'static>(props: ImageLightboxProps) -> Element {
     let url = use_inline_url::<S>(props.project_id, props.path.clone());

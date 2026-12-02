@@ -13,18 +13,32 @@ pub struct PdfViewerProps {
     pub path: PathBuf,
 }
 
-/// PDF in the browser's own viewer: an `<object>` on the inline download URL with a one-time
-/// token (like the image viewer), so the browser loads and renders the document itself (page
-/// navigation, zoom, search, printing). The object is not sandboxed, which would disable the
-/// built-in viewer; the document cannot run script in the origin of the backend. Windows without
-/// a built-in PDF viewer (the desktop app on some Linux systems) show the fallback text of the
-/// object, so the download button of the card is the way to read the file there. Whether the
-/// desktop window lets an `<object>` on an `http` address load, or hands it to the system
-/// browser as it does for frames, is checked by hand (`docs/manual-testing.md`).
+/// Whether the window can show PDF files itself. Provided as a context by the desktop app,
+/// which sets it to `false` where its web view has no built-in PDF viewer (Linux: WebKitGTK);
+/// without the context (web) a PDF is assumed to be displayable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PdfSupport(pub bool);
+
+/// PDF in the browser's own viewer: an `<object>` on the window's own protocol (desktop) or the
+/// inline download URL with a one-time token (web, like the image viewer), so the browser loads
+/// and renders the document itself (page navigation, zoom, search, printing). The object is not
+/// sandboxed, which would disable the built-in viewer; the document cannot run script in the
+/// origin of the backend. Where the window has no PDF viewer ([`PdfSupport`] is `false`) a message
+/// says so and points to the native PDF reader instead of showing an empty frame; a browser
+/// that cannot show the file shows the fallback text of the object.
 #[component]
 pub fn PdfViewer<S: IsStorage + 'static>(props: PdfViewerProps) -> Element {
     let url = use_inline_url::<S>(props.project_id, props.path.clone());
     let name = props.path.to_string_lossy().into_owned();
+    if !try_use_context::<PdfSupport>().is_none_or(|support| support.0) {
+        return rsx! {
+            div {
+                class: "alert alert-secondary mb-0",
+                role: "status",
+                "This window cannot display PDF files: the web view of the Linux app has no built-in PDF viewer. Open {name} with your PDF reader instead: use \"Open folder\" above to reach the file in your file manager."
+            }
+        };
+    }
     let loaded = url.read();
     match &*loaded {
         None => rsx! { Spinner {} },
@@ -37,11 +51,10 @@ pub fn PdfViewer<S: IsStorage + 'static>(props: PdfViewerProps) -> Element {
                 style: "height: 36rem;",
                 aria_label: "{name}",
                 r#type: "application/pdf",
-                // Fit the page width, the viewer's default is the whole page
-                data: "{url}#view=FitH",
+                data: "{url}",
                 div {
                     class: "p-3 text-muted",
-                    "This window cannot display PDF files, use Download to read {name}."
+                    "This browser cannot display PDF files, use Download to read {name}."
                 }
             }
         },

@@ -14,6 +14,7 @@ mod file;
 #[cfg(target_os = "linux")]
 mod linux_window;
 mod pages;
+mod project_file_protocol;
 mod router;
 mod runtime_status;
 mod search_path;
@@ -165,11 +166,18 @@ impl Running {
     /// The window settings of the app. On Linux the window gets a header bar as its title bar and
     /// no menu bar, see `linux_window`; macOS and Windows keep the default window and menu.
     ///
+    /// # Arguments
+    ///
+    /// * `project_files` - answers the window's `macworp-file` protocol, see
+    ///   `project_file_protocol`
+    ///
     /// # Returns
     ///
     /// The configuration to pass to `LaunchBuilder::with_cfg`.
-    fn window_configuration() -> dioxus::desktop::Config {
-        let configuration = dioxus::desktop::Config::new();
+    fn window_configuration(
+        project_files: project_file_protocol::ProjectFileProtocol,
+    ) -> dioxus::desktop::Config {
+        let configuration = project_files.register(dioxus::desktop::Config::new());
         #[cfg(target_os = "linux")]
         let configuration = linux_window::LinuxWindow::configure(configuration);
         configuration
@@ -471,10 +479,23 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
             .map_err(Error::RuntimeStatus)?,
     );
 
+    let project_files = project_file_protocol::ProjectFileProtocol::new(
+        config.base_url().to_string(),
+        config.timeout(),
+        jwt.clone(),
+        tokio::runtime::Handle::current(),
+    );
     storage.set_jwt(Some(jwt))?;
 
     let ui = dioxus::LaunchBuilder::new()
-        .with_cfg(Running::window_configuration())
+        .with_cfg(Running::window_configuration(project_files))
+        // The Linux web view (WebKitGTK) has no built-in PDF viewer
+        .with_context(macworp_ui_core::components::PdfSupport(!cfg!(
+            target_os = "linux"
+        )))
+        .with_context(macworp_ui_core::components::LocalFileUrls::new(
+            project_file_protocol::ProjectFileProtocol::base_url(),
+        ))
         .with_context(config)
         .with_context(storage)
         .with_context(runtime_status)

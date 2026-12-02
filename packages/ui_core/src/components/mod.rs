@@ -31,6 +31,6 @@ pub use design_styles::DesignStyles;
 pub use file_browser::FileBrowser;
 pub use ownerless_badge::OwnerlessBadge;
 pub use plotly::PlotlyScript;
-pub use previews::Previews;
+pub use previews::{LocalFileUrls, PdfSupport, Previews};
 pub use show_all_toggle::{ShowAll, ShowAllToggle};
 pub use spiner::Spinner;

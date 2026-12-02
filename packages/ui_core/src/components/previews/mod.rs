@@ -6,12 +6,16 @@ mod image;
 mod image_view;
 /// Which viewer a previewable file gets
 pub mod kind;
+/// Addresses of project files in the desktop window's own protocol
+pub mod local_url;
 /// PDF viewer in the browser's own viewer
-mod pdf;
+pub mod pdf;
 /// The Preview section of a project page
 mod section;
 /// Text viewer
 mod text;
 
 pub use kind::PreviewKind;
+pub use local_url::LocalFileUrls;
+pub use pdf::PdfSupport;
 pub use section::Previews;

@@ -30,6 +30,17 @@ use macworp_core::{
 
 use thiserror::Error;
 
+/// A project file as the backend sends it for display.
+#[derive(Debug, Clone)]
+pub struct InlineFile {
+    /// Media type of the file
+    pub content_type: String,
+    /// `Content-Security-Policy` to send along, for types that can carry script (HTML, SVG)
+    pub content_security_policy: Option<String>,
+    /// Content of the file
+    pub bytes: Vec<u8>,
+}
+
 #[derive(Debug, Error)]
 pub enum Error {
     #[error("Failed to send request: {0}")]
@@ -1130,6 +1141,29 @@ impl<'a> ProjectsClient<'a> {
         id: i64,
         path: &std::path::Path,
     ) -> Result<Option<Vec<u8>>, Error> {
+        Ok(self
+            .inline_file(jwt, id, path)
+            .await?
+            .map(|file| file.bytes))
+    }
+
+    /// A file of a project the way the backend sends it for display: bytes, media type and the
+    /// security policy that goes with it. The desktop window serves it to the page itself (see
+    /// `desktop/src/project_file_protocol.rs`), because it cannot load `file://` or `http(s)`
+    /// frames.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `id` - The project id
+    /// * `path` - File, relative to the project
+    ///
+    /// Returns `None` when the file does not exist (HTTP 404).
+    pub async fn inline_file(
+        &self,
+        jwt: &str,
+        id: i64,
+        path: &std::path::Path,
+    ) -> Result<Option<InlineFile>, Error> {
         let url = format!(
             "{}{}{}",
             self.base_client.base_url(),
@@ -1160,7 +1194,21 @@ impl<'a> ProjectsClient<'a> {
                 format!("Failed to read file: HTTP {status}, response text: {text}"),
             ));
         }
-        Ok(Some(response.bytes().await?.to_vec()))
+        let header_text = |name: http::header::HeaderName| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string)
+        };
+        let content_type = header_text(http::header::CONTENT_TYPE)
+            .unwrap_or_else(|| "application/octet-stream".to_string());
+        let content_security_policy = header_text(http::header::CONTENT_SECURITY_POLICY);
+        Ok(Some(InlineFile {
+            content_type,
+            content_security_policy,
+            bytes: response.bytes().await?.to_vec(),
+        }))
     }
 
     /// Writes a small text file of a project (sample sheets), replacing an existing one.

@@ -298,10 +298,16 @@ struct PreviewViewerProps {
 fn PreviewViewer<S: IsStorage + 'static>(props: PreviewViewerProps) -> Element {
     match props.kind {
         PreviewKind::Image => rsx! {
-            ImageViewer::<S> { project_id: props.project_id, path: props.path.clone() }
+            ImageViewer::<S> {
+                project_id: props.project_id,
+                path: props.path.clone(),
+            }
         },
         PreviewKind::Pdf => rsx! {
-            PdfViewer::<S> { project_id: props.project_id, path: props.path.clone() }
+            PdfViewer::<S> {
+                project_id: props.project_id,
+                path: props.path.clone(),
+            }
         },
         PreviewKind::Text => rsx! {
             TextViewer::<S> { project_id: props.project_id, path: props.path.clone() }

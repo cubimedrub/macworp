@@ -166,6 +166,7 @@ async fn inline_serves_displayable_files_for_display() {
     std::fs::write(root.join("figure.svg"), "<svg/>").unwrap();
     std::fs::write(root.join("page.html"), "<script>1</script>").unwrap();
     std::fs::write(root.join("tool.exe"), b"MZ").unwrap();
+    std::fs::write(root.join("paper.pdf"), b"%PDF-1.7").unwrap();
     let uri = |path: &str| format!("/projects/download/{}?path={path}&inline=true", project.id);
 
     let (status, headers, body) = app.get_raw(Some(&alice), &uri("plot.PNG")).await;
@@ -180,6 +181,13 @@ async fn inline_serves_displayable_files_for_display() {
     assert_eq!(headers[header::CONTENT_TYPE], "image/svg+xml");
     let sandbox = "sandbox allow-scripts allow-popups allow-downloads";
     assert_eq!(headers[header::CONTENT_SECURITY_POLICY], sandbox);
+
+    // A PDF is shown by the browser's viewer: media type and inline, no sandbox (it would
+    // disable the viewer)
+    let (_, headers, _) = app.get_raw(Some(&alice), &uri("paper.pdf")).await;
+    assert_eq!(headers[header::CONTENT_TYPE], "application/pdf");
+    assert_eq!(headers[header::CONTENT_DISPOSITION], "inline");
+    assert!(!headers.contains_key(header::CONTENT_SECURITY_POLICY));
 
     // HTML is displayable, but never in the origin of the backend
     let (_, headers, _) = app.get_raw(Some(&alice), &uri("page.html")).await;

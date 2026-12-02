@@ -6,6 +6,8 @@ mod image;
 mod image_view;
 /// Which viewer a previewable file gets
 pub mod kind;
+/// PDF viewer in the browser's own viewer
+mod pdf;
 /// The Preview section of a project page
 mod section;
 /// Text viewer

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use dioxus::prelude::*;
 use macworp_core::responses::{ProjectFileMetadataResponse, ProjectResponse};
 
-use super::{image::ImageViewer, text::TextViewer, PreviewKind};
+use super::{image::ImageViewer, pdf::PdfViewer, text::TextViewer, PreviewKind};
 use crate::{
     client::Client,
     components::{
@@ -300,14 +300,13 @@ fn PreviewViewer<S: IsStorage + 'static>(props: PreviewViewerProps) -> Element {
         PreviewKind::Image => rsx! {
             ImageViewer::<S> { project_id: props.project_id, path: props.path.clone() }
         },
+        PreviewKind::Pdf => rsx! {
+            PdfViewer::<S> { project_id: props.project_id, path: props.path.clone() }
+        },
         PreviewKind::Text => rsx! {
             TextViewer::<S> { project_id: props.project_id, path: props.path.clone() }
         },
-        PreviewKind::Svg
-        | PreviewKind::Html
-        | PreviewKind::Pdf
-        | PreviewKind::Table
-        | PreviewKind::Plotly => rsx! {
+        PreviewKind::Svg | PreviewKind::Html | PreviewKind::Table | PreviewKind::Plotly => rsx! {
             div { class: "text-muted", "No viewer for {props.kind.label()} files yet." }
         },
     }

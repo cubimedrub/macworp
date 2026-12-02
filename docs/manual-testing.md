@@ -114,7 +114,8 @@ No automated test renders the UI. Put files in a project folder (a run's output 
 3. **Setting:** the selector in the section header offers Nothing / Files up to / Everything (default: files up to 1 MiB). With "Files up to 0.5 MiB" `big.csv` shows a Show button; Show turns into Hide and back. With "Nothing" every card needs Show, with "Everything" none does. Reload the page (desktop: restart, `ui.toml` holds `auto_render = "up-to:524288"`): the choice stays.
 4. **Download:** web: the download button of a card saves the file; desktop: no download button (use the native explorer).
 5. **Delete:** delete `plot.png` in the file browser (web): its `.mmdata` is gone from the folder too.
-6. Until the viewers exist (see `PLAN.md`, P8) a rendered card shows "No viewer for ... files yet."
+6. **Text:** `notes.txt` (with umlauts, long lines, a Windows line-break variant) is shown in a monospace block of at most 24 rem height that scrolls inside the card; an empty file says "The file is empty."; markup in the file (`<b>x</b>`) is shown literally.
+7. Until the other viewers exist (see `PLAN.md`, P8) a rendered card of another kind shows "No viewer for ... files yet."
 
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

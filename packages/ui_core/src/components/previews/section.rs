@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use dioxus::prelude::*;
 use macworp_core::responses::{ProjectFileMetadataResponse, ProjectResponse};
 
-use super::PreviewKind;
+use super::{text::TextViewer, PreviewKind};
 use crate::{
     client::Client,
     components::{
@@ -263,7 +263,11 @@ fn PreviewCard<F: IsFileBrowser + 'static>(props: PreviewCardProps) -> Element {
                 if rendered {
                     div {
                         class: "mt-2",
-                        PreviewViewer { kind: props.kind }
+                        PreviewViewer::<F::Storage> {
+                            kind: props.kind,
+                            project_id: props.project.read().id,
+                            path: props.path.clone(),
+                        }
                     }
                 }
             }
@@ -282,18 +286,24 @@ fn PreviewCard<F: IsFileBrowser + 'static>(props: PreviewCardProps) -> Element {
 struct PreviewViewerProps {
     /// Which viewer to show
     kind: PreviewKind,
+    /// The project the file belongs to
+    project_id: i64,
+    /// The file, relative to the project
+    path: PathBuf,
 }
 
 /// The viewer of a rendered file. The viewers themselves are added one kind at a time; until
 /// a kind has its viewer the card shows the file's header and the download only.
 #[component]
-fn PreviewViewer(props: PreviewViewerProps) -> Element {
+fn PreviewViewer<S: IsStorage + 'static>(props: PreviewViewerProps) -> Element {
     match props.kind {
+        PreviewKind::Text => rsx! {
+            TextViewer::<S> { project_id: props.project_id, path: props.path.clone() }
+        },
         PreviewKind::Image
         | PreviewKind::Svg
         | PreviewKind::Html
         | PreviewKind::Pdf
-        | PreviewKind::Text
         | PreviewKind::Table
         | PreviewKind::Plotly => rsx! {
             div { class: "text-muted", "No viewer for {props.kind.label()} files yet." }

@@ -43,9 +43,9 @@ impl<S: IsStorage + 'static> ShowAll<S> {
     }
 }
 
-/// Switch above a list that makes administrators see every project, workflow or group instead of
-/// only the visible ones. Renders nothing for other users and where sharing is disabled
-/// (desktop). The lists read the choice with [`ShowAll::is_active`].
+/// Switch in the sidebar that makes administrators see every project, workflow or group instead of
+/// only the visible ones, in all lists at once. Renders nothing for other users and where sharing
+/// is disabled (desktop). The lists read the choice with [`ShowAll::is_active`].
 #[component]
 pub fn ShowAllToggle<S: IsStorage + 'static>() -> Element {
     let mut show_all = ShowAll::<S>::from_context();
@@ -55,7 +55,8 @@ pub fn ShowAllToggle<S: IsStorage + 'static>() -> Element {
     }
     rsx! {
         div {
-            class: "form-check form-switch h-fit-content me-3",
+            class: "form-check form-switch mb-0",
+            title: "List all projects, workflows and groups, not only the ones shared with you",
             input {
                 class: "form-check-input",
                 r#type: "checkbox",
@@ -67,7 +68,7 @@ pub fn ShowAllToggle<S: IsStorage + 'static>() -> Element {
             label {
                 class: "form-check-label",
                 r#for: "show-all-toggle",
-                "Show all"
+                "Show all users' projects, workflows and groups"
             }
         }
     }

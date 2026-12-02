@@ -1,10 +1,15 @@
 /// Explains what deleting a user account does to what it owns
 pub mod account_deletion_rules;
-pub mod bootstrap;
 pub mod confirmation_dialog;
+/// Bootstrap and the RUB design as `<style>` elements
+pub mod design_styles;
 pub mod file_browser;
+/// Icons by meaning, drawn by the Lucide set
+pub mod icon;
 /// Badge for resources without an owner
 pub mod ownerless_badge;
+/// Loads the Plotly script for chart viewers
+pub mod plotly;
 pub mod projects;
 /// Runs of a project: list, progress bar and logs
 pub mod runs;
@@ -19,9 +24,10 @@ pub mod workflow_integrations;
 
 // Re-export components
 pub use account_deletion_rules::AccountDeletionRules;
-pub use bootstrap::Bootstrap;
 pub use confirmation_dialog::ConfirmationDialog;
+pub use design_styles::DesignStyles;
 pub use file_browser::FileBrowser;
 pub use ownerless_badge::OwnerlessBadge;
+pub use plotly::PlotlyScript;
 pub use show_all_toggle::{ShowAll, ShowAllToggle};
 pub use spiner::Spinner;

@@ -1,8 +1,9 @@
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::responses::GroupResponse;
 
 use crate::{
-    components::{OwnerlessBadge, ShowAll, ShowAllToggle, Spinner},
+    components::{OwnerlessBadge, ShowAll, Spinner},
     configuration::Configuration,
     router::IsRouter,
     session::Session,
@@ -34,11 +35,10 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
             h1 { "Groups" }
             div {
                 class: "d-flex",
-                ShowAllToggle::<S> {}
                 Link {
                     class: "btn btn-primary h-fit-content",
                     to: R::group_new_route(),
-                    i { class: "fas fa-plus" }
+                    Icon { name: IconName::Plus }
                 }
             }
         }

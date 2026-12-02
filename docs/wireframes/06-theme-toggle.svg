@@ -19,7 +19,7 @@
 
   <!-- light -->
   <text x="580" y="62" font-size="13" font-weight="bold" fill="#333">Light</text>
-  <rect x="580" y="70" width="500" height="380" fill="#dcebfb" stroke="#ccc"/>
+  <rect x="580" y="70" width="500" height="380" fill="#ffffff" stroke="#ccc"/>
   <rect x="580" y="70" width="140" height="380" fill="#003560"/>
   <g font-size="11" fill="#ffffff"><rect x="588" y="100" width="124" height="26" rx="3" fill="#66b3fb"/><text x="598" y="117" fill="#003560">Projects</text><text x="598" y="146">Workflows</text><text x="598" y="170">Groups</text></g>
   <line x1="588" y1="390" x2="712" y2="390" stroke="#406888"/>

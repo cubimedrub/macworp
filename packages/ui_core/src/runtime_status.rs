@@ -1,3 +1,4 @@
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::{
     responses::EnginesResponse,
@@ -121,7 +122,7 @@ pub fn RuntimeStatusBar() -> Element {
                     class: if sleep == SleepStatus::KeepingAwake { "badge text-bg-info" } else { "badge text-bg-warning" },
                     title: "{warning}",
                     role: "status",
-                    i { class: "fa-solid fa-moon me-1" }
+                    Icon { name: IconName::Moon, class: "me-1" }
                     if sleep == SleepStatus::KeepingAwake {
                         "Keeping awake"
                     } else {
@@ -138,7 +139,7 @@ pub fn RuntimeStatusBar() -> Element {
                 if refreshing {
                     span { class: "spinner-border spinner-border-sm", role: "status" }
                 } else {
-                    i { class: "fa-solid fa-rotate" }
+                    Icon { name: IconName::Refresh }
                 }
             }
         }

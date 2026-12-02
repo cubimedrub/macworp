@@ -1,3 +1,4 @@
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::responses::{GroupResponse, UserSummaryResponse};
 
@@ -177,13 +178,13 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                 button {
                                     class: "btn btn-sm btn-outline-primary me-2",
                                     onclick: move |_| save(),
-                                    i { class: "fa-solid fa-floppy-disk me-1" }
+                                    Icon { name: IconName::Save, class: "me-1" }
                                     "Save"
                                 }
                                 button {
                                     class: "btn btn-sm btn-outline-danger",
                                     onclick: move |_| is_delete_dialog_open.set(true),
-                                    i { class: "fa-solid fa-trash me-1" }
+                                    Icon { name: IconName::Trash, class: "me-1" }
                                     "Delete"
                                 }
                             }
@@ -228,7 +229,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                         class: "btn btn-sm btn-outline-danger",
                                         title: "Double-click to remove member",
                                         ondoubleclick: move |_| remove_member(member.id),
-                                        i { class: "fa-solid fa-xmark" }
+                                        Icon { name: IconName::Xmark }
                                     }
                                 }
                             }

@@ -1,0 +1,464 @@
+/*
+ * RUB design for Bootstrap 5.3: the corporate colours as a dark and a light theme, the app shell and
+ * the sizing of inline icons. Load it AFTER `bootstrap.min.css`; it only overrides Bootstrap's CSS
+ * variables and a few component rules, so the markup stays plain Bootstrap. No JavaScript is needed.
+ *
+ * Switch the theme with `data-bs-theme="dark|light"` on `<html>` (dark is the default); a part of
+ * the page can force a theme with its own attribute (the sidebar is `dark` in both).
+ *
+ * Rule: text is white on rub-blue, or rub-blue on white and on every accent; accents are only ever
+ * backgrounds, never a text colour. Never hard-code a colour in markup: use Bootstrap's variables
+ * and classes (`btn-primary`, `text-bg-success`, `alert-danger`, ...).
+ */
+
+/* ------------------------------------------------------------------ colour tokens */
+
+:root {
+  /* Main */
+  --rub-blue: #003560;
+  --rub-white: #ffffff;
+  /* Accents, 100 */
+  --rub-light-blue: #66b3fb;
+  --rub-purple: #bb97ff;
+  --rub-rose: #f878dc;
+  --rub-orange: #ff7c5f;
+  --rub-yellow: #ffdf41;
+  --rub-green: #37de6f;
+  /* Accents, 50 tints */
+  --rub-light-blue-50: #dcebfb;
+  --rub-purple-50: #e9dcfb;
+  --rub-pink-50: #fbdcf6;
+  --rub-orange-50: #ffddd6;
+  --rub-yellow-50: #fff3cd;
+  --rub-green-50: #d3f7d4;
+  /* Plot colours, for charts only, never for UI chrome */
+  --rub-plot-light-blue: #4296e9;
+  --rub-plot-pink: #e560c8;
+  --rub-plot-red: #e8613d;
+  --rub-plot-grey: #899597;
+  --rub-plot-green: #18a748;
+
+  /* Bootstrap's accent variables, the same in both themes */
+  --bs-secondary: #bb97ff;
+  --bs-secondary-rgb: 187, 151, 255;
+  --bs-success: #37de6f;
+  --bs-success-rgb: 55, 222, 111;
+  --bs-info: #e9dcfb;
+  --bs-info-rgb: 233, 220, 251;
+  --bs-warning: #ffdf41;
+  --bs-warning-rgb: 255, 223, 65;
+  --bs-danger: #ff7c5f;
+  --bs-danger-rgb: 255, 124, 95;
+  --bs-light: #e9dcfb;
+  --bs-light-rgb: 233, 220, 251;
+  /* Soft alert backgrounds, borders and text (rub-blue) */
+  --bs-primary-bg-subtle: #dcebfb;
+  --bs-primary-border-subtle: #66b3fb;
+  --bs-primary-text-emphasis: #003560;
+  --bs-secondary-bg-subtle: #e9dcfb;
+  --bs-secondary-border-subtle: #bb97ff;
+  --bs-secondary-text-emphasis: #003560;
+  --bs-success-bg-subtle: #d3f7d4;
+  --bs-success-border-subtle: #37de6f;
+  --bs-success-text-emphasis: #003560;
+  --bs-info-bg-subtle: #e9dcfb;
+  --bs-info-border-subtle: #bb97ff;
+  --bs-info-text-emphasis: #003560;
+  --bs-warning-bg-subtle: #fff3cd;
+  --bs-warning-border-subtle: #ffdf41;
+  --bs-warning-text-emphasis: #003560;
+  --bs-danger-bg-subtle: #ffddd6;
+  --bs-danger-border-subtle: #ff7c5f;
+  --bs-danger-text-emphasis: #003560;
+
+  --bs-font-sans-serif: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ------------------------------------------------------------------------ themes */
+
+/*
+ * Dark is the default. The dark surface and border and the light border, muted text and hover are
+ * tints of rub-blue (white overlays / blue 6, 35, 75 %): they are not corporate colours.
+ */
+:root,
+[data-bs-theme="dark"] {
+  color-scheme: dark;
+  --bs-body-bg: #003560;
+  --bs-body-bg-rgb: 0, 53, 96;
+  --bs-body-color: #ffffff;
+  --bs-body-color-rgb: 255, 255, 255;
+  --bs-emphasis-color: #ffffff;
+  --bs-emphasis-color-rgb: 255, 255, 255;
+  --bs-secondary-color: #bfcdd7;
+  --bs-secondary-color-rgb: 191, 205, 215;
+  --bs-secondary-bg: #0f416a;
+  --bs-tertiary-bg: #0f416a;
+  --bs-border-color: #406888;
+  --bs-border-color-translucent: rgba(255, 255, 255, 0.25);
+  --bs-link-color: #ffffff;
+  --bs-link-color-rgb: 255, 255, 255;
+  --bs-link-hover-color: #bfcdd7;
+  --bs-link-hover-color-rgb: 191, 205, 215;
+  --bs-primary: #66b3fb;
+  --bs-primary-rgb: 102, 179, 251;
+
+  --rub-surface: #0f416a; /* cards, dialogs, lists (white 6 % on rub-blue) */
+  --rub-field: #0a3b65; /* inputs sit slightly darker than their card */
+  --rub-nested: #0a3b65; /* a card inside a card: darker than its parent */
+  --rub-nested-field: #0f416a; /* inputs inside a nested card */
+  --rub-hover: rgba(255, 255, 255, 0.1);
+  --rub-primary: #66b3fb;
+  --rub-on-primary: #003560;
+  --rub-focus: #ffdf41;
+  --rub-backdrop: rgba(0, 20, 40, 0.65);
+}
+
+[data-bs-theme="light"] {
+  color-scheme: light;
+  --bs-body-bg: #ffffff;
+  --bs-body-bg-rgb: 255, 255, 255;
+  --bs-body-color: #003560;
+  --bs-body-color-rgb: 0, 53, 96;
+  --bs-emphasis-color: #003560;
+  --bs-emphasis-color-rgb: 0, 53, 96;
+  --bs-secondary-color: #406788;
+  --bs-secondary-color-rgb: 64, 103, 136;
+  --bs-secondary-bg: #f0f3f5;
+  --bs-tertiary-bg: #f0f3f5;
+  --bs-border-color: #a6b8c7;
+  --bs-border-color-translucent: rgba(0, 53, 96, 0.35);
+  --bs-link-color: #003560;
+  --bs-link-color-rgb: 0, 53, 96;
+  --bs-link-hover-color: #406788;
+  --bs-link-hover-color-rgb: 64, 103, 136;
+  --bs-primary: #003560;
+  --bs-primary-rgb: 0, 53, 96;
+
+  --rub-surface: #ffffff;
+  --rub-field: #ffffff;
+  --rub-nested: #f0f3f5;
+  --rub-nested-field: #ffffff;
+  --rub-hover: rgba(0, 53, 96, 0.07);
+  --rub-primary: #003560;
+  --rub-on-primary: #ffffff;
+  --rub-focus: #66b3fb;
+  --rub-backdrop: rgba(0, 20, 40, 0.55);
+}
+
+/* ------------------------------------------------------------------------- base */
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden; /* the app shell scrolls, never the document */
+}
+:focus-visible { outline: 2px solid var(--rub-focus); outline-offset: 2px; }
+::selection { background: var(--rub-light-blue); color: var(--rub-blue); }
+.cursor-pointer { cursor: pointer; }
+.h-fit-content { height: fit-content; }
+.h-min-100 { min-height: 100%; }
+/* Accent colours are backgrounds only: coloured text utilities fall back to the text colour. */
+.text-danger, .text-warning, .text-success, .text-info {
+  color: var(--bs-body-color) !important;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------------- buttons */
+
+/* Filled: primary, and the accent fills (danger, success, warning) with rub-blue text. */
+.btn-primary {
+  --bs-btn-color: var(--rub-on-primary);
+  --bs-btn-bg: var(--rub-primary);
+  --bs-btn-border-color: var(--rub-primary);
+  --bs-btn-hover-color: var(--rub-on-primary);
+  --bs-btn-hover-bg: var(--rub-primary);
+  --bs-btn-hover-border-color: var(--rub-primary);
+  --bs-btn-active-color: var(--rub-on-primary);
+  --bs-btn-active-bg: var(--rub-primary);
+  --bs-btn-active-border-color: var(--rub-primary);
+  --bs-btn-disabled-color: var(--rub-on-primary);
+  --bs-btn-disabled-bg: var(--rub-primary);
+  --bs-btn-disabled-border-color: var(--rub-primary);
+  --bs-btn-focus-shadow-rgb: 255, 223, 65;
+}
+/* Destructive actions are an orange fill, also where the markup says `outline-danger`. */
+.btn-danger, .btn-outline-danger { --rub-accent: var(--rub-orange); }
+.btn-success, .btn-outline-success { --rub-accent: var(--rub-green); }
+.btn-warning, .btn-outline-warning { --rub-accent: var(--rub-yellow); }
+:is(.btn-danger, .btn-outline-danger, .btn-success, .btn-outline-success, .btn-warning, .btn-outline-warning) {
+  --bs-btn-color: var(--rub-blue);
+  --bs-btn-bg: var(--rub-accent);
+  --bs-btn-border-color: var(--rub-accent);
+  --bs-btn-hover-color: var(--rub-blue);
+  --bs-btn-hover-bg: var(--rub-accent);
+  --bs-btn-hover-border-color: var(--rub-accent);
+  --bs-btn-active-color: var(--rub-blue);
+  --bs-btn-active-bg: var(--rub-accent);
+  --bs-btn-active-border-color: var(--rub-accent);
+  --bs-btn-disabled-color: var(--rub-blue);
+  --bs-btn-disabled-bg: var(--rub-accent);
+  --bs-btn-disabled-border-color: var(--rub-accent);
+}
+:is(.btn-primary, .btn-danger, .btn-outline-danger, .btn-success, .btn-outline-success, .btn-warning, .btn-outline-warning):hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+/* Secondary: outlined in the text colour (the markup's outline-primary and outline-secondary). */
+:is(.btn-secondary, .btn-outline-secondary, .btn-outline-primary, .btn-light) {
+  --bs-btn-color: var(--bs-body-color);
+  --bs-btn-bg: transparent;
+  --bs-btn-border-color: var(--bs-border-color);
+  --bs-btn-hover-color: var(--bs-body-color);
+  --bs-btn-hover-bg: var(--rub-hover);
+  --bs-btn-hover-border-color: var(--bs-secondary-color);
+  --bs-btn-active-color: var(--bs-body-color);
+  --bs-btn-active-bg: var(--rub-hover);
+  --bs-btn-active-border-color: var(--bs-secondary-color);
+  --bs-btn-disabled-color: var(--bs-secondary-color);
+  --bs-btn-disabled-bg: transparent;
+  --bs-btn-disabled-border-color: var(--bs-border-color);
+}
+.btn-link { --bs-btn-color: var(--bs-body-color); --bs-btn-hover-color: var(--bs-secondary-color); }
+/* Buttons inside a highlighted list row keep the row's text colour. */
+.list-group-item.active .btn {
+  --bs-btn-color: currentColor;
+  --bs-btn-hover-color: currentColor;
+  --bs-btn-border-color: currentColor;
+}
+
+/* ------------------------------------------------------------------------ forms */
+
+.form-control,
+.form-select {
+  background-color: var(--rub-field);
+  color: var(--bs-body-color);
+  border-color: var(--bs-border-color);
+}
+.form-control::placeholder { color: var(--bs-secondary-color); opacity: 0.8; }
+.form-control:focus,
+.form-select:focus {
+  background-color: var(--rub-field);
+  color: var(--bs-body-color);
+  border-color: var(--rub-focus);
+  box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--rub-focus) 40%, transparent);
+}
+.form-control:disabled,
+.form-control[readonly],
+.form-select:disabled {
+  background-color: var(--rub-field);
+  color: var(--bs-body-color);
+  opacity: 0.6;
+  border-style: dashed;
+}
+.form-control[readonly] { opacity: 0.85; border-style: solid; }
+.input-group-text {
+  background-color: var(--rub-surface);
+  color: var(--bs-secondary-color);
+  border-color: var(--bs-border-color);
+}
+.is-invalid, .form-control.is-invalid, .form-select.is-invalid {
+  border-color: var(--rub-orange) !important;
+  border-width: 2px;
+}
+.form-text { display: block; color: var(--bs-secondary-color); }
+/* An input group whose file list is open: the list hangs directly below as one control. */
+.input-group-attached > * { border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+.attached-picker > .list-group {
+  --bs-list-group-border-radius: 0 0 var(--bs-border-radius) var(--bs-border-radius);
+  margin-top: -1px;
+}
+.form-check-input {
+  background-color: var(--rub-field);
+  border-color: var(--bs-border-color);
+}
+.form-check-input:checked {
+  background-color: var(--rub-primary);
+  border-color: var(--rub-primary);
+}
+.form-check-input:focus {
+  border-color: var(--rub-focus);
+  box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--rub-focus) 40%, transparent);
+}
+/* The tick takes the text colour of the primary fill (rub-blue on light-blue in the dark theme). */
+[data-bs-theme="dark"] .form-check-input:checked[type="checkbox"] {
+  --bs-form-check-bg-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='%23003560' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3E%3C/svg%3E");
+}
+[data-bs-theme="dark"] .form-check-input:checked[type="radio"] {
+  --bs-form-check-bg-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3E%3Ccircle r='2' fill='%23003560'/%3E%3C/svg%3E");
+}
+.form-switch .form-check-input {
+  --bs-form-switch-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3E%3Ccircle r='3' fill='%23bfcdd7'/%3E%3C/svg%3E");
+}
+[data-bs-theme="light"] .form-switch .form-check-input {
+  --bs-form-switch-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3E%3Ccircle r='3' fill='%23406788'/%3E%3C/svg%3E");
+}
+.form-switch .form-check-input:checked {
+  --bs-form-switch-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3E%3Ccircle r='3' fill='%23ffffff'/%3E%3C/svg%3E");
+}
+[data-bs-theme="dark"] .form-switch .form-check-input:checked {
+  --bs-form-switch-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3E%3Ccircle r='3' fill='%23003560'/%3E%3C/svg%3E");
+}
+
+/* ---------------------------------------------------- cards, lists, modals, tables */
+
+.card {
+  --bs-card-bg: var(--rub-surface);
+  --bs-card-color: var(--bs-body-color);
+  --bs-card-border-color: var(--bs-border-color);
+  --bs-card-cap-bg: var(--rub-hover);
+  --bs-card-cap-color: var(--bs-body-color);
+}
+/* A card inside a card (a parameter group holding parameter cards) steps down one level, and the
+   inputs inside it step back up so they stay visible. */
+.card .card {
+  --bs-card-bg: var(--rub-nested);
+  --rub-field: var(--rub-nested-field);
+}
+.list-group {
+  --bs-list-group-bg: var(--rub-surface);
+  --bs-list-group-color: var(--bs-body-color);
+  --bs-list-group-border-color: var(--bs-border-color);
+  --bs-list-group-action-color: var(--bs-body-color);
+  --bs-list-group-action-hover-color: var(--bs-body-color);
+  --bs-list-group-action-hover-bg: var(--rub-hover);
+  --bs-list-group-action-active-bg: var(--rub-hover);
+  --bs-list-group-action-active-color: var(--bs-body-color);
+  --bs-list-group-active-bg: var(--rub-primary);
+  --bs-list-group-active-color: var(--rub-on-primary);
+  --bs-list-group-active-border-color: var(--rub-primary);
+  --bs-list-group-disabled-bg: var(--rub-surface);
+  --bs-list-group-disabled-color: var(--bs-secondary-color);
+}
+.list-group-item-danger { background: var(--rub-orange-50); color: var(--rub-blue); }
+/* Modals are shown by toggling `show` and an inline `display` from Rust, without Bootstrap's
+   JavaScript, so there is no backdrop element: the open modal dims itself. */
+.modal.show { background-color: var(--rub-backdrop); overflow-y: auto; }
+.modal-content {
+  --bs-modal-bg: var(--rub-surface);
+  --bs-modal-color: var(--bs-body-color);
+  --bs-modal-border-color: var(--bs-border-color);
+  --bs-modal-header-border-color: var(--bs-border-color);
+  --bs-modal-footer-border-color: var(--bs-border-color);
+}
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--bs-body-color);
+  --bs-table-border-color: var(--bs-border-color);
+  --bs-table-hover-bg: var(--rub-hover);
+  --bs-table-hover-color: var(--bs-body-color);
+}
+
+/* ------------------------------------------------------- badges, alerts, progress */
+
+/* Accent fills carry rub-blue text. */
+.text-bg-primary { color: var(--rub-on-primary) !important; background-color: var(--rub-primary) !important; }
+:is(.text-bg-secondary, .text-bg-success, .text-bg-info, .text-bg-warning, .text-bg-danger, .text-bg-light) {
+  color: var(--rub-blue) !important;
+}
+.alert {
+  --bs-alert-color: var(--rub-blue);
+  --bs-alert-border-color: transparent;
+  border-left: 5px solid var(--rub-light-blue);
+  background-color: var(--rub-light-blue-50);
+  color: var(--rub-blue);
+}
+.alert-info { border-left-color: var(--rub-purple); }
+.alert-success { border-left-color: var(--rub-green); }
+.alert-warning { border-left-color: var(--rub-yellow); }
+.alert-danger { border-left-color: var(--rub-orange); }
+.alert-link { color: inherit; }
+.progress {
+  --bs-progress-bg: var(--rub-field);
+  --bs-progress-bar-bg: var(--rub-primary);
+  --bs-progress-bar-color: var(--rub-on-primary);
+  border: 1px solid var(--bs-border-color);
+}
+.progress-bar.bg-success, .progress-bar.bg-danger, .progress-bar.bg-secondary, .progress-bar.bg-warning {
+  color: var(--rub-blue);
+}
+
+/* --------------------------------------------------------------------- app shell */
+
+/* Viewport-high and fixed: only `.shell-main` scrolls, and only vertically. The sidebar and top bar
+   carry `data-bs-theme="dark"` in the markup, so they are rub-blue in both themes. */
+.shell {
+  display: flex;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+}
+.shell-sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 16rem;
+  flex: none;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  border-right: 1px solid var(--bs-border-color);
+}
+.shell-sidebar-collapsed { width: 3.5rem; }
+.shell-column { min-width: 0; }
+.shell-main {
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 1rem;
+}
+.shell-topbar {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  border-bottom: 1px solid var(--bs-border-color);
+}
+.shell-backdrop { position: fixed; inset: 0; z-index: 1030; background: var(--rub-backdrop); }
+/* Below `md` the sidebar leaves the flow and is opened by the burger button in the top bar. */
+@media (max-width: 767.98px) {
+  .shell { flex-direction: column; }
+  .shell-topbar { display: flex; }
+  .shell-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 1040;
+    width: min(18rem, 85vw);
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+  }
+  .shell-sidebar[data-open="true"] { transform: translateX(0); }
+  .shell-sidebar-collapsed { width: min(18rem, 85vw); }
+}
+/* Centred single pane (login, errors). The child centres itself with auto margins, which (unlike
+   align-items) never clips the top when the content is taller than the viewport. */
+.shell-center { display: flex; width: 100%; height: 100dvh; overflow-y: auto; padding: 1rem; }
+.shell-center > * { margin: auto; }
+.shell-center-content { max-width: 56rem; }
+.nav-pills {
+  --bs-nav-link-color: var(--bs-body-color);
+  --bs-nav-link-hover-color: var(--bs-body-color);
+  --bs-nav-pills-link-active-bg: var(--rub-primary);
+  --bs-nav-pills-link-active-color: var(--rub-on-primary);
+}
+.nav-pills .nav-link:not(.active):hover { background: var(--rub-hover); }
+
+/* ------------------------------------------------------------------------ icons */
+
+/* Inline SVG icons (Lucide, drawn by `ui_core::components::icon::Icon`) take the text colour and size
+   like text. */
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+}
+.icon-spin { animation: rub-spin 1s linear infinite; }
+@keyframes rub-spin { to { transform: rotate(360deg); } }

@@ -91,5 +91,20 @@ Rules under test: on an enforcing host a Nextflow/CWL run in an unlabelled proje
 4. The runtime details show the `selinux` warning in plain words.
 5. Record host and date in `container-runtimes.md` "SELinux".
 
+## Look and layout (RUB design, web and desktop)
+
+No automated test renders the UI. Build with `dx serve` (web) and `dx run --desktop`. The styles are embedded at compile time, so a change to `design/rub-design.css` needs a rebuild.
+
+1. **Viewport:** at 1280, 768 and 320 px wide there is no page scrollbar; the sidebar is exactly as high as the window; a long page scrolls only inside the main area, in y only. Resize with a wide table or log open: it scrolls inside its own box.
+2. **Burger menu:** below 768 px the sidebar is hidden and a top bar with a burger button appears. The button opens a drawer with a dimmed backdrop; backdrop click, Esc and choosing a page close it.
+3. **Theme:** the default is dark. Switch to light in the sidebar footer (or the corner of the login page), reload: the choice stays (web: no dark flash on reload; desktop: restart the app, `ui.toml` in the app data directory holds `theme = "light"`).
+4. **Colours:** in both themes, text on blue is white, text on every coloured fill (buttons, badges, alerts, active menu entry) is dark blue. Danger buttons are orange, nothing uses red or accent-coloured text.
+5. **Forms and dialogs:** inputs have a visible border and the yellow (dark) / light-blue (light) focus ring; open the confirm dialog, the share dialog, the workflow start dialog and the runtime details: dimmed backdrop, centred panel, bottom sheet on a phone-sized window.
+6. **Page header, project page:** Start workflow is a filled button; Reload and Open folder form one button group, Share and Delete another (the reference page has Reload, Open folder and Share). On a narrow window the groups wrap instead of overflowing.
+7. **Nested cards:** in the workflow editor a parameter group is a card holding one card per parameter; the inner cards are visibly darker (dark theme) or tinted (light theme) than the group, and their inputs stand out from them.
+8. **Start dialog:** parameters have vertical space between them. Opening the file list of a path parameter attaches it directly below the input (square joint, no gap).
+9. **Show all (administrators, web):** the switch is in the sidebar footer, applies to the project, workflow and group lists, and is hidden for other users and on the desktop.
+10. **Icons:** the buttons in the file browser, workflow editor and run list show icons (offline: unplug the network, no icons may be missing).
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

@@ -1,10 +1,9 @@
-use std::fmt::Display;
-
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 
 use crate::{
     client::Client,
-    components::{AccountDeletionRules, ConfirmationDialog},
+    components::{AccountDeletionRules, ConfirmationDialog, ShowAllToggle},
     configuration::Configuration,
     current_user::CurrentUser,
     logout::{return_to_login, LogoutEnabled},
@@ -13,20 +12,16 @@ use crate::{
     session::Session,
     sharing::SharingEnabled,
     storage::IsStorage,
+    theme::ThemeToggle,
 };
 
+/// Whether the sidebar shows labels (wide screens) or only icons.
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum NavigationState {
+    /// Icons and labels
     Open,
+    /// Icons only
     Close,
-}
-
-impl Display for NavigationState {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            NavigationState::Open => write!(f, "opened"),
-            NavigationState::Close => write!(f, "closed"),
-        }
-    }
 }
 
 #[component]
@@ -163,188 +158,184 @@ pub fn TwoPane<R: IsRouter, S: IsStorage + 'static>() -> Element {
         navigation_state.set(new_state);
     };
 
-    rsx!(div {
-        class: "layout-two-pane d-flex flex-row",
+    // Small screens: the sidebar is a drawer opened by the burger button. Any navigation closes it.
+    let mut drawer_open = use_signal(|| false);
+    let route_for_drawer = use_route::<R>().to_string();
+    use_effect(use_reactive!(|route_for_drawer| {
+        let _ = route_for_drawer;
+        drawer_open.set(false);
+    }));
+    let collapsed = *navigation_state.read() == NavigationState::Close;
 
-        ConfirmationDialog {
-            is_open: is_delete_account_open,
-            title: "Delete my account".to_string(),
-            confirmation_button_label: "Delete account".to_string(),
-            confirmation_callback: Callback::new(delete_account),
-            cancel_callback: Callback::new(move |_| is_delete_account_open.set(false)),
-            AccountDeletionRules {}
-            if let Some(message) = delete_account_error() {
-                div { class: "alert alert-danger", role: "alert", "{message}" }
-            }
+    // (target, icon, label) of the entries every user sees, then the optional ones.
+    let mut entries: Vec<(NavigationTarget<R>, IconName, &'static str)> = vec![
+        (R::project_index_route(), IconName::FolderOpen, "Projects"),
+        (R::reference_route(), IconName::Dna, "Reference data"),
+        (
+            R::workflow_integration_index_route(),
+            IconName::Diagram,
+            "Workflow integration",
+        ),
+    ];
+    if let Some(settings_route) = R::settings_route() {
+        entries.push((settings_route, IconName::Gear, "Settings"));
+    }
+    if sharing_enabled {
+        entries.push((R::group_index_route(), IconName::Users, "Groups"));
+        if current_user.is_admin() {
+            entries.push((R::user_index_route(), IconName::UserGear, "Users"));
         }
+    }
 
-        nav {
-            class: "navigation-panel d-flex flex-column min-vh-100 p-1 border-end border-3 border-black {navigation_state}",
-            div {
-                class: match *navigation_state.read() {
-                    NavigationState::Open => "logo d-flex flex-row justify-content-between",
-                    NavigationState::Close => "logo d-flex flex-column flex-column-reverse",
-                },
-                h5 {
-                    class: match *navigation_state.read() {
-                        NavigationState::Open => "mb-0",
-                        NavigationState::Close => "m-0 mt-2",
-                    },
-                    "MAcWorP"
+    rsx!(
+        div {
+            class: "shell",
+            onkeydown: move |event| {
+                if event.key() == Key::Escape && drawer_open() {
+                    drawer_open.set(false);
                 }
+            },
+
+            ConfirmationDialog {
+                is_open: is_delete_account_open,
+                title: "Delete my account".to_string(),
+                confirmation_button_label: "Delete account".to_string(),
+                confirmation_callback: Callback::new(delete_account),
+                cancel_callback: Callback::new(move |_| is_delete_account_open.set(false)),
+                AccountDeletionRules {}
+                if let Some(message) = delete_account_error() {
+                    div { class: "alert alert-danger", role: "alert", "{message}" }
+                }
+            }
+
+            // Burger bar, only visible below the `md` breakpoint (see `.shell-topbar`). Both bars
+            // are rub-blue in either theme, hence their own `data-bs-theme`.
+            header {
+                class: "shell-topbar",
+                "data-bs-theme": "dark",
                 button {
-                    id: "collapse-btn",
+                    r#type: "button",
                     class: "btn btn-sm btn-outline-secondary",
-                    title: "Collapse sidebar",
-                    onclick: toggle_navigation,
-                    i {
-                        class: match *navigation_state.read() {
-                            NavigationState::Open => "fa-solid fa-angle-double-left",
-                            NavigationState::Close => "fa-solid fa-angle-double-right",
-                        }
-                    }
+                    aria_label: "Open menu",
+                    aria_expanded: drawer_open().to_string(),
+                    aria_controls: "sidebar",
+                    onclick: move |_| drawer_open.set(!drawer_open()),
+                    Icon { name: IconName::Menu }
                 }
+                strong { "MAcWorP" }
             }
 
-            nav {
-                class: "flex-fill overflow-auto",
-                ul {
-                    class: "navbar-nav me-auto mb-2 mb-lg-0",
-
-                    li {
-                        class: "nav-item",
-                        Link {
-                            class: "nav-link",
-                            to: R::project_index_route(),
-                            i {
-                                class: "fa-solid fa-folder-open me-3"
-                            }
-                            "Projects"
-                        }
-                    }
-                    li {
-                        class: "nav-item",
-                        Link {
-                            class: "nav-link",
-                            to: R::reference_route(),
-                            i {
-                                class: "fa-solid fa-dna me-3"
-                            }
-                            "Reference data"
-                        }
-                    }
-                    li {
-                        class: "nav-item",
-                        Link {
-                            class: "nav-link",
-                            to: R::workflow_integration_index_route(),
-                            i {
-                                class: "fa-solid fa-diagram-project me-3"
-                            }
-                            "Workflow integration"
-                        }
-                    }
-                    if let Some(settings_route) = R::settings_route() {
-                        li {
-                            class: "nav-item",
-                            Link {
-                                class: "nav-link",
-                                to: settings_route,
-                                i {
-                                    class: "fa-solid fa-gear me-3"
-                                }
-                                "Settings"
-                            }
-                        }
-                    }
-                    if sharing_enabled {
-                        li {
-                            class: "nav-item",
-                            Link {
-                                class: "nav-link",
-                                to: R::group_index_route(),
-                                i {
-                                    class: "fa-solid fa-users me-3"
-                                }
-                                "Groups"
-                            }
-                        }
-                        if current_user.is_admin() {
-                            li {
-                                class: "nav-item",
-                                Link {
-                                    class: "nav-link",
-                                    to: R::user_index_route(),
-                                    i {
-                                        class: "fa-solid fa-user-gear me-3"
-                                    }
-                                    "Users"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            nav {
-                class: "external-nav"
-            }
-
-            // Platforms without login (desktop) have one fixed user, so nothing to show.
-            if let Some(user) = current_user.user().filter(|_| logout_enabled) {
+            if drawer_open() {
                 div {
-                    class: "current-user d-flex flex-column border-top pt-2 mb-2",
-                    span {
-                        class: "fw-bold",
-                        i { class: "fa-solid fa-user me-2" }
-                        "{user.firstname} {user.lastname}"
-                    }
-                    span {
-                        class: "text-muted small",
-                        "{user.username}"
-                        if user.is_admin {
-                            span { class: "badge text-bg-secondary ms-2", "admin" }
-                        }
+                    class: "shell-backdrop",
+                    onclick: move |_| drawer_open.set(false),
+                }
+            }
+
+            nav {
+                id: "sidebar",
+                aria_label: "Main navigation",
+                class: if collapsed { "shell-sidebar shell-sidebar-collapsed" } else { "shell-sidebar" },
+                "data-bs-theme": "dark",
+                "data-open": drawer_open().to_string(),
+
+                div {
+                    class: "d-flex align-items-center justify-content-between gap-2 p-3",
+                    if !collapsed {
+                        h5 { class: "mb-0", "MAcWorP" }
                     }
                     button {
-                        class: "btn btn-sm btn-outline-secondary mt-2",
-                        onclick: logout,
-                        i { class: "fa-solid fa-right-from-bracket me-2" }
-                        "Log out"
+                        id: "collapse-btn",
+                        r#type: "button",
+                        class: "btn btn-sm btn-outline-secondary d-none d-md-inline-flex",
+                        title: if collapsed { "Expand sidebar" } else { "Collapse sidebar" },
+                        aria_label: if collapsed { "Expand sidebar" } else { "Collapse sidebar" },
+                        onclick: toggle_navigation,
+                        Icon { name: if collapsed { IconName::ChevronsRight } else { IconName::ChevronsLeft } }
                     }
-                    if sharing_enabled {
-                        button {
-                            class: "btn btn-sm btn-outline-danger mt-2",
-                            onclick: move |_| is_delete_account_open.set(true),
-                            i { class: "fa-solid fa-user-slash me-2" }
-                            "Delete my account"
+                }
+
+                ul {
+                    class: "nav nav-pills flex-column flex-grow-1 px-2",
+                    for (target, icon, label) in entries {
+                        li {
+                            key: "{label}",
+                            class: "nav-item",
+                            Link {
+                                class: "nav-link d-flex align-items-center gap-2",
+                                active_class: "active",
+                                to: target,
+                                title: label,
+                                Icon { name: icon }
+                                if !collapsed {
+                                    "{label}"
+                                }
+                            }
+                        }
+                    }
+                }
+
+                div {
+                    class: "d-flex flex-column gap-2 border-top p-3 small",
+
+                    // Platforms without login (desktop) have one fixed user, so nothing to show.
+                    if let Some(user) = current_user.user().filter(|_| logout_enabled && !collapsed) {
+                        div {
+                            class: "d-flex flex-column gap-1",
+                            span {
+                                class: "fw-bold",
+                                Icon { name: IconName::User, class: "me-2" }
+                                "{user.firstname} {user.lastname}"
+                            }
+                            span {
+                                class: "text-muted",
+                                "{user.username}"
+                                if user.is_admin {
+                                    span { class: "badge text-bg-secondary ms-2", "admin" }
+                                }
+                            }
+                            button {
+                                class: "btn btn-sm btn-outline-secondary mt-1",
+                                onclick: logout,
+                                Icon { name: IconName::Logout, class: "me-2" }
+                                "Log out"
+                            }
+                            if sharing_enabled {
+                                button {
+                                    class: "btn btn-sm btn-outline-danger",
+                                    onclick: move |_| is_delete_account_open.set(true),
+                                    Icon { name: IconName::UserSlash, class: "me-2" }
+                                    "Delete my account"
+                                }
+                            }
+                        }
+                    }
+
+                    if !collapsed {
+                        ThemeToggle::<S> {}
+                        ShowAllToggle::<S> {}
+                        div {
+                            class: "d-flex flex-column text-muted",
+                            span { "Frontend version: {frontend_version}" }
+                            span {
+                                match &*backend_version.read() {
+                                    Some(Some(version)) => rsx!("Backend version: {version}"),
+                                    _ => rsx!("Backend version: unknown"),
+                                }
+                            }
                         }
                     }
                 }
             }
 
             div {
-                class: "software d-flex flex-column",
-
-                span {
-                    "Frontend version: {frontend_version}"
+                class: "d-flex flex-column flex-grow-1 shell-column",
+                main {
+                    class: "shell-main",
+                    Outlet::<R> {}
                 }
-                span {
-                    match &*backend_version.read() {
-                        Some(Some(version)) => rsx!("Backend version: {version}"),
-                        _ => rsx!("Backend version: unknown"),
-                    }
-                }
-
+                RuntimeStatusBar {}
             }
         }
-        div {
-            class: "d-flex flex-column flex-fill min-vh-100",
-            main {
-                class: "main-panel flex-fill conainer-fluid p-1",
-                Outlet::<R> {}
-            }
-            RuntimeStatusBar {}
-        }
-    })
+    )
 }

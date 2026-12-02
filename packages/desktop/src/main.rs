@@ -31,8 +31,14 @@ use macworp_backend::models::RunTable;
 use macworp_core::logging::init_tracing_subscription;
 use macworp_core::runtime_status::SleepStatus;
 use macworp_ui_core::{
-    client::Client, components::Bootstrap, configuration::Configuration,
-    runtime_status::RuntimeStatusHandle, session::Session, storage::IsStorage, FAVICON, MAIN_CSS,
+    client::Client,
+    components::{DesignStyles, PlotlyScript},
+    configuration::Configuration,
+    runtime_status::RuntimeStatusHandle,
+    session::Session,
+    storage::IsStorage,
+    theme::use_theme_provider,
+    FAVICON,
 };
 
 use macworp_worker::{
@@ -448,7 +454,7 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
         }
     });
 
-    let mut storage = Storage::new();
+    let mut storage = Storage::new(app_data_directory);
 
     let jwt = client
         .login()
@@ -676,6 +682,8 @@ fn App() -> Element {
     let config_signal = use_context_provider(|| Signal::new(config));
     // Storage need to be wrapped in Result, like on web version (depending on Browser storage initialization may fail)
     let storage_signal = use_context_provider(|| Signal::new(storage));
+    // Dark/light theme, remembered in the app data directory
+    use_theme_provider::<Storage>();
 
     // Container runtime status bar. Everything goes through the backend (`/runtime`), the UI runs
     // no checks or commands itself. A refresh only updates the UI: the backend keeps the
@@ -772,8 +780,8 @@ fn App() -> Element {
 
     rsx! {
         document::Link { rel: "icon", href: FAVICON }
-        document::Link { rel: "stylesheet", href: MAIN_CSS }
-        Bootstrap {}
+        DesignStyles {}
+        PlotlyScript {}
 
         Router::<Router> {}
     }

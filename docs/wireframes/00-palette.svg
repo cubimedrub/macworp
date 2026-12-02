@@ -60,10 +60,10 @@
   </g>
 
   <!-- light -->
-  <rect x="520" y="440" width="450" height="380" rx="8" fill="#dcebfb" stroke="#a6b8c7"/>
+  <rect x="520" y="440" width="450" height="380" rx="8" fill="#ffffff" stroke="#a6b8c7"/>
   <text x="536" y="466" font-size="14" font-weight="bold" fill="#003560">Light</text>
   <g font-size="11" fill="#003560">
-    <rect x="536" y="478" width="96" height="46" fill="#dcebfb" stroke="#a6b8c7"/><text x="542" y="498">page bg</text><text x="542" y="514">light-blue-50</text>
+    <rect x="536" y="478" width="96" height="46" fill="#ffffff" stroke="#a6b8c7"/><text x="542" y="498">page bg</text><text x="542" y="514">white</text>
     <rect x="642" y="478" width="96" height="46" fill="#ffffff" stroke="#a6b8c7"/><text x="648" y="498">surface, field</text><text x="648" y="514">white</text>
     <rect x="748" y="478" width="96" height="46" fill="#003560"/><text x="754" y="498" fill="#fff">sidebar</text><text x="754" y="514" fill="#fff">rub-blue</text>
     <rect x="854" y="478" width="96" height="46" fill="#a6b8c7"/><text x="860" y="498">border</text><text x="860" y="514">blue 35%</text>
@@ -77,10 +77,10 @@
     <rect x="854" y="590" width="96" height="46" fill="#e9dcfb"/><text x="860" y="610">info / shared</text><text x="860" y="626">purple-50</text>
   </g>
   <g font-size="12" fill="#003560">
-    <text x="536" y="666">Text: rub-blue on white / light-blue-50 / any 50 tint.</text>
+    <text x="536" y="666">Text: rub-blue on white / any 50 tint.</text>
     <text x="536" y="690">Primary button: rub-blue fill, white text</text>
     <text x="536" y="710">Soft alerts: 50 tint fill (orange/yellow/green/pink),</text><text x="536" y="726">rub-blue text, 100-accent left stripe</text>
     <text x="536" y="750">Sidebar stays rub-blue in both themes</text>
   </g>
-  <text x="30" y="846" font-size="11" fill="#003560">Allowed pairs: rub-blue/white and every accent (100, and 50 except light-blue-50) with rub-blue text. Tokens = CSS variables under [data-theme], mapped via Tailwind @theme.</text>
+  <text x="30" y="846" font-size="11" fill="#003560">Allowed pairs: rub-blue/white and every accent (100, and 50 except light-blue-50) with rub-blue text. Tokens = Bootstrap CSS variables under [data-bs-theme].</text>
 </svg>

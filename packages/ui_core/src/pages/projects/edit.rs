@@ -1,5 +1,6 @@
 use std::{collections::VecDeque, future::Future, path::PathBuf, rc::Rc};
 
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::{
     entities::Role,
@@ -351,7 +352,7 @@ pub fn Edit<T: IsProjectEdit + 'static>(props: EditProps) -> Element {
             match &*project_res.read() {
                 Some(Ok(project)) => rsx!(
                     div {
-                        class: "logo d-flex flex-row justify-content-between mb-3",
+                        class: "d-flex flex-row flex-wrap justify-content-between align-items-start gap-2 mb-3",
                         h1 {
                             class: "mb-0",
                             "{project.read().name}"
@@ -360,67 +361,70 @@ pub fn Edit<T: IsProjectEdit + 'static>(props: EditProps) -> Element {
                             }
                         }
                         div {
-                            class: "d-flex flex-row",
+                            class: "d-flex flex-row flex-wrap align-items-start justify-content-end gap-2",
+                            // The primary action, set apart from the groups
                             if !props.reference && project.read().my_role.is_some_and(|role| role >= Role::Editor) {
                                 button {
-                                    class: "btn btn-sm btn-outline-primary me-2",
+                                    class: "btn btn-sm btn-primary",
                                     title: "Start workflow",
                                     onclick: move |_| {
                                         resume_run.set(None);
                                         is_workflow_start_dialog_open.set(true);
                                     },
-                                    i {
-                                        class: "fa-solid fa-play me-1"
-                                    }
+                                    Icon { name: IconName::Play, class: "me-1" }
                                     "Start workflow"
                                 }
                             }
-                            button {
-                                class: "btn btn-sm btn-outline-secondary me-2",
-                                title: "Reload file list",
-                                onclick: move |_| project_res.restart(),
-                                i {
-                                    class: "fa-solid fa-rotate me-1"
-                                }
-                                "Reload"
-                            }
-                            if let Some(target) = project.read().local_path.as_ref().map(|path| path.join(&project.read().current)) {
+                            // Looking at the files
+                            div {
+                                class: "btn-group btn-group-sm",
+                                role: "group",
+                                aria_label: "Files",
                                 button {
-                                    class: "btn btn-sm btn-outline-secondary me-2",
-                                    title: "Open in file explorer",
-                                    onclick: move |_| {
-                                        open_explorer.call(target.clone());
-                                    },
-                                    i {
-                                        class: "fa-solid fa-folder-open me-1"
-                                    }
-                                    "Open folder"
+                                    class: "btn btn-outline-secondary",
+                                    title: "Reload file list",
+                                    onclick: move |_| project_res.restart(),
+                                    Icon { name: IconName::Refresh, class: "me-1" }
+                                    "Reload"
                                 }
-                            }
-                            if project.read().my_role == Some(Role::Owner) {
-                                if sharing {
+                                if let Some(target) = project.read().local_path.as_ref().map(|path| path.join(&project.read().current)) {
                                     button {
-                                        id: "share-btn",
-                                        class: "btn btn-sm btn-outline-secondary me-2",
-                                        title: if props.reference { "Share reference data" } else { "Share project" },
-                                        onclick: move |_| is_share_dialog_open.set(true),
-                                        i {
-                                            class: "fa-solid fa-share-nodes me-1"
+                                        class: "btn btn-outline-secondary",
+                                        title: "Open in file explorer",
+                                        onclick: move |_| {
+                                            open_explorer.call(target.clone());
+                                        },
+                                        Icon { name: IconName::FolderOpen, class: "me-1" }
+                                        "Open folder"
+                                    }
+                                }
+                            }
+                            // Owner actions
+                            if project.read().my_role == Some(Role::Owner) && (sharing || !props.reference) {
+                                div {
+                                    class: "btn-group btn-group-sm",
+                                    role: "group",
+                                    aria_label: "Owner actions",
+                                    if sharing {
+                                        button {
+                                            id: "share-btn",
+                                            class: "btn btn-outline-secondary",
+                                            title: if props.reference { "Share reference data" } else { "Share project" },
+                                            onclick: move |_| is_share_dialog_open.set(true),
+                                            Icon { name: IconName::Share, class: "me-1" }
+                                            "Share"
                                         }
-                                        "Share"
                                     }
-                                }
-                                if !props.reference {
-                                button {
-                                    id: "delete-btn",
-                                    class: "btn btn-sm btn-outline-danger",
-                                    title: "Delete project",
-                                    onclick: move |_| is_delete_confirmation_dialog_open.set(true),
-                                    i {
-                                        class: "fa-solid fa-trash me-1"
+                                    if !props.reference {
+                                        button {
+                                            id: "delete-btn",
+                                            class: "btn btn-outline-danger",
+                                            title: "Delete project",
+                                            onclick: move |_| is_delete_confirmation_dialog_open.set(true),
+                                            Icon { name: IconName::Trash, class: "me-1" }
+                                            "Delete"
+                                        }
                                     }
-                                    "Delete"
-                                }
                                 }
                             }
                         }
@@ -505,18 +509,14 @@ pub fn Edit<T: IsProjectEdit + 'static>(props: EditProps) -> Element {
                                     Ok(file) => rsx!{
                                         li {
                                             class: "list-group-item d-flex align-items-center",
-                                            i {
-                                                class: "fa-solid fa-file me-2"
-                                            }
+                                            Icon { name: IconName::File, class: "me-2" }
                                             "{file}"
                                         }
                                     },
                                     Err(err) => rsx!{
                                         li {
                                             class: "list-group-item d-flex align-items-center list-group-item-danger",
-                                            i {
-                                                class: "fa-solid fa-triangle-exclamation me-2"
-                                            }
+                                            Icon { name: IconName::Warning, class: "me-2" }
                                             "Failed to read file: {err}"
                                         }
                                     }

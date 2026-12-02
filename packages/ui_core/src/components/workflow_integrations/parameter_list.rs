@@ -1,3 +1,4 @@
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::workflow_configuration::parameters::Parameter;
 use strum::IntoEnumIterator;
@@ -71,7 +72,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                     title: "Drag to move the group with its parameters",
                                     ondragstart: move |_| dragged.set(Some(section.start)),
                                     ondragend: move |_| dragged.set(None),
-                                    i { class: "fas fa-grip-vertical" }
+                                    Icon { name: IconName::Grip }
                                 }
                                 button {
                                     class: "btn btn-sm btn-link text-decoration-none me-2",
@@ -86,7 +87,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                             folded.push(header);
                                         }
                                     },
-                                    i { class: if is_collapsed { "fas fa-chevron-right" } else { "fas fa-chevron-down" } }
+                                    Icon { name: if is_collapsed { IconName::ChevronRight } else { IconName::ChevronDown } }
                                 }
                                 div {
                                     class: "flex-grow-1 me-2",
@@ -104,7 +105,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                         event.prevent_default();
                                         props.on_move.call(ParameterMove::Step(section.start, Direction::Up));
                                     },
-                                    i { class: "fas fa-arrow-up" }
+                                    Icon { name: IconName::ArrowUp }
                                 }
                                 button {
                                     class: "btn btn-outline-secondary btn-sm me-1",
@@ -115,7 +116,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                         event.prevent_default();
                                         props.on_move.call(ParameterMove::Step(section.start, Direction::Down));
                                     },
-                                    i { class: "fas fa-arrow-down" }
+                                    Icon { name: IconName::ArrowDown }
                                 }
                                 button {
                                     class: "btn btn-outline-secondary btn-sm me-1",
@@ -125,7 +126,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                         event.prevent_default();
                                         props.on_move.call(ParameterMove::ToOtherList(section.start));
                                     },
-                                    i { class: "fas fa-right-left me-1" }
+                                    Icon { name: IconName::Swap, class: "me-1" }
                                     "{other_list}"
                                 }
                                 button {
@@ -136,7 +137,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                         event.prevent_default();
                                         props.on_remove.call(section.start);
                                     },
-                                    i { class: "fas fa-trash" }
+                                    Icon { name: IconName::Trash }
                                 }
                             }
                         }
@@ -174,7 +175,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                                                 title: "Drag to reorder",
                                                                 ondragstart: move |_| dragged.set(Some(parameter_idx)),
                                                                 ondragend: move |_| dragged.set(None),
-                                                                i { class: "fas fa-grip-vertical" }
+                                                                Icon { name: IconName::Grip }
                                                             }
                                                             span { class: "me-auto" }
                                                             button {
@@ -186,7 +187,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                                                     event.prevent_default();
                                                                     props.on_move.call(ParameterMove::Step(parameter_idx, Direction::Up));
                                                                 },
-                                                                i { class: "fas fa-arrow-up" }
+                                                                Icon { name: IconName::ArrowUp }
                                                             }
                                                             button {
                                                                 class: "btn btn-outline-secondary btn-sm me-1",
@@ -197,7 +198,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                                                     event.prevent_default();
                                                                     props.on_move.call(ParameterMove::Step(parameter_idx, Direction::Down));
                                                                 },
-                                                                i { class: "fas fa-arrow-down" }
+                                                                Icon { name: IconName::ArrowDown }
                                                             }
                                                             button {
                                                                 class: "btn btn-outline-secondary btn-sm",
@@ -207,7 +208,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                                                     event.prevent_default();
                                                                     props.on_move.call(ParameterMove::ToOtherList(parameter_idx));
                                                                 },
-                                                                i { class: "fas fa-right-left me-1" }
+                                                                Icon { name: IconName::Swap, class: "me-1" }
                                                                 "{other_list}"
                                                             }
                                                         }
@@ -247,7 +248,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                                                     event.prevent_default();
                                                                     props.on_remove.call(parameter_idx);
                                                                 },
-                                                                i { class: "fas fa-trash" }
+                                                                Icon { name: IconName::Trash }
                                                             }
                                                         }
                                                     }
@@ -294,7 +295,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                         event.prevent_default();
                         props.on_add.call(to_add.read().clone());
                     },
-                    i { class: "fas fa-plus" }
+                    Icon { name: IconName::Plus }
                 }
             }
         }

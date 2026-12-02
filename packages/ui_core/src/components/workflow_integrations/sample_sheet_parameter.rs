@@ -1,3 +1,4 @@
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::workflow_configuration::parameters::{
     parameter::IsParameterWithValue, Parameter,
@@ -28,7 +29,7 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static>(
             }
             div {
                 class: "border rounded p-3 mb-2 text-muted text-center",
-                i { class: "fas fa-table me-2" }
+                Icon { name: IconName::Table, class: "me-2" }
                 "Sample sheet editor (not implemented yet)"
             }
             div {

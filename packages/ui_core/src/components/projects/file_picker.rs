@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 
 use crate::{client::Client, configuration::Configuration, storage::IsStorage};
@@ -66,7 +67,7 @@ pub fn ProjectFilePicker<S: IsStorage + 'static>(props: ProjectFilePickerProps) 
                         move |_| if !at_top { subpath.set(parent.clone()) }
                     },
                     "{project.current.display()}/",
-                    i { class: "fas fa-turn-up ms-2" }
+                    Icon { name: IconName::CornerUp, class: "ms-2" }
                 }
                 if props.accepts_current {
                     {
@@ -88,7 +89,7 @@ pub fn ProjectFilePicker<S: IsStorage + 'static>(props: ProjectFilePickerProps) 
                                 }
                                 span {
                                     class: "flex-fill",
-                                    i { class: "fas fa-folder-open me-2" }
+                                    Icon { name: IconName::FolderOpen, class: "me-2" }
                                     "{label}"
                                 }
                             }
@@ -118,7 +119,7 @@ pub fn ProjectFilePicker<S: IsStorage + 'static>(props: ProjectFilePickerProps) 
                                 span {
                                     class: "flex-fill cursor-pointer",
                                     onclick: move |_| subpath.set(navigate_path.clone()),
-                                    i { class: "fas fa-folder me-2" }
+                                    Icon { name: IconName::Folder, class: "me-2" }
                                     "{folder}"
                                 }
                             }
@@ -146,7 +147,7 @@ pub fn ProjectFilePicker<S: IsStorage + 'static>(props: ProjectFilePickerProps) 
                                 }
                                 span {
                                     class: "flex-fill",
-                                    i { class: "fas fa-file me-2" }
+                                    Icon { name: IconName::File, class: "me-2" }
                                     "{file}"
                                 }
                             }

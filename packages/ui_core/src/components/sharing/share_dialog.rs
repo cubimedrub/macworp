@@ -1,3 +1,4 @@
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::{
     entities::Role,
@@ -250,7 +251,7 @@ pub fn ShareDialog<S: IsStorage + 'static>(props: ShareDialogProps) -> Element {
                                                         class: "btn btn-sm btn-outline-danger",
                                                         title: "Double-click to remove access",
                                                         ondoubleclick: move |_| revoke(request),
-                                                        i { class: "fa-solid fa-xmark" }
+                                                        Icon { name: IconName::Xmark }
                                                     }
                                                 }
                                             }

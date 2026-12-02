@@ -1,9 +1,13 @@
 use std::fmt::Debug;
 
+use crate::theme::Theme;
+
 pub trait IsStorage: Clone + Send + Sync + Debug {
     const JWT_KEY: &str = "jwt";
     /// Key under which the administrator's "Show all" choice is stored
     const SHOW_ALL_KEY: &str = "show_all";
+    /// Key under which the colour theme is stored
+    const THEME_KEY: &str = "theme";
 
     type Error: std::error::Error + Clone + Send + Sync;
 
@@ -19,4 +23,10 @@ pub trait IsStorage: Clone + Send + Sync + Debug {
 
     /// Remembers the "Show all" choice
     fn set_show_all(&mut self, show_all: bool) -> Result<(), Self::Error>;
+
+    /// The chosen colour theme, `Theme::Dark` if never set or not readable
+    fn theme(&self) -> Result<Theme, Self::Error>;
+
+    /// Remembers the colour theme
+    fn set_theme(&mut self, theme: Theme) -> Result<(), Self::Error>;
 }

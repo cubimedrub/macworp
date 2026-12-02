@@ -1,3 +1,4 @@
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::{
     requests::{EngineSwitch, ParameterValue},
@@ -375,6 +376,7 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
                                 r#type: "button",
                                 class: "btn btn-secondary",
                                 onclick: move |_| selected.set(None),
+                                Icon { name: IconName::ArrowLeft, class: "me-1" }
                                 "Back"
                             }
                         }
@@ -419,6 +421,7 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
                                     props.start_callback.call((integration.inner().id, values, engine_switches));
                                 }
                             },
+                            Icon { name: IconName::Play, class: "me-1" }
                             if props.resume.read().is_some() { "Resume" } else { "Start" }
                         }
                     }
@@ -456,7 +459,7 @@ fn ParameterGroup(props: ParameterGroupProps) -> Element {
                 class: "card-header d-flex align-items-center",
                 role: "button",
                 onclick: move |_| collapsed.toggle(),
-                i { class: if collapsed() { "fas fa-chevron-right me-2" } else { "fas fa-chevron-down me-2" } }
+                Icon { name: if collapsed() { IconName::ChevronRight } else { IconName::ChevronDown }, class: "me-2" }
                 strong { class: "me-auto", "{title}" }
                 if collapsed() {
                     span { class: "badge text-bg-secondary", "{props.count} parameter(s)" }
@@ -516,7 +519,7 @@ fn EngineSwitches(
                 class: "card-header d-flex align-items-center",
                 role: "button",
                 onclick: move |_| collapsed.toggle(),
-                i { class: if collapsed() { "fas fa-chevron-right me-2" } else { "fas fa-chevron-down me-2" } }
+                Icon { name: if collapsed() { IconName::ChevronRight } else { IconName::ChevronDown }, class: "me-2" }
                 strong { class: "me-auto", "Run options (advanced)" }
                 if collapsed() {
                     span { class: "badge text-bg-secondary", "{specs.len()} option(s)" }

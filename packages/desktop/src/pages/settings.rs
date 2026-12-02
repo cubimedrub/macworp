@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use dioxus::prelude::*;
+use macworp_ui_core::components::icon::{Icon, IconName};
 use macworp_ui_core::runtime_status::MemorySetting;
 
 use crate::settings::{Folder, Settings, StorageLimits};
@@ -326,7 +327,7 @@ fn FolderSetting(
                 class: "btn btn-outline-primary",
                 r#type: "button",
                 onclick: move |_| choose.call(),
-                i { class: "fa-solid fa-folder-open me-1" }
+                Icon { name: IconName::FolderOpen, class: "me-1" }
                 "Choose folder…"
             }
             button {

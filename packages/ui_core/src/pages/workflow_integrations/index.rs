@@ -1,10 +1,11 @@
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::responses::WorkflowIntegrationResponse;
 use thiserror::Error;
 
 use crate::{
     client::Client,
-    components::{OwnerlessBadge, ShowAll, ShowAllToggle, Spinner},
+    components::{OwnerlessBadge, ShowAll, Spinner},
     configuration::Configuration,
     router::IsRouter,
     runtime_status::engine_hint,
@@ -56,13 +57,10 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
             }
             div {
                 class: "d-flex",
-                ShowAllToggle::<S> {}
                 Link {
                     class: "btn btn-primary h-fit-content",
                     to: R::workflow_integration_new_route(),
-                    i {
-                        class: "fas fa-plus"
-                    }
+                    Icon { name: IconName::Plus }
                 }
             }
         }

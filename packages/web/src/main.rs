@@ -9,7 +9,12 @@ use dioxus::prelude::*;
 use thiserror::Error;
 use web_sys::window;
 
-use macworp_ui_core::{components::Bootstrap, configuration::Configuration, FAVICON, MAIN_CSS};
+use macworp_ui_core::{
+    components::{DesignStyles, PlotlyScript},
+    configuration::Configuration,
+    theme::use_theme_provider,
+    FAVICON,
+};
 
 use crate::{router::Router, storage::Storage};
 
@@ -81,10 +86,13 @@ fn App() -> Element {
         Err(e) => Err(e.into()),
     };
 
+    // Needs the storage context from above
+    use_theme_provider::<Storage>();
+
     rsx! {
         document::Link { rel: "icon", href: FAVICON }
-        document::Link { rel: "stylesheet", href: MAIN_CSS }
-        Bootstrap {}
+        DesignStyles {}
+        PlotlyScript {}
 
         if config_res.is_ok() && storage_res.is_ok() {
             Router::<Router> {}

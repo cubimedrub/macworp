@@ -1,3 +1,4 @@
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::responses::UserResponse;
 
@@ -32,7 +33,7 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
             Link {
                 class: "btn btn-primary h-fit-content",
                 to: R::user_new_route(),
-                i { class: "fas fa-plus" }
+                Icon { name: IconName::Plus }
             }
         }
         input {

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use dioxus::prelude::*;
+use macworp_ui_core::components::icon::{Icon, IconName};
 use macworp_ui_core::{
     client::Client,
     components::file_browser::{
@@ -110,7 +111,9 @@ impl IsFileBrowser for FileBrowser {
                             class: "btn btn-outline-secondary",
                             r#type: "button",
                             id: "folder-create-button",
+                            title: "Create folder",
                             onclick: move |_| create_folder_action.call(),
+                            Icon { name: IconName::FolderPlus, class: "me-1" }
                             "create"
                         }
                     }
@@ -160,9 +163,7 @@ impl IsFileBrowser for FileBrowser {
                 onclick: move |event| event.prevent_default(),
                 ondoubleclick: move |_| delete_path_action.call(props.project.read().id, props.path.clone()),
                 disabled: is_deleting_path,
-                i {
-                    class: "fas fa-trash me-1",
-                }
+                Icon { name: IconName::Trash, class: "me-1" }
                 "(2x click)"
             }
         }
@@ -210,9 +211,7 @@ impl IsFileBrowser for FileBrowser {
                 r#type: "button",
                 title: failure.unwrap_or_else(|| "Download (folders as zip)".to_string()),
                 onclick: move |_| download_action.call(props.project.read().id, props.path.clone(), props.reference),
-                i {
-                    class: "fas fa-download",
-                }
+                Icon { name: IconName::Download }
             }
         }
     };

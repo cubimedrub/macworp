@@ -28,10 +28,10 @@ pub mod session;
 pub mod sharing;
 /// Trait defining how to store data, e.g. login etc.
 pub mod storage;
+/// Dark/light colour theme, its persistence and the toggle
+pub mod theme;
 /// Sleep helper for polling loops
 mod timer;
 
 /// The common favicon
 pub const FAVICON: Asset = asset!("/assets/macworp-favicon.svg");
-/// Shared CSS
-pub const MAIN_CSS: Asset = asset!("/assets/sass/main.sass");

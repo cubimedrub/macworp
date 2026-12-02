@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::workflow_configuration::parameters::{
     parameter::IsParameterWithValue, Parameter,
@@ -62,7 +63,8 @@ pub fn PathParameter<P: IsParameterElement + 'static, S: IsStorage + 'static>(
 
     rsx! {
         div {
-            class: "input-group",
+            // While the file list is open it hangs directly below the field, as one control
+            class: if *is_picking.read() { "input-group input-group-attached" } else { "input-group" },
             span {
                 class: "input-group-text",
                 id: "workflow-integration-configuration-{P::ID_PART}-parameter-{props.parameter_idx}-value",
@@ -85,7 +87,7 @@ pub fn PathParameter<P: IsParameterElement + 'static, S: IsStorage + 'static>(
                     let open = !*is_picking.read();
                     is_picking.set(open);
                 },
-                i { class: "fas fa-folder-open" }
+                Icon { name: IconName::FolderOpen }
             }
             button {
                 class: "btn btn-outline-secondary",
@@ -96,17 +98,12 @@ pub fn PathParameter<P: IsParameterElement + 'static, S: IsStorage + 'static>(
                         *path_param.value_mut() = None;
                     }
                 },
-                i { class: "fas fa-xmark" }
-            }
-        }
-        small {
-            class: "form-text text-muted mb-3",
-            "{props.parameter.read().desc()}"
-            if limit > 1 {
-                " ({selected.len()}/{limit} selected)"
+                Icon { name: IconName::Xmark }
             }
         }
         if *is_picking.read() {
+            div {
+                class: "attached-picker",
             ProjectFilePicker::<S> {
                 project_id: props.project_id,
                 selected: selected.clone(),
@@ -118,6 +115,14 @@ pub fn PathParameter<P: IsParameterElement + 'static, S: IsStorage + 'static>(
                 },
                 folder_allowed: Callback::new(move |path: PathBuf| patterns.accepts_folder(&path)),
                 on_toggle: toggle,
+            }
+            }
+        }
+        small {
+            class: "form-text text-muted mb-3",
+            "{props.parameter.read().desc()}"
+            if limit > 1 {
+                " ({selected.len()}/{limit} selected)"
             }
         }
     }

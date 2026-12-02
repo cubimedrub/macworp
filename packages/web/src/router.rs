@@ -22,13 +22,15 @@ use crate::{
 #[rustfmt::skip]
 #[allow(clippy::enum_variant_names)]
 pub enum Router {
-    #[layout(OnePane<Router>)]
+    #[layout(OnePane<Router, Storage>)]
         #[route("/login?:message", Login)]
         Login { message: Option<String> },
         #[route("/login/local")]
         LocalLogin,
         #[route("/error?:message", Error<Router>)]
         ErrorPage { message: String }, // need to call it error page due ambiguity
+
+    #[end_layout]
 
     #[layout(TwoPane<Router, Storage>)]
         #[route("/", ProjectIndex<Storage, Router>)]

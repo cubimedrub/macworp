@@ -162,7 +162,7 @@ The ecosystem is build on top of [axum](https://crates.io/crates/axum) (backend)
 Code, shared between all components, can be found in the [core-crate](packages/core) shared UI code is maintained in the [ui_core-crate](packages/ui_core).  
 MAcWorPs worker component lives in the [worker-crate](packages/worker) as a separate binary.
 
-All styling is done via SASS which is transpiled and bundled via [manganis](https://crates.io/crates/manganis).
+All styling is Bootstrap 5.3 (vendored, offline) re-coloured by the RUB design in [design/](design/README.md), which is reusable in other apps.
 
 
 #### Requirements

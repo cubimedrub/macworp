@@ -1,4 +1,5 @@
 use macworp_ui_core::storage::IsStorage;
+use macworp_ui_core::theme::Theme;
 use thiserror::Error;
 
 use web_sys::{window, Storage as LocalStorage};
@@ -74,5 +75,20 @@ impl IsStorage for Storage {
                 .remove_item(Self::JWT_KEY)
                 .map_err(|_| Error::LocalStorageAccess),
         }
+    }
+
+    fn theme(&self) -> Result<Theme, Self::Error> {
+        Ok(self
+            .inner_storage
+            .get_item(Self::THEME_KEY)
+            .map_err(|_| Error::LocalStorageAccess)?
+            .and_then(|value| value.parse().ok())
+            .unwrap_or_default())
+    }
+
+    fn set_theme(&mut self, theme: Theme) -> Result<(), Self::Error> {
+        self.inner_storage
+            .set_item(Self::THEME_KEY, theme.as_str())
+            .map_err(|_| Error::LocalStorageAccess)
     }
 }

@@ -11,8 +11,8 @@ title = "MaCWorP"
 # Additional CSS style files
 style = []
 
-# Additional JavaScript files
-script = []
+# Additional JavaScript files: applies the stored colour theme before the first paint
+script = ["assets/theme-init.js"]
 
 [web.resource.dev]
 

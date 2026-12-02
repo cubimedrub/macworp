@@ -1,3 +1,4 @@
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::{
     requests::{ResetPasswordRequest, UpdateUserRequest},
@@ -181,24 +182,24 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                             button {
                                 class: "btn btn-sm btn-outline-primary me-2",
                                 onclick: move |_| save(),
-                                i { class: "fa-solid fa-floppy-disk me-1" }
+                                Icon { name: IconName::Save, class: "me-1" }
                                 "Save"
                             }
                             button {
                                 class: "btn btn-sm btn-outline-secondary me-2",
                                 onclick: move |_| set_disabled(!disabled),
                                 if disabled {
-                                    i { class: "fa-solid fa-lock-open me-1" }
+                                    Icon { name: IconName::LockOpen, class: "me-1" }
                                     "Enable"
                                 } else {
-                                    i { class: "fa-solid fa-ban me-1" }
+                                    Icon { name: IconName::Ban, class: "me-1" }
                                     "Disable"
                                 }
                             }
                             button {
                                 class: "btn btn-sm btn-outline-danger",
                                 onclick: move |_| is_delete_dialog_open.set(true),
-                                i { class: "fa-solid fa-trash me-1" }
+                                Icon { name: IconName::Trash, class: "me-1" }
                                 "Delete"
                             }
                         }

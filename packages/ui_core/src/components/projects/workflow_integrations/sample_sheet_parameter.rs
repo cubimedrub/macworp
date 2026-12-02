@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::{
     sample_sheet::{CellKind, Column, ColumnKind, Format, ListingChecker, SampleFiles, Sheet},
@@ -372,7 +373,7 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                     let next = if *picking.read() == Some(Picking::SheetFile) { None } else { Some(Picking::SheetFile) };
                     picking.set(next);
                 },
-                i { class: "fas fa-folder-open" }
+                Icon { name: IconName::FolderOpen }
             }
             button {
                 class: "btn btn-outline-secondary",
@@ -380,7 +381,7 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                 disabled: path_text.is_empty(),
                 title: "Load the file from the project",
                 onclick: load,
-                i { class: "fas fa-file-import me-1" }
+                Icon { name: IconName::FileImport, class: "me-1" }
                 "Load"
             }
             button {
@@ -397,7 +398,7 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                         }
                     }
                 },
-                i { class: "fas fa-plus me-1" }
+                Icon { name: IconName::Plus, class: "me-1" }
                 "New"
             }
         }
@@ -433,7 +434,7 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                             move |sheet: &mut Sheet| sheet.add_row(&columns)
                         }))
                     },
-                    i { class: "fas fa-plus me-1" }
+                    Icon { name: IconName::Plus, class: "me-1" }
                     "Add row"
                 }
                 button {
@@ -444,7 +445,7 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                         let next = if *picking.read() == Some(Picking::Folder) { None } else { Some(Picking::Folder) };
                         picking.set(next);
                     },
-                    i { class: "fas fa-folder-plus me-1" }
+                    Icon { name: IconName::FolderPlus, class: "me-1" }
                     "Add rows from folder…"
                 }
                 div {
@@ -469,7 +470,7 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                     disabled: input_schema.is_none(),
                     title: "Check that the referenced files exist in the project",
                     onclick: check_files,
-                    i { class: "fas fa-circle-check me-1" }
+                    Icon { name: IconName::CircleCheck, class: "me-1" }
                     "Check files"
                 }
                 button {
@@ -478,7 +479,7 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                     disabled: path_text.is_empty(),
                     title: "Write the sheet to the project file",
                     onclick: save,
-                    i { class: "fas fa-floppy-disk me-1" }
+                    Icon { name: IconName::Save, class: "me-1" }
                     if *dirty.read() { "Save (unsaved changes)" } else { "Save" }
                 }
             }
@@ -630,7 +631,7 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                                                                     let next = if *picking.read() == Some(target) { None } else { Some(target) };
                                                                     picking.set(next);
                                                                 },
-                                                                i { class: "fas fa-folder-open" }
+                                                                Icon { name: IconName::FolderOpen }
                                                             }
                                                         }
                                                     },
@@ -658,7 +659,7 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                                         r#type: "button",
                                         title: "Duplicate row",
                                         onclick: move |_| modify(Box::new(move |sheet: &mut Sheet| sheet.duplicate_row(row_index))),
-                                        i { class: "fas fa-clone" }
+                                        Icon { name: IconName::Clone }
                                     }
                                     button {
                                         class: "btn btn-sm btn-link text-danger",
@@ -668,7 +669,7 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                                             picking.set(None);
                                             modify(Box::new(move |sheet: &mut Sheet| sheet.remove_row(row_index)));
                                         },
-                                        i { class: "fas fa-trash" }
+                                        Icon { name: IconName::Trash }
                                     }
                                 }
                             }

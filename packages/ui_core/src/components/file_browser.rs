@@ -1,6 +1,7 @@
 use std::fmt::Debug;
 use std::path::PathBuf;
 
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::{entities::Role, paths::REFERENCE_PREFIX, responses::ProjectResponse};
 
@@ -121,9 +122,7 @@ pub fn FileBrowser<F: IsFileBrowser>(props: FileBrowserProps) -> Element {
                 class: "list-group-item cursor-pointer",
                 onclick: go_up_callback,
                 "{props.project.read().current.display()}/",
-                i {
-                    class: "fas fa-turn-up ms-2"
-                }
+                Icon { name: IconName::CornerUp, class: "ms-2" }
             }
             if has_reference_folder {
                 li {
@@ -133,9 +132,7 @@ pub fn FileBrowser<F: IsFileBrowser>(props: FileBrowserProps) -> Element {
                         onclick: move |_| {
                             props.move_into_folder_callback.call(PathBuf::from(REFERENCE_PREFIX));
                         },
-                        i {
-                            class: "fa-solid fa-dna me-2"
-                        }
+                        Icon { name: IconName::Dna, class: "me-2" }
                         "{REFERENCE_PREFIX}"
                         small {
                             class: "text-muted ms-3",
@@ -157,9 +154,7 @@ pub fn FileBrowser<F: IsFileBrowser>(props: FileBrowserProps) -> Element {
                         onclick: move |_| {
                             props.move_into_folder_callback.call(props.project.read().current.join(&folder));
                         },
-                        i {
-                            class: "fas fa-folder me-2"
-                        }
+                        Icon { name: IconName::Folder, class: "me-2" }
                         "{folder}"
                     }
                     div {
@@ -187,9 +182,7 @@ pub fn FileBrowser<F: IsFileBrowser>(props: FileBrowserProps) -> Element {
                     class: "list-group-item d-flex",
                     span {
                         class: "d-flex align-items-center flex-fill",
-                        i {
-                            class: "fas fa-file me-2"
-                        }
+                        Icon { name: IconName::File, class: "me-2" }
                         "{file}"
                     }
                     div {

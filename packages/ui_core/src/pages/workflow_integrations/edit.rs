@@ -1,5 +1,6 @@
 use std::{path::PathBuf, str::FromStr, time::Duration};
 
+use crate::components::icon::{Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::{
     entities::Role,
@@ -639,9 +640,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                 class: "btn btn-sm btn-outline-primary me-2",
                                 title: "Save workflow integration",
                                 onclick: move |_| { save_action.call(); },
-                                i {
-                                    class: "fa-solid fa-floppy-disk me-1"
-                                }
+                                Icon { name: IconName::Save, class: "me-1" }
                                 "Save"
                             }
                         }
@@ -652,9 +651,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                     class: "btn btn-sm btn-outline-secondary me-2",
                                     title: "Share workflow integration",
                                     onclick: move |_| is_share_dialog_open.set(true),
-                                    i {
-                                        class: "fa-solid fa-share-nodes me-1"
-                                    }
+                                    Icon { name: IconName::Share, class: "me-1" }
                                     "Share"
                                 }
                             }
@@ -663,9 +660,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                 class: "btn btn-sm btn-outline-danger",
                                 title: "Delete button",
                                 onclick: move |_| is_delete_confirmation_dialog_open.set(true),
-                                i {
-                                    class: "fa-solid fa-trash me-1"
-                                }
+                                Icon { name: IconName::Trash, class: "me-1" }
                                 "Delete"
                             }
                         }
@@ -695,7 +690,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         div {
                             class: "alert alert-info",
                             role: "status",
-                            i { class: "fa-solid fa-spinner fa-spin me-2" }
+                            Icon { name: IconName::Spinner, class: "icon-spin me-2" }
                             "Downloading the workflow repository into the cache..."
                         }
                     },
@@ -988,7 +983,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                             }
                                         });
                                     },
-                                    i { class: "fa-solid fa-folder-open me-1" }
+                                    Icon { name: IconName::FolderOpen, class: "me-1" }
                                     "Choose folder…"
                                 }
                             }
@@ -1192,7 +1187,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                             class: "btn btn-sm btn-outline-secondary",
                             title: "Add the parameters of the saved workflow's schema (nextflow_schema.json, Snakemake *.schema.yaml or the inputs of the CWL main script)",
                             onclick: move |_| { import_action.call(); },
-                            i { class: "fa-solid fa-file-import me-1" }
+                            Icon { name: IconName::FileImport, class: "me-1" }
                             "Import from schema"
                         }
                         div {

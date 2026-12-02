@@ -32,11 +32,15 @@ pub fn cell_text(cell: &TableCell) -> String {
 pub struct TableViewerProps {
     /// The project the file belongs to
     pub project_id: i64,
-    /// The CSV or TSV file, relative to the project
+    /// The table file, relative to the project
     pub path: PathBuf,
+    /// Sheet of a spreadsheet, the first one if `None`. The value is read once per mount: the
+    /// caller gives the viewer a `key` per sheet so a new sheet starts with a fresh page and sort.
+    #[props(default)]
+    pub sheet: Option<String>,
 }
 
-/// Table of a CSV/TSV file: the backend sends one page of 50 rows at a time, a click on a column
+/// Table of a CSV/TSV file or of one sheet of a spreadsheet: the backend sends one page of 50 rows at a time, a click on a column
 /// header sorts the whole table by it, and previous/next buttons move between pages. Cells are
 /// shown as text, never as markup; numbers are right-aligned.
 #[component]
@@ -46,8 +50,10 @@ pub fn TableViewer<S: IsStorage + 'static>(props: TableViewerProps) -> Element {
     let mut view = use_signal(TableView::default);
     let project_id = props.project_id;
     let path = props.path.clone();
+    let sheet = props.sheet.clone();
     let page = use_resource(move || {
         let path = path.clone();
+        let sheet = sheet.clone();
         let current = view();
         async move {
             let jwt = storage
@@ -64,6 +70,7 @@ pub fn TableViewer<S: IsStorage + 'static>(props: TableViewerProps) -> Element {
                     project_id,
                     &path,
                     TableRequest {
+                        sheet,
                         offset: current.offset(),
                         limit: PAGE_ROWS,
                         sort: current.sort,

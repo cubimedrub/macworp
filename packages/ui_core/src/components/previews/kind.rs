@@ -22,12 +22,17 @@ pub enum PreviewKind {
 impl PreviewKind {
     /// The viewer for a file name, `None` if no viewer knows the file (it then only shows in
     /// the file browser). Case-insensitive; `.plotly.json` is checked before the
-    /// last extension, so other `.json` files have no preview.
+    /// last extension, so other `.json` files have no preview. Editor leftovers are never
+    /// previewed even with a valid extension: Office owner/lock files (`~$book.xlsx`),
+    /// LibreOffice locks (`.~lock.book.ods#`) and macOS resource forks (`._book.xlsx`).
     ///
     /// # Arguments
     /// * `name` - File name, not a path
     pub fn from_file_name(name: &str) -> Option<Self> {
         let name = name.to_ascii_lowercase();
+        if name.starts_with("~$") || name.starts_with(".~lock.") || name.starts_with("._") {
+            return None;
+        }
         if name.ends_with(".plotly.json") {
             return Some(Self::Plotly);
         }
@@ -89,7 +94,18 @@ mod tests {
     /// Files without a viewer get no preview.
     #[test]
     fn unknown_files_have_no_preview() {
-        for name in ["data.json", "a.fastq.gz", "README", "a.mmdata", "a.png.bak"] {
+        for name in [
+            "data.json",
+            "a.fastq.gz",
+            "README",
+            "a.mmdata",
+            "a.png.bak",
+            "~$book.xlsx",
+            "~$BOOK.XLSX",
+            ".~lock.book.ods#",
+            "._book.xlsx",
+            "._plot.png",
+        ] {
             assert_eq!(PreviewKind::from_file_name(name), None, "{name}");
         }
     }

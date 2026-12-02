@@ -20,8 +20,8 @@ use macworp_core::{
         EnginesResponse, GroupResponse, LastRunResponse, LoginProviderResponse,
         NfCorePipelinesResponse, NfCoreReleasesResponse, OneTimeTokenResponse, PrefetchResponse,
         ProjectFileMetadataResponse, ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse,
-        RunLogsResponse, RunResponse, ShareResponse, TablePage, UserResponse, UserSummaryResponse,
-        WorkflowIntegrationResponse, WorkflowSchemasResponse,
+        RunLogsResponse, RunResponse, ShareResponse, TablePage, TableSheets, UserResponse,
+        UserSummaryResponse, WorkflowIntegrationResponse, WorkflowSchemasResponse,
     },
     routing::*,
     runtime_status::{AdjustMemoryRequest, RuntimeStatus, SleepStatus, StartEngineRequest},
@@ -691,8 +691,10 @@ impl<'a> LoginClient<'a> {
 }
 
 /// Which page of a table file to fetch (`ProjectsClient::table`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableRequest {
+    /// Sheet of a spreadsheet, the first one if `None`; ignored for CSV/TSV
+    pub sheet: Option<String>,
     /// Index of the first row of the page
     pub offset: usize,
     /// Rows per page
@@ -1166,6 +1168,9 @@ impl<'a> ProjectsClient<'a> {
             ("limit", request.limit.to_string()),
             ("desc", request.descending.to_string()),
         ];
+        if let Some(sheet) = request.sheet {
+            query.push(("sheet", sheet));
+        }
         if let Some(column) = request.sort {
             query.push(("sort", column.to_string()));
         }
@@ -1191,6 +1196,50 @@ impl<'a> ProjectsClient<'a> {
             ));
         }
         Ok(Some(response.json::<TablePage>().await?))
+    }
+
+    /// Sheet names of a spreadsheet file of a project.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `id` - The project id
+    /// * `path` - Spreadsheet file, relative to the project
+    ///
+    /// Returns `None` when the file does not exist (HTTP 404).
+    pub async fn table_sheets(
+        &self,
+        jwt: &str,
+        id: i64,
+        path: &std::path::Path,
+    ) -> Result<Option<TableSheets>, Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            self.controller_path,
+            ProjectsRouting::TABLE_SHEETS_PATH.replace("{id}", &id.to_string())
+        );
+        let response = reqwest::Client::new()
+            .get(&url)
+            .query(&[("path", path.to_string_lossy().as_ref())])
+            .header(
+                http::header::AUTHORIZATION,
+                format!("{} {jwt}", TokenType::Jwt),
+            )
+            .timeout(std::time::Duration::from_secs(self.base_client.timeout()))
+            .send()
+            .await?;
+        if response.status() == http::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            return Err(Error::from_status(
+                status,
+                format!("Failed to list the sheets: HTTP {status}, response text: {text}"),
+            ));
+        }
+        Ok(Some(response.json::<TableSheets>().await?))
     }
 
     /// Bytes of a file of a project for display in a viewer. Authenticated by the JWT header, so

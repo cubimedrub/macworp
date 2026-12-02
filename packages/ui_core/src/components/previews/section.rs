@@ -7,6 +7,7 @@ use super::{
     frame::SandboxedFrame,
     image::ImageViewer,
     pdf::PdfViewer,
+    spreadsheet::SpreadsheetViewer,
     svg::{starts_interactive, SvgViewer},
     table::TableViewer,
     text::TextViewer,
@@ -369,7 +370,10 @@ fn PreviewViewer<S: IsStorage + 'static>(props: PreviewViewerProps) -> Element {
         PreviewKind::Table => rsx! {
             TableViewer::<S> { project_id: props.project_id, path: props.path.clone() }
         },
-        PreviewKind::Spreadsheet | PreviewKind::Plotly => rsx! {
+        PreviewKind::Spreadsheet => rsx! {
+            SpreadsheetViewer::<S> { project_id: props.project_id, path: props.path.clone() }
+        },
+        PreviewKind::Plotly => rsx! {
             div { class: "text-muted", "No viewer for {props.kind.label()} files yet." }
         },
     }

@@ -14,6 +14,8 @@ pub mod local_url;
 pub mod pdf;
 /// The Preview section of a project page
 mod section;
+/// Spreadsheet viewer: sheet selector around the table viewer
+mod spreadsheet;
 /// SVG viewer, static or interactive
 mod svg;
 /// Table viewer for CSV and TSV files

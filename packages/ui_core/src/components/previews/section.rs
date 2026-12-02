@@ -3,7 +3,13 @@ use std::path::PathBuf;
 use dioxus::prelude::*;
 use macworp_core::responses::{ProjectFileMetadataResponse, ProjectResponse};
 
-use super::{image::ImageViewer, pdf::PdfViewer, text::TextViewer, PreviewKind};
+use super::{
+    image::ImageViewer,
+    pdf::PdfViewer,
+    svg::{starts_interactive, SvgViewer},
+    text::TextViewer,
+    PreviewKind,
+};
 use crate::{
     client::Client,
     components::{
@@ -19,6 +25,9 @@ use crate::{
 
 /// Bytes in a mebibyte, the unit of the size field of the auto-render setting.
 const MEBIBYTE: f64 = 1024.0 * 1024.0;
+
+/// Tooltip of the SVG "Interactive" switch: what the two modes mean.
+const SVG_INTERACTIVE_HELP: &str = "Interactive runs the (otional) scripts inside this SVG file (tooltips, links, filters) in an isolated frame that cannot reach the application. Off, the file is shown as a plain picture, which is safe for every file.";
 
 #[derive(Clone, PartialEq, Props)]
 pub struct PreviewsProps {
@@ -173,6 +182,8 @@ fn PreviewCard<F: IsFileBrowser + 'static>(props: PreviewCardProps) -> Element {
     let config = use_context::<Signal<Configuration>>();
     // The user asked for this file although the setting would not render it
     let mut forced = use_signal(|| false);
+    // Mode of an SVG file, see `SvgViewer`; unused by the other kinds
+    let mut interactive = use_signal(|| starts_interactive(&props.path.to_string_lossy()));
 
     let loaded = use_resource({
         let path = props.path.clone();
@@ -233,6 +244,25 @@ fn PreviewCard<F: IsFileBrowser + 'static>(props: PreviewCardProps) -> Element {
                     h3 { class: "h6 mb-0 me-2", "{header}" }
                     span { class: "badge text-bg-secondary me-2", "{props.kind.label()}" }
                     small { class: "text-muted me-auto", "{size}" }
+                    if props.kind == PreviewKind::Svg {
+                        div {
+                            class: "form-check form-switch mb-0 ms-2",
+                            title: SVG_INTERACTIVE_HELP,
+                            input {
+                                class: "form-check-input",
+                                r#type: "checkbox",
+                                role: "switch",
+                                id: "interactive-{props.path.display()}",
+                                checked: interactive(),
+                                onchange: move |event| interactive.set(event.checked()),
+                            }
+                            label {
+                                class: "form-check-label",
+                                r#for: "interactive-{props.path.display()}",
+                                "Interactive"
+                            }
+                        }
+                    }
                     div {
                         class: "btn-group ms-2",
                         role: "group",
@@ -267,6 +297,7 @@ fn PreviewCard<F: IsFileBrowser + 'static>(props: PreviewCardProps) -> Element {
                             kind: props.kind,
                             project_id: props.project.read().id,
                             path: props.path.clone(),
+                            interactive: interactive(),
                         }
                     }
                 }
@@ -290,6 +321,8 @@ struct PreviewViewerProps {
     project_id: i64,
     /// The file, relative to the project
     path: PathBuf,
+    /// Whether an SVG file runs its script in a frame, see `SvgViewer`
+    interactive: bool,
 }
 
 /// The viewer of a rendered file. The viewers themselves are added one kind at a time; until
@@ -312,7 +345,14 @@ fn PreviewViewer<S: IsStorage + 'static>(props: PreviewViewerProps) -> Element {
         PreviewKind::Text => rsx! {
             TextViewer::<S> { project_id: props.project_id, path: props.path.clone() }
         },
-        PreviewKind::Svg | PreviewKind::Html | PreviewKind::Table | PreviewKind::Plotly => rsx! {
+        PreviewKind::Svg => rsx! {
+            SvgViewer::<S> {
+                project_id: props.project_id,
+                path: props.path.clone(),
+                interactive: props.interactive,
+            }
+        },
+        PreviewKind::Html | PreviewKind::Table | PreviewKind::Plotly => rsx! {
             div { class: "text-muted", "No viewer for {props.kind.label()} files yet." }
         },
     }

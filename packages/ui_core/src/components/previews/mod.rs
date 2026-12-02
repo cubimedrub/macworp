@@ -1,5 +1,7 @@
 /// Loading of file bytes for viewers
 mod fetch;
+/// Sandboxed frame for documents that run script
+mod frame;
 /// Image viewer with a full-size lightbox
 mod image;
 /// Zoom and position state of the image lightbox
@@ -12,6 +14,8 @@ pub mod local_url;
 pub mod pdf;
 /// The Preview section of a project page
 mod section;
+/// SVG viewer, static or interactive
+mod svg;
 /// Text viewer
 mod text;
 

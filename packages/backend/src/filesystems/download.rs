@@ -24,6 +24,8 @@ pub struct Download {
     /// Name of a top-level entry of a folder that is left out of its archive, e.g. a folder that
     /// only exists virtually in listings
     skip_top_level: Option<String>,
+    /// Whether a file of a displayable type is sent for display in the page instead of saving
+    inline: bool,
 }
 
 impl Download {
@@ -38,7 +40,44 @@ impl Download {
             path,
             name,
             skip_top_level: None,
+            inline: false,
         }
+    }
+
+    /// Sends a file of a displayable type (see [`Self::inline_type`]) with `Content-Disposition:
+    /// inline` and its real media type, so a page can show it. Other files and folders are still
+    /// sent as attachments.
+    pub fn inline(mut self) -> Self {
+        self.inline = true;
+        self
+    }
+
+    /// Media type and the `Content-Security-Policy` to send with it (`None` for types that cannot
+    /// run script) for a file name that may be shown inline, `None` for every other file.
+    /// Decided by the extension only (case-insensitive); the list is deliberately short. Types
+    /// that can carry script (HTML, SVG) are always sandboxed without `allow-same-origin`, so
+    /// they never run with the origin of the backend, whatever way they are opened.
+    ///
+    /// # Arguments
+    /// * `name` - File name
+    fn inline_type(name: &str) -> Option<(&'static str, Option<&'static str>)> {
+        let extension = name.rsplit_once('.')?.1.to_ascii_lowercase();
+        Some(match extension.as_str() {
+            "png" => ("image/png", None),
+            "jpg" | "jpeg" => ("image/jpeg", None),
+            "gif" => ("image/gif", None),
+            "webp" => ("image/webp", None),
+            "bmp" => ("image/bmp", None),
+            // Static when shown as an image; interactive ones run script in a sandboxed frame
+            "svg" => ("image/svg+xml", Some(Self::SANDBOX)),
+            "html" | "htm" => ("text/html; charset=utf-8", Some(Self::SANDBOX)),
+            "pdf" => ("application/pdf", None),
+            "txt" => ("text/plain; charset=utf-8", None),
+            "csv" => ("text/csv; charset=utf-8", None),
+            "tsv" => ("text/tab-separated-values; charset=utf-8", None),
+            "json" => ("application/json", None),
+            _ => return None,
+        })
     }
 
     /// Leaves the top-level entry `name` out of the archive of a folder.
@@ -65,12 +104,30 @@ impl Download {
         if metadata.is_file() {
             let file = tokio::fs::File::open(&self.path).await?;
             let body = Body::from_stream(ReaderStream::new(file));
-            Ok(Self::response(
-                "application/octet-stream",
-                &self.name,
-                Some(metadata.len()),
-                body,
-            ))
+            let inline = self.inline.then(|| Self::inline_type(&self.name)).flatten();
+            Ok(match inline {
+                Some((content_type, policy)) => {
+                    let mut response =
+                        Self::response(content_type, &self.name, Some(metadata.len()), body);
+                    response.headers_mut().insert(
+                        header::CONTENT_DISPOSITION,
+                        HeaderValue::from_static("inline"),
+                    );
+                    if let Some(policy) = policy {
+                        response.headers_mut().insert(
+                            header::CONTENT_SECURITY_POLICY,
+                            HeaderValue::from_static(policy),
+                        );
+                    }
+                    response
+                }
+                None => Self::response(
+                    "application/octet-stream",
+                    &self.name,
+                    Some(metadata.len()),
+                    body,
+                ),
+            })
         } else if metadata.is_dir() {
             let name = format!("{}.zip", self.name);
             let body = Body::from_stream(futures_util::stream::unfold(
@@ -175,6 +232,11 @@ impl Download {
         }
         name
     }
+
+    /// Policy for inline HTML and SVG: script may run (reports such as MultiQC need it) but in an
+    /// opaque origin, so it cannot reach the API with the user's login; popups and downloads
+    /// stay possible.
+    const SANDBOX: &'static str = "sandbox allow-scripts allow-popups allow-downloads";
 
     /// Chunks the archive thread may have waiting before it blocks.
     const CHANNEL_CHUNKS: usize = 4;

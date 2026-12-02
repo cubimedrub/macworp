@@ -209,6 +209,25 @@ impl DirectoryFiles {
         Ok(())
     }
 
+    /// Size in bytes of a file below `base`.
+    ///
+    /// Fails with [`Error::FileNotFound`] if the path does not exist or is not a regular file.
+    ///
+    /// # Arguments
+    /// * `base` - Directory the path is confined to
+    /// * `path` - File to measure, relative to `base`
+    pub async fn file_size(base: &Path, path: &Path) -> Result<u64, Error> {
+        let target_path = Self::join_paths(base, path)?;
+        match tokio::fs::metadata(&target_path).await {
+            Ok(metadata) if metadata.is_file() => Ok(metadata.len()),
+            Ok(_) => Err(Error::FileNotFound(target_path)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                Err(Error::FileNotFound(target_path))
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
     /// Reads a small UTF-8 text file below `base`.
     ///
     /// # Arguments

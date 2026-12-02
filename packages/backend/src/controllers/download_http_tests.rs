@@ -154,6 +154,75 @@ async fn roles_are_enforced() {
     assert_eq!(app.get_raw(Some(&bob), &uri).await.0, StatusCode::OK);
 }
 
+/// `inline=true` sends displayable files with their media type and `inline` disposition, SVG and
+/// HTML sandboxed; other files and folders stay attachments.
+#[tokio::test]
+async fn inline_serves_displayable_files_for_display() {
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let project = project_with_files(&app, &alice).await;
+    let root = app.state.config().projects_directory().join("p");
+    std::fs::write(root.join("plot.PNG"), b"png").unwrap();
+    std::fs::write(root.join("figure.svg"), "<svg/>").unwrap();
+    std::fs::write(root.join("page.html"), "<script>1</script>").unwrap();
+    std::fs::write(root.join("tool.exe"), b"MZ").unwrap();
+    let uri = |path: &str| format!("/projects/download/{}?path={path}&inline=true", project.id);
+
+    let (status, headers, body) = app.get_raw(Some(&alice), &uri("plot.PNG")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, b"png");
+    assert_eq!(headers[header::CONTENT_TYPE], "image/png");
+    assert_eq!(headers[header::CONTENT_DISPOSITION], "inline");
+    assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert!(!headers.contains_key(header::CONTENT_SECURITY_POLICY));
+
+    let (_, headers, _) = app.get_raw(Some(&alice), &uri("figure.svg")).await;
+    assert_eq!(headers[header::CONTENT_TYPE], "image/svg+xml");
+    let sandbox = "sandbox allow-scripts allow-popups allow-downloads";
+    assert_eq!(headers[header::CONTENT_SECURITY_POLICY], sandbox);
+
+    // HTML is displayable, but never in the origin of the backend
+    let (_, headers, _) = app.get_raw(Some(&alice), &uri("page.html")).await;
+    assert_eq!(headers[header::CONTENT_TYPE], "text/html; charset=utf-8");
+    assert_eq!(headers[header::CONTENT_DISPOSITION], "inline");
+    assert_eq!(headers[header::CONTENT_SECURITY_POLICY], sandbox);
+
+    // Unknown types stay attachments
+    let (_, headers, _) = app.get_raw(Some(&alice), &uri("tool.exe")).await;
+    assert_eq!(headers[header::CONTENT_TYPE], "application/octet-stream");
+    assert!(
+        headers[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap()
+            .starts_with("attachment")
+    );
+
+    // A folder is still zipped
+    let (_, headers, _) = app.get_raw(Some(&alice), &uri("data")).await;
+    assert_eq!(headers[header::CONTENT_TYPE], "application/zip");
+}
+
+/// The file size endpoint reports the size (Viewer), 404 for folders and missing
+/// files, and follows the reference prefix.
+#[tokio::test]
+async fn file_size_reports_size() {
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let bob = app.user("bob").await;
+    let project = project_with_files(&app, &alice).await;
+    let uri = |path: &str| format!("/projects/file-size/{}?path={path}", project.id);
+
+    let (status, body) = app.get(&alice, &uri("data/b.txt")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["size"], 4);
+    assert_eq!(app.get(&alice, &uri("data")).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(app.get(&alice, &uri("nope")).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(app.get(&bob, &uri("a.txt")).await.0, StatusCode::NOT_FOUND);
+    app.share::<Project>(project.id, Principal::User(bob.id), Role::Viewer)
+        .await;
+    assert_eq!(app.get(&bob, &uri("a.txt")).await.0, StatusCode::OK);
+}
+
 /// Missing path 404, `..` stays inside the project, symlinks are refused and left out of archives.
 #[cfg(unix)]
 #[tokio::test]

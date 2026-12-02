@@ -400,6 +400,13 @@ pub struct ProjectTextResponse {
     pub content: String,
 }
 
+/// Answer of `GET /projects/file-size/{id}`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectFileSizeResponse {
+    /// Size of the file in bytes
+    pub size: u64,
+}
+
 /// Answer of `POST /user/one-time-token`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OneTimeTokenResponse {

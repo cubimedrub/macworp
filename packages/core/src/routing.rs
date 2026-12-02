@@ -48,6 +48,10 @@ impl IsRouting for RuntimeRouting {
 /// requests the browser makes itself (downloads) and so cannot add the header to.
 pub const ONE_TIME_TOKEN_PARAM: &str = "one-time-token";
 
+/// Query parameter of the download endpoint (`true`) that asks for a file to be sent for display
+/// in the page instead of being saved.
+pub const INLINE_PARAM: &str = "inline";
+
 pub struct UsersRouting;
 impl UsersRouting {
     /// GET: the authenticated user
@@ -106,7 +110,13 @@ impl ProjectsRouting {
     /// GET (Viewer): download of a file as is, or of a folder as a zip archive built while
     /// streaming. Query parameters: `path` (empty for the whole project) and optionally
     /// [`ONE_TIME_TOKEN_PARAM`] in place of the `Authorization` header.
+    /// With the query parameter [`INLINE_PARAM`]`=true` a file of a displayable type (image, PDF,
+    /// text, SVG, ...) is sent for display, not as an attachment.
     pub const DOWNLOAD_PATH: &str = "/download/{id}";
+    /// GET (Viewer): size of a file (`ProjectFileSizeResponse`), which a viewer compares with the
+    /// user's own auto-render setting before it loads the file; query parameter `path`; the
+    /// reference prefix works as for [`Self::DOWNLOAD_PATH`]. 404 if it is not a file.
+    pub const FILE_SIZE_PATH: &str = "/file-size/{id}";
 }
 
 impl IsRouting for ProjectsRouting {

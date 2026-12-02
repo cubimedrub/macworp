@@ -19,8 +19,9 @@ use macworp_core::{
     responses::{
         EnginesResponse, GroupResponse, LastRunResponse, LoginProviderResponse,
         NfCorePipelinesResponse, NfCoreReleasesResponse, OneTimeTokenResponse, PrefetchResponse,
-        ProjectResponse, ProjectTextResponse, RunLogsResponse, RunResponse, ShareResponse,
-        UserResponse, UserSummaryResponse, WorkflowIntegrationResponse, WorkflowSchemasResponse,
+        ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse, RunLogsResponse,
+        RunResponse, ShareResponse, UserResponse, UserSummaryResponse, WorkflowIntegrationResponse,
+        WorkflowSchemasResponse,
     },
     routing::*,
     runtime_status::{AdjustMemoryRequest, RuntimeStatus, SleepStatus, StartEngineRequest},
@@ -1021,6 +1022,100 @@ impl<'a> ProjectsClient<'a> {
             ));
         }
         Ok(Some(response.json::<ProjectTextResponse>().await?.content))
+    }
+
+    /// Size of a file of a project, so a viewer can compare it with the user's auto-render
+    /// setting before it loads the file.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `id` - The project id
+    /// * `path` - File, relative to the project
+    ///
+    /// Returns `None` when the path does not exist or is not a file (HTTP 404).
+    pub async fn file_size(
+        &self,
+        jwt: &str,
+        id: i64,
+        path: &std::path::Path,
+    ) -> Result<Option<ProjectFileSizeResponse>, Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            self.controller_path,
+            ProjectsRouting::FILE_SIZE_PATH.replace("{id}", &id.to_string())
+        );
+        let response = reqwest::Client::new()
+            .get(&url)
+            .query(&[("path", path.to_string_lossy().as_ref())])
+            .header(
+                http::header::AUTHORIZATION,
+                format!("{} {jwt}", TokenType::Jwt),
+            )
+            .timeout(std::time::Duration::from_secs(self.base_client.timeout()))
+            .send()
+            .await?;
+        if response.status() == http::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            return Err(Error::from_status(
+                status,
+                format!("Failed to get file size: HTTP {status}, response text: {text}"),
+            ));
+        }
+        Ok(Some(response.json::<ProjectFileSizeResponse>().await?))
+    }
+
+    /// Bytes of a file of a project for display in a viewer. Authenticated by the JWT header, so
+    /// no one-time token is needed however many files a page shows; the caller checks
+    /// [`Self::file_size`] against the user's auto-render setting first.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `id` - The project id
+    /// * `path` - File, relative to the project
+    ///
+    /// Returns `None` when the file does not exist (HTTP 404).
+    pub async fn read_bytes(
+        &self,
+        jwt: &str,
+        id: i64,
+        path: &std::path::Path,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            self.controller_path,
+            ProjectsRouting::DOWNLOAD_PATH.replace("{id}", &id.to_string())
+        );
+        let response = reqwest::Client::new()
+            .get(&url)
+            .query(&[
+                ("path", path.to_string_lossy().as_ref()),
+                (INLINE_PARAM, "true"),
+            ])
+            .header(
+                http::header::AUTHORIZATION,
+                format!("{} {jwt}", TokenType::Jwt),
+            )
+            .timeout(std::time::Duration::from_secs(self.base_client.timeout()))
+            .send()
+            .await?;
+        if response.status() == http::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            return Err(Error::from_status(
+                status,
+                format!("Failed to read file: HTTP {status}, response text: {text}"),
+            ));
+        }
+        Ok(Some(response.bytes().await?.to_vec()))
     }
 
     /// Writes a small text file of a project (sample sheets), replacing an existing one.

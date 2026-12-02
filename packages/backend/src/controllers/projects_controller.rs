@@ -16,7 +16,7 @@ use macworp_core::{
         NewProjectRequest, ProjectCreateFolderRequest, ProjectPathDeletionRequest,
         ProjectWriteTextRequest,
     },
-    responses::{ProjectResponse, ProjectTextResponse},
+    responses::{ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse},
     routing::ProjectsRouting,
 };
 use sea_orm::{EntityTrait, ModelTrait, QueryFilter, TransactionError, TransactionTrait};
@@ -98,6 +98,16 @@ pub struct ProjectDownloadQuery {
     /// File or folder, relative to the project; empty for the whole project
     #[serde(default)]
     pub path: PathBuf,
+    /// Send a file of a displayable type for display instead of as an attachment
+    #[serde(default)]
+    pub inline: bool,
+}
+
+/// Query of the file size endpoint.
+#[derive(Deserialize)]
+pub struct ProjectFileSizeQuery {
+    /// File, relative to the project (or below the virtual reference folder)
+    pub path: PathBuf,
 }
 
 #[derive(Deserialize)]
@@ -129,6 +139,7 @@ where
             .route(ProjectsRouting::READ_TEXT_PATH, get(Self::read_text))
             .route(ProjectsRouting::WRITE_TEXT_PATH, put(Self::write_text))
             .route(ProjectsRouting::DOWNLOAD_PATH, get(Self::download))
+            .route(ProjectsRouting::FILE_SIZE_PATH, get(Self::file_size))
             .with_state(state)
     }
 
@@ -386,20 +397,7 @@ where
         Query(params): Query<ProjectDownloadQuery>,
     ) -> Result<axum::response::Response, Error> {
         let (base, path, fallback_name, skip_reference_folder) =
-            match strip_reference_prefix(&params.path) {
-                Some(rest) => (
-                    state.reference_directory().get(),
-                    rest,
-                    "reference-data".to_string(),
-                    false,
-                ),
-                None => (
-                    F::project_path(state.as_ref(), &project)?,
-                    params.path,
-                    project.name.clone(),
-                    true,
-                ),
-            };
+            Self::base_of(state.as_ref(), &project, params.path)?;
         let resolved = F::join_paths(&base, &path)?;
         let name = resolved
             .file_name()
@@ -407,11 +405,59 @@ where
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or(fallback_name);
         let mut download = Download::new(resolved, name);
+        if params.inline {
+            download = download.inline();
+        }
         if skip_reference_folder && path.as_os_str().is_empty() {
             // The folder only exists in listings; a real folder of that name is hidden by it
             download = download.skipping_top_level(REFERENCE_PREFIX);
         }
         Ok(download.into_response().await?)
+    }
+
+    /// Size of a file of the project (Viewer), so a viewer can compare it with the user's
+    /// auto-render setting before it loads the file. Paths below the virtual reference folder are
+    /// measured in the reference data. 404 if the path is not a file, 403 if it passes a symlink.
+    pub async fn file_size(
+        State(state): State<Arc<AppState>>,
+        Authorized { model: project, .. }: Authorized<Project, Viewer>,
+        Query(params): Query<ProjectFileSizeQuery>,
+    ) -> Result<Json<ProjectFileSizeResponse>, Error> {
+        let (base, path, _, _) = Self::base_of(state.as_ref(), &project, params.path)?;
+        let size =
+            crate::filesystems::directory_files::DirectoryFiles::file_size(&base, &path).await?;
+        Ok(Json(ProjectFileSizeResponse { size }))
+    }
+
+    /// Where a path of a project request lives: the reference data for paths below the virtual
+    /// reference folder, the project directory otherwise.
+    ///
+    /// Returns the directory the path is confined to, the path relative to it, the name to use
+    /// for the directory itself and whether the reference folder is left out of an archive of it.
+    ///
+    /// # Arguments
+    /// * `state` - The application state
+    /// * `project` - The project of the request
+    /// * `path` - Path as given in the request, relative to the project
+    fn base_of(
+        state: &AppState,
+        project: &Project,
+        path: PathBuf,
+    ) -> Result<(PathBuf, PathBuf, String, bool), Error> {
+        Ok(match strip_reference_prefix(&path) {
+            Some(rest) => (
+                state.reference_directory().get(),
+                rest,
+                "reference-data".to_string(),
+                false,
+            ),
+            None => (
+                F::project_path(state, project)?,
+                path,
+                project.name.clone(),
+                true,
+            ),
+        })
     }
 
     /// Replaces or creates a small text file of the project (Editor), atomically.

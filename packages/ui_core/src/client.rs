@@ -11,17 +11,18 @@ use macworp_core::{
     entities::Role,
     requests::{
         GrantShareRequest, GroupMemberRequest, NewGroupRequest, NewProjectRequest, NewUserRequest,
-        NewWorkflowIntegrationRequest, PasswordLoginRequest, PrincipalRequest,
-        ProjectCreateFolderRequest, ProjectPathDeletionRequest, ProjectWriteTextRequest,
-        ResetPasswordRequest, RevokeShareRequest, UpdateGroupRequest, UpdateUserRequest,
-        UpdateWorkflowIntegrationRequest, WorkflowStartRequest,
+        NewWorkflowIntegrationRequest, PasswordLoginRequest, PreviewDescriptionRequest,
+        PrincipalRequest, ProjectCreateFolderRequest, ProjectPathDeletionRequest,
+        ProjectWriteTextRequest, ResetPasswordRequest, RevokeShareRequest, UpdateGroupRequest,
+        UpdateUserRequest, UpdateWorkflowIntegrationRequest, WorkflowStartRequest,
     },
     responses::{
-        EnginesResponse, GroupResponse, LastRunResponse, LoginProviderResponse,
-        NfCorePipelinesResponse, NfCoreReleasesResponse, OneTimeTokenResponse, PrefetchResponse,
-        ProjectFileMetadataResponse, ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse,
-        RunLogsResponse, RunResponse, ShareResponse, TablePage, TableSheets, UserResponse,
-        UserSummaryResponse, WorkflowIntegrationResponse, WorkflowSchemasResponse,
+        DescriptionPreviewResponse, EnginesResponse, GroupResponse, LastRunResponse,
+        LoginProviderResponse, NfCorePipelinesResponse, NfCoreReleasesResponse,
+        OneTimeTokenResponse, PrefetchResponse, ProjectFileMetadataResponse,
+        ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse, RunLogsResponse,
+        RunResponse, ShareResponse, TablePage, TableSheets, UserResponse, UserSummaryResponse,
+        WorkflowIntegrationResponse, WorkflowSchemasResponse,
     },
     routing::*,
     runtime_status::{AdjustMemoryRequest, RuntimeStatus, SleepStatus, StartEngineRequest},
@@ -1739,6 +1740,49 @@ impl<'a> WorkflowIntegrationClient<'a> {
             .json::<WorkflowIntegrationResponse>()
             .await
             .map_err(Error::Request)
+    }
+
+    /// Renders a Markdown workflow description to sanitized HTML on the backend (editor preview).
+    ///
+    /// # Arguments
+    /// * `jwt` - Token of the signed-in user
+    /// * `description` - Markdown source
+    pub async fn preview_description(
+        &self,
+        jwt: &str,
+        description: String,
+    ) -> Result<String, Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            WorkflowIntegrationsRouting::controller_path(),
+            WorkflowIntegrationsRouting::PREVIEW_DESCRIPTION_PATH
+        );
+        let response = reqwest::Client::new()
+            .post(&url)
+            .header(
+                http::header::AUTHORIZATION,
+                format!("{} {jwt}", TokenType::Jwt),
+            )
+            .json(&PreviewDescriptionRequest { description })
+            .timeout(std::time::Duration::from_secs(self.base_client.timeout()))
+            .send()
+            .await?;
+
+        if !response.status().is_success() {
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            return Err(Error::from_status(
+                status,
+                format!("Failed to render the description: HTTP {status}, response text: {text}"),
+            ));
+        }
+
+        Ok(response
+            .json::<DescriptionPreviewResponse>()
+            .await
+            .map_err(Error::Request)?
+            .html)
     }
 
     /// State of the background download of a workflow's remote repository, started when the

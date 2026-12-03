@@ -18,6 +18,7 @@ version = "0.1.0"
 rust-version = "1.95"
 
 [workspace.dependencies]
+ammonia = "4.2.5"
 axum = { version = "0.8.8" }
 base64 = "0.22.1"
 calamine = { version = "0.39.0", default-features = false, features = ["chrono"] }
@@ -70,6 +71,7 @@ tracing = { version = "0.1.37" }
 tracing-subscriber = { version = "0.3.2" }
 urlencoding = { version = "2.1.2" }
 uuid = { version = "1" }
+pulldown-cmark = { version = "0.13.6", default-features = false }
 zip = { version = "9.5.1", default-features = false }
 wasm-bindgen-futures = "0.4.64"
 web-sys = { version = "0.3.91" }

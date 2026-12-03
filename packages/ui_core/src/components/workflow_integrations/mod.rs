@@ -1,3 +1,5 @@
+/// Markdown editor with backend-rendered preview for workflow descriptions
+pub mod description_field;
 pub mod glob_parameter;
 pub mod group_parameter;
 pub mod nf_core_source_fields;
@@ -10,6 +12,7 @@ pub mod text_parameter;
 pub mod value_select_parameter;
 
 // Re-export
+pub use description_field::DescriptionField;
 pub use glob_parameter::GlobParameter;
 pub use group_parameter::GroupParameter;
 pub use nf_core_source_fields::NfCoreSourceFields;

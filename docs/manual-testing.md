@@ -134,5 +134,13 @@ No automated test renders the UI. Put files in a project folder (a run's output 
 4. **Sandbox probe:** in the interactive SVG the line under the chart says `parent access blocked`; in `report.html` the visit counter increases on each reload of the card.
 5. **Errors:** run with a `fasta` that is not a FASTA file (`notes.txt`): the run fails with `Error: no protein left to analyse` (Snakemake, CWL) or `0 records` (Nextflow `check_fasta`) in the log panel; a rerun with a correct file succeeds and overwrites the results.
 
+## Workflow description (Markdown, web and desktop)
+
+1. Open a workflow in the editor. Enter a description with a heading, a list, a table, a link, `<script>alert(1)</script>`, `<img src=x onerror=alert(1)>`, an `https` image and an `http` image, and `[x](javascript:alert(1))`. Click **Preview**: heading, list, table and link render; script and the `javascript:` link are gone, the `https` image is shown (scaled to the card width), the `http` image is not loaded. Switch back to **Edit**: the text is unchanged.
+2. Save and open the start dialog of a project: the description is shown under the engine note, readable in the dark and the light theme (tables, code blocks).
+3. The workflow list shows the first line of the description under the name, cut with an ellipsis when long.
+4. Paste more than 20 KiB into the description and save: an error is shown, nothing is saved.
+5. Click a link in the description: it opens in a new tab (web) / the system browser (desktop), the app does not navigate.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

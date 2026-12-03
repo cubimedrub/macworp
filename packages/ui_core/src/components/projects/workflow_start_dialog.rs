@@ -19,7 +19,7 @@ use crate::{
             ValueSelectParameter,
         },
         workflow_integrations::DynamicParameter,
-        Spinner,
+        MarkdownHtml, Spinner,
     },
     configuration::Configuration,
     pages::workflow_integrations::edit::DisassambledWorkflowIntegration,
@@ -282,10 +282,9 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
                                 ExecutionEnvironmentNote {
                                     engine: integration.inner().configuration.engine().clone(),
                                 }
-                                // p {
-                                //     class: "text-muted",
-                                //     "{integration.inner().description()}"
-                                // }
+                                if !integration.inner().description_html.is_empty() {
+                                    MarkdownHtml { html: integration.inner().description_html.clone() }
+                                }
                                 for section in parameter_arrangement::sections(integration.dynamic_parameters(), |parameter| matches!(*parameter.read(), Parameter::Group(_))) {
                                     {
                                         let header = match &*integration.dynamic_parameters()[section.start].read() {

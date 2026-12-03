@@ -87,6 +87,9 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
                                     "engine: unavailable"
                                 }
                             }
+                            if !workflow_integration.description_excerpt().is_empty() {
+                                div { class: "small text-muted text-truncate", "{workflow_integration.description_excerpt()}" }
+                            }
                         }
                     }
                 }

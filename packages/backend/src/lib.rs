@@ -10,6 +10,8 @@ mod controllers;
 pub mod error;
 /// Defines how project content is loaded from different filesystems
 pub mod filesystems;
+/// Markdown to sanitized HTML for workflow descriptions
+pub mod markdown;
 /// Models abstracting the database access
 pub mod models;
 /// Cached access to the public nf-core pipeline index

@@ -179,6 +179,9 @@ impl WorkflowIntegrationsRouting {
     /// POST: replace the files of a local workflow by the zip archive in the request body (query
     /// parameter `script` optionally sets the main script); returns the updated workflow
     pub const UPLOAD_PATH: &str = "/upload/{id}";
+    /// POST (any signed-in user): renders a Markdown description (`PreviewDescriptionRequest`) to
+    /// sanitized HTML (`DescriptionPreviewResponse`) for the editor's preview
+    pub const PREVIEW_DESCRIPTION_PATH: &str = "/preview-description";
 }
 
 impl IsRouting for WorkflowIntegrationsRouting {

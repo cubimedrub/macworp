@@ -47,7 +47,14 @@ pub struct ProjectPathDeletionRequest {
 pub struct NewWorkflowIntegrationRequest {
     /// Name of the new integration
     pub name: String,
-    /// Descriptio
+    /// Description (Markdown) of the new integration
+    pub description: String,
+}
+
+/// Request to render a workflow description for the editor's preview
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PreviewDescriptionRequest {
+    /// Markdown source
     pub description: String,
 }
 

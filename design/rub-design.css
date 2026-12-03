@@ -299,6 +299,56 @@ body {
   --bs-form-switch-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3E%3Ccircle r='3' fill='%23003560'/%3E%3C/svg%3E");
 }
 
+/* ---------------------------------------------------- Markdown text (workflow descriptions) */
+
+.markdown-body {
+  overflow-wrap: anywhere;
+}
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4 {
+  margin: 1rem 0 0.5rem;
+  font-weight: 600;
+}
+.markdown-body h1 { font-size: 1.4rem; }
+.markdown-body h2 { font-size: 1.2rem; }
+.markdown-body h3,
+.markdown-body h4 { font-size: 1.05rem; }
+.markdown-body pre,
+.markdown-body code {
+  background: var(--rub-hover);
+  color: var(--bs-body-color);
+  border-radius: var(--bs-border-radius-sm);
+}
+.markdown-body code { padding: 0.1rem 0.3rem; }
+.markdown-body pre { padding: 0.5rem 0.75rem; overflow-x: auto; }
+.markdown-body pre code { padding: 0; }
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
+}
+.markdown-body table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin-bottom: 1rem;
+}
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid var(--bs-border-color);
+  padding: 0.25rem 0.5rem;
+}
+.markdown-body blockquote {
+  margin: 0 0 1rem;
+  padding-left: 0.75rem;
+  border-left: 0.25rem solid var(--bs-border-color);
+}
+
 /* ---------------------------------------------------- cards, lists, modals, tables */
 
 .card {

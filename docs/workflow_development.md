@@ -4,12 +4,22 @@ Everything a workflow author needs to know to integrate a workflow into MAcWorP.
 
 ## Contents
 
-1. [Engines and workflow sources](#engines-and-workflow-sources) (*to be written*)
-2. [Parameters and input schemas](#parameters-and-input-schemas) (*to be written*)
-3. [Result files and previews](#result-files-and-previews)
-4. [Plotly result files](#plotly-result-files)
-5. [Several plots in one folder](#several-plots-in-one-folder)
-6. [Errors and logs](#errors-and-logs) (*to be written*)
+1. [Workflow description (Markdown)](#workflow-description-markdown)
+2. [Engines and workflow sources](#engines-and-workflow-sources) (*to be written*)
+3. [Parameters and input schemas](#parameters-and-input-schemas) (*to be written*)
+4. [Result files and previews](#result-files-and-previews)
+5. [Plotly result files](#plotly-result-files)
+6. [Several plots in one folder](#several-plots-in-one-folder)
+7. [Errors and logs](#errors-and-logs) (*to be written*)
+
+## Workflow description (Markdown)
+
+The description of a workflow integration is written in Markdown and shown to users in the start dialog (and as a one-line excerpt in the workflow list). The editor has an **Edit / Preview** switch; the preview is rendered by the backend with the same renderer and sanitizing as the saved text.
+
+* Supported: headings, paragraphs, emphasis, lists, tables, strikethrough, code and code blocks, block quotes and links (`http`, `https`, `mailto`; links open in a new tab).
+* Images: `![alt](https://host/image.png)` works for `https` URLs only. `http`, `data:` and relative paths (the description is stored text, not files of the workflow) are not loaded and show nothing. The viewer's browser contacts the image host, which learns their IP address and that they opened the workflow, so use hosts you trust.
+* Removed, not shown: raw HTML, scripts, event handlers, styles and links with other schemes (`javascript:` and the like).
+* Limit: 20 KiB; a longer text is refused when saving.
 
 ## Engines and workflow sources
 

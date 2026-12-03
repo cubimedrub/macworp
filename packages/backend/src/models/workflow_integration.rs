@@ -29,6 +29,7 @@ impl From<Model> for WorkflowIntegrationResponse {
             owner_username: String::new(),
             ownerless: false,
             name: value.name,
+            description_html: crate::markdown::render_markdown(&value.description),
             description: value.description,
             configuration: value.configuration,
             my_role: None,

@@ -6,6 +6,8 @@ pub mod design_styles;
 pub mod file_browser;
 /// Icons by meaning, drawn by the Lucide set
 pub mod icon;
+/// Backend-rendered, sanitized Markdown (workflow descriptions)
+pub mod markdown;
 /// Badge for resources without an owner
 pub mod ownerless_badge;
 /// Plotly charts: on-demand loading of the Plotly.js bundle of a version and drawing
@@ -29,6 +31,7 @@ pub use account_deletion_rules::AccountDeletionRules;
 pub use confirmation_dialog::ConfirmationDialog;
 pub use design_styles::DesignStyles;
 pub use file_browser::FileBrowser;
+pub use markdown::MarkdownHtml;
 pub use ownerless_badge::OwnerlessBadge;
 pub use previews::{LocalFileUrls, PdfSupport, Previews};
 pub use show_all_toggle::{ShowAll, ShowAllToggle};

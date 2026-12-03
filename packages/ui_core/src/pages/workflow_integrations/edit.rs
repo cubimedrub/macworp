@@ -727,20 +727,9 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         oninput: move |event| workflow_integration.write().inner_mut().name = event.value(),
                     }
                 }
-                div {
-                    class: "input-group mb-3",
-                    span {
-                        class: "input-group-text",
-                        id: "workflow-integration-description",
-                        "Description"
-                    }
-                    textarea {
-                        class: "form-control",
-                        placeholder: "Workflow integration description",
-                        aria_label: "Workflow integration description",
-                        value: "{workflow_integration.read().inner().description}",
-                        oninput: move |event| workflow_integration.write().inner_mut().description = event.value(),
-                    }
+                DescriptionField::<S> {
+                    value: workflow_integration.read().inner().description.clone(),
+                    on_change: move |text: String| workflow_integration.write().inner_mut().description = text,
                 }
                 h2 {
                     "Configuration"

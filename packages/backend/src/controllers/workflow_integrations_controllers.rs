@@ -10,8 +10,10 @@ use axum::{
 use futures_util::StreamExt;
 use macworp_core::{
     entities::Role,
-    requests::{NewWorkflowIntegrationRequest, UpdateWorkflowIntegrationRequest},
-    responses::WorkflowIntegrationResponse,
+    requests::{
+        NewWorkflowIntegrationRequest, PreviewDescriptionRequest, UpdateWorkflowIntegrationRequest,
+    },
+    responses::{DescriptionPreviewResponse, WorkflowIntegrationResponse},
     routing::WorkflowIntegrationsRouting,
 };
 use sea_orm::{
@@ -57,6 +59,9 @@ pub enum Error {
     /// A `Path` parameter has an invalid or oversized file/folder pattern, 400
     #[error("{0}")]
     InvalidPattern(String),
+    /// The description is longer than `markdown::MAX_DESCRIPTION_BYTES`, 400
+    #[error("The description is longer than {0} bytes")]
+    DescriptionTooLong(usize),
     /// The blocking cache task failed
     #[error("Reading the workflow schemas failed")]
     SourceTask,
@@ -80,7 +85,9 @@ impl IntoResponse for Error {
                 (StatusCode::FORBIDDEN, self.to_string()).into_response()
             }
             Error::NotLocalSource => (StatusCode::CONFLICT, self.to_string()).into_response(),
-            Error::InvalidPattern(_) => (StatusCode::BAD_REQUEST, self.to_string()).into_response(),
+            Error::InvalidPattern(_) | Error::DescriptionTooLong(_) => {
+                (StatusCode::BAD_REQUEST, self.to_string()).into_response()
+            }
             Error::Source(crate::workflow_repository_cache::Error::Fetch { .. }) => {
                 (StatusCode::BAD_GATEWAY, self.to_string()).into_response()
             }
@@ -95,6 +102,19 @@ impl IntoResponse for Error {
 struct UploadQuery {
     /// Main script inside the archive; the current one is kept if omitted
     script: Option<std::path::PathBuf>,
+}
+
+/// Refuses a description longer than the limit.
+///
+/// # Arguments
+/// * `description` - Markdown source of a workflow description
+fn check_description_length(description: &str) -> Result<(), Error> {
+    if description.len() > crate::markdown::MAX_DESCRIPTION_BYTES {
+        return Err(Error::DescriptionTooLong(
+            crate::markdown::MAX_DESCRIPTION_BYTES,
+        ));
+    }
+    Ok(())
 }
 
 pub struct WorkflowIntegrationsController;
@@ -116,7 +136,23 @@ impl WorkflowIntegrationsController {
                 get(Self::prefetch),
             )
             .route(WorkflowIntegrationsRouting::UPLOAD_PATH, post(Self::upload))
+            .route(
+                WorkflowIntegrationsRouting::PREVIEW_DESCRIPTION_PATH,
+                post(Self::preview_description),
+            )
             .with_state(state)
+    }
+
+    /// Renders a Markdown description for the editor's preview. Needs a signed-in user only: the
+    /// text is not stored and the length is limited like a saved description.
+    async fn preview_description(
+        RequireUser(_user): RequireUser,
+        Json(payload): Json<PreviewDescriptionRequest>,
+    ) -> Result<Json<DescriptionPreviewResponse>, Error> {
+        check_description_length(&payload.description)?;
+        Ok(Json(DescriptionPreviewResponse {
+            html: crate::markdown::render_markdown(&payload.description),
+        }))
     }
 
     /// Lists the workflows the user holds at least the Viewer role on, with `?all=true`
@@ -167,6 +203,7 @@ impl WorkflowIntegrationsController {
         RequireUser(user): RequireUser,
         Json(payload): Json<NewWorkflowIntegrationRequest>,
     ) -> Result<Json<WorkflowIntegrationResponse>, Error> {
+        check_description_length(&payload.description)?;
         let new_workflow_integration = ActiveWorkflowIntegration::builder()
             .set_name(payload.name.clone())
             .set_description(payload.description)
@@ -430,6 +467,7 @@ impl WorkflowIntegrationsController {
         Json(payload): Json<UpdateWorkflowIntegrationRequest>,
     ) -> Result<Json<WorkflowIntegrationResponse>, Error> {
         use macworp_core::workflow_configuration::source::Source;
+        check_description_length(&payload.description)?;
         payload
             .configuration
             .validate_path_patterns()

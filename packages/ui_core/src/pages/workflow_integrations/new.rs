@@ -1,7 +1,10 @@
 use dioxus::prelude::*;
 use thiserror::Error;
 
-use crate::{client::Client, configuration::Configuration, router::IsRouter, storage::IsStorage};
+use crate::{
+    client::Client, components::workflow_integrations::DescriptionField,
+    configuration::Configuration, router::IsRouter, storage::IsStorage,
+};
 
 #[derive(Debug, Error)]
 pub enum Error<S: IsStorage> {
@@ -86,25 +89,9 @@ pub fn New<S: IsStorage + 'static, R: IsRouter + 'static>() -> Element {
                 }
             }
         }
-        div {
-            class: "input-group mb-3",
-            span {
-                class: "input-group-text",
-                id: "workflow-integration-description",
-                "Description"
-            }
-            textarea {
-                class: "form-control",
-                placeholder: "Workflow integration description",
-                aria_label: "Workflow integration description",
-                value: "{workflow_integration_description}",
-                oninput: move |event| workflow_integration_description.set(event.value()),
-                onkeyup: move |event| {
-                    if event.code() == Code::Enter {
-                        create_action.call();
-                    }
-                }
-            }
+        DescriptionField::<S> {
+            value: workflow_integration_description.read().clone(),
+            on_change: move |text: String| workflow_integration_description.set(text),
         }
         div {
             class: "d-flex justify-content-end",

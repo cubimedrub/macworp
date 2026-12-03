@@ -163,14 +163,47 @@ pub struct WorkflowIntegrationResponse {
     #[serde(default)]
     pub ownerless: bool,
     pub name: String,
+    /// Markdown source of the description, the part users edit
     pub description: String,
+    /// `description` rendered to sanitized HTML by the backend, read only (ignored when sent back)
+    #[serde(default)]
+    pub description_html: String,
     pub configuration: WorkflowConfiguration,
     /// Role of the requesting user, only set by endpoints returning a single workflow
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub my_role: Option<Role>,
 }
 
+/// A workflow description rendered by the backend
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DescriptionPreviewResponse {
+    /// Sanitized HTML, safe to embed in the page
+    pub html: String,
+}
+
 impl WorkflowIntegrationResponse {
+    /// One line of plain text from the description for lists: the first non-blank line without
+    /// leading Markdown markers (`#`, `>`, `-`, `*`), cut to 120 characters with an ellipsis.
+    /// Empty for a blank description.
+    pub fn description_excerpt(&self) -> String {
+        const LIMIT: usize = 120;
+        let line = self
+            .description
+            .lines()
+            .map(|line| {
+                line.trim_start_matches(['#', '>', '-', '*', ' ', '\t'])
+                    .trim()
+            })
+            .find(|line| !line.is_empty())
+            .unwrap_or_default();
+        if line.chars().count() > LIMIT {
+            let cut: String = line.chars().take(LIMIT).collect();
+            format!("{}…", cut.trim_end())
+        } else {
+            line.to_string()
+        }
+    }
+
     pub fn configuration(&self) -> &WorkflowConfiguration {
         &self.configuration
     }
@@ -476,4 +509,43 @@ pub struct OneTimeTokenResponse {
     /// Token that authenticates exactly one request, for a few seconds, as the query parameter
     /// `ONE_TIME_TOKEN_PARAM`
     pub token: String,
+}
+
+#[cfg(test)]
+mod description_excerpt_tests {
+    use super::*;
+
+    /// A response with the given description and everything else default.
+    ///
+    /// # Arguments
+    /// * `description` - Markdown description
+    fn response(description: &str) -> WorkflowIntegrationResponse {
+        WorkflowIntegrationResponse {
+            id: 1,
+            owner_username: String::new(),
+            ownerless: false,
+            name: "w".into(),
+            description: description.into(),
+            description_html: String::new(),
+            configuration: Default::default(),
+            my_role: None,
+        }
+    }
+
+    #[test]
+    fn excerpt_skips_markers_and_blank_lines() {
+        assert_eq!(
+            response("\n\n## Title\nmore").description_excerpt(),
+            "Title"
+        );
+        assert_eq!(response("  \n").description_excerpt(), "");
+        assert_eq!(response("- item").description_excerpt(), "item");
+    }
+
+    #[test]
+    fn excerpt_is_cut_at_120_characters() {
+        let excerpt = response(&"ä".repeat(200)).description_excerpt();
+        assert_eq!(excerpt.chars().count(), 121);
+        assert!(excerpt.ends_with('…'));
+    }
 }

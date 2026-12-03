@@ -1,11 +1,14 @@
 use std::path::PathBuf;
 
 use dioxus::prelude::*;
-use macworp_core::responses::{ProjectFileMetadataResponse, ProjectResponse};
+use macworp_core::responses::{
+    DirectoryViewerResponse, ProjectFileMetadataResponse, ProjectResponse,
+};
 
 use super::{
     frame::SandboxedFrame,
     image::ImageViewer,
+    multi::MultiPlotViewer,
     pdf::PdfViewer,
     plotly::PlotlyViewer,
     spreadsheet::SpreadsheetViewer,
@@ -48,14 +51,20 @@ pub fn Previews<F: IsFileBrowser + 'static>(props: PreviewsProps) -> Element {
     let mut storage = use_context::<Signal<F::Storage>>();
     let mut auto_render = use_signal(|| storage.read().auto_render().unwrap_or_default());
 
-    let previews: Vec<(PathBuf, PreviewKind)> = {
+    let previews: Vec<(PathBuf, PreviewKind, Option<DirectoryViewerResponse>)> = {
         let project = props.project.read();
         project
             .files
             .iter()
             .filter_map(|name| {
-                PreviewKind::from_file_name(name).map(|kind| (project.current.join(name), kind))
+                PreviewKind::from_file_name(name)
+                    .map(|kind| (project.current.join(name), kind, None))
             })
+            .chain(project.directories.iter().filter_map(|name| {
+                let label = project.directory_viewers.get(name)?;
+                let kind = PreviewKind::from_directory_viewer(&label.viewer)?;
+                Some((project.current.join(name), kind, Some(label.clone())))
+            }))
             .collect()
     };
     if previews.is_empty() {
@@ -77,13 +86,73 @@ pub fn Previews<F: IsFileBrowser + 'static>(props: PreviewsProps) -> Element {
                 h2 { class: "h5 mb-0 me-auto", "Preview" }
                 AutoRenderChoice { value: auto_render(), on_change: choose }
             }
-            for (path, kind) in previews {
+            for (path, kind, label) in previews {
+                if kind == PreviewKind::MultiPlot {
+                    MultiPlotCard::<F::Storage> {
+                        key: "{path.display()}",
+                        project: props.project,
+                        path: path.clone(),
+                        label: label.clone(),
+                    }
+                } else {
                 PreviewCard::<F> {
                     key: "{path.display()}",
                     project: props.project,
                     path: path.clone(),
                     kind,
                     auto_render: auto_render(),
+                }
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Props)]
+struct MultiPlotCardProps {
+    /// The listed project
+    project: Signal<ProjectResponse>,
+    /// The folder of plots, relative to the project
+    path: PathBuf,
+    /// Header and description from the folder's sidecar
+    label: Option<DirectoryViewerResponse>,
+}
+
+/// Card of a folder of plots: header (from the sidecar, else the folder name), kind badge and
+/// description above the multi viewer. It has no size or download (a folder has none) and is always rendered, because the listing it loads
+/// is small; the auto-render setting governs files only.
+#[component]
+fn MultiPlotCard<S: IsStorage + 'static>(props: MultiPlotCardProps) -> Element {
+    let name = props
+        .path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let header = props
+        .label
+        .as_ref()
+        .and_then(|label| label.header.clone())
+        .unwrap_or(name);
+    let description = props
+        .label
+        .as_ref()
+        .and_then(|label| label.description.clone());
+    rsx! {
+        div {
+            class: "card mb-2",
+            div {
+                class: "card-body",
+                div {
+                    class: "d-flex align-items-center mb-2",
+                    h3 { class: "h6 mb-0 me-2", "{header}" }
+                    span { class: "badge text-bg-secondary", "{PreviewKind::MultiPlot.label()}" }
+                }
+                if let Some(description) = description {
+                    p { class: "mb-2", "{description}" }
+                }
+                MultiPlotViewer::<S> {
+                    project_id: props.project.read().id,
+                    path: props.path.clone(),
                 }
             }
         }
@@ -379,6 +448,9 @@ fn PreviewViewer<S: IsStorage + 'static>(props: PreviewViewerProps) -> Element {
                 path: props.path.clone(),
                 version,
             }
+        },
+        PreviewKind::MultiPlot => rsx! {
+            MultiPlotViewer::<S> { project_id: props.project_id, path: props.path.clone() }
         },
     }
 }

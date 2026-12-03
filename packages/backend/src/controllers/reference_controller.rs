@@ -163,6 +163,7 @@ where
             current: content.current,
             files: content.files,
             directories: content.directories,
+            directory_viewers: content.directory_viewers,
             local_path: F::local_reference_path(&base),
             my_role: Some(role),
             read_only: false,

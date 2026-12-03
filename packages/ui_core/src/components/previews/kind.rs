@@ -20,9 +20,25 @@ pub enum PreviewKind {
     /// Plotly chart definition (`.plotly.json`, `.plotly2.json`, `.plotly3.json`,
     /// `.plotly4.json`), drawn with the Plotly.js version the name asks for
     Plotly(PlotlyVersion),
+    /// Folder of Plotly plot files whose sidecar asks for the multi viewer
+    /// (`macworp_core::paths::MULTI_PLOT_VIEWER`), one plot at a time chosen from a drop-down.
+    /// Never the result of [`PreviewKind::from_file_name`]: it belongs to a folder.
+    MultiPlot,
 }
 
 impl PreviewKind {
+    /// The viewer a folder asks for in its sidecar, `None` for a viewer this version does not
+    /// know (the folder then only shows in the file browser).
+    ///
+    /// # Arguments
+    /// * `viewer` - The `viewer` value of the folder's sidecar
+    pub fn from_directory_viewer(viewer: &str) -> Option<Self> {
+        match viewer {
+            macworp_core::paths::MULTI_PLOT_VIEWER => Some(Self::MultiPlot),
+            _ => None,
+        }
+    }
+
     /// The viewer for a file name, `None` if no viewer knows the file (it then only shows in
     /// the file browser). Case-insensitive; `.plotly.json` is checked before the
     /// last extension, so other `.json` files have no preview. Editor leftovers are never
@@ -61,6 +77,7 @@ impl PreviewKind {
             Self::Table => "Table",
             Self::Spreadsheet => "Spreadsheet",
             Self::Plotly(_) => "Plot",
+            Self::MultiPlot => "Plots",
         }
     }
 }
@@ -90,6 +107,10 @@ mod tests {
             ("curve.plotly2.json", PreviewKind::Plotly(PlotlyVersion::V2)),
             ("curve.plotly3.json", PreviewKind::Plotly(PlotlyVersion::V3)),
             ("curve.PLOTLY4.json", PreviewKind::Plotly(PlotlyVersion::V4)),
+            (
+                "fig06_barplot_MS1_TIC_quartiles.plotly4.json",
+                PreviewKind::Plotly(PlotlyVersion::V4),
+            ),
         ];
         for (name, kind) in cases {
             assert_eq!(PreviewKind::from_file_name(name), Some(kind), "{name}");
@@ -113,6 +134,18 @@ mod tests {
             "._plot.png",
         ] {
             assert_eq!(PreviewKind::from_file_name(name), None, "{name}");
+        }
+    }
+
+    /// Only the known viewer names select a folder viewer.
+    #[test]
+    fn folder_viewers() {
+        assert_eq!(
+            PreviewKind::from_directory_viewer("multi-plot"),
+            Some(PreviewKind::MultiPlot)
+        );
+        for viewer in ["", "Multi-Plot", "multi", "gallery"] {
+            assert_eq!(PreviewKind::from_directory_viewer(viewer), None, "{viewer}");
         }
     }
 }

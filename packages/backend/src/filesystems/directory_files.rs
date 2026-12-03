@@ -329,13 +329,13 @@ impl DirectoryFiles {
             })
     }
 
-    /// Deletes the metadata sidecar of the file `path` below `base` if there is one. Best effort:
+    /// Deletes the metadata sidecar of the file or folder `path` below `base` if there is one. Best effort:
     /// the file itself is already gone, so a sidecar that cannot be removed (or is a symlink,
     /// which `join_paths` refuses) is left alone.
     ///
     /// # Arguments
     /// * `base` - Directory the path is confined to
-    /// * `path` - File that was deleted, relative to `base`
+    /// * `path` - File or folder that was deleted, relative to `base`
     async fn delete_sidecar(base: &Path, path: &Path) {
         if let Ok(sidecar) = Self::join_paths(base, &FileMetadata::sidecar_path(path))
             && sidecar.is_file()
@@ -344,7 +344,7 @@ impl DirectoryFiles {
         }
     }
 
-    /// Deletes the file or folder `path` below `base`. The metadata sidecar of a deleted file (see
+    /// Deletes the file or folder `path` below `base`. The metadata sidecar of a deleted file or folder (see
     /// [`FileMetadata`]) goes with it, so no orphan is left that the listing hides.
     ///
     /// # Arguments
@@ -360,9 +360,13 @@ impl DirectoryFiles {
             Self::delete_sidecar(base, &path).await;
             Ok(())
         } else if target_path.is_dir() {
-            tokio::fs::remove_dir_all(target_path).await.map_err(|err| {
-                Error::RemoteFilesystem(RemoteFilesystemError::DeleteDirectoryFailed(err))
-            })
+            tokio::fs::remove_dir_all(target_path)
+                .await
+                .map_err(|err| {
+                    Error::RemoteFilesystem(RemoteFilesystemError::DeleteDirectoryFailed(err))
+                })?;
+            Self::delete_sidecar(base, &path).await;
+            Ok(())
         } else {
             Err(Error::RemoteFilesystem(
                 RemoteFilesystemError::PathDoesNotExist(path),
@@ -525,5 +529,24 @@ mod tests {
         // The sidecar of another file is untouched
         assert!(base.join("b.png").exists());
         assert!(base.join("b.png.mmdata").exists());
+    }
+
+    /// Deleting a folder deletes its sidecar too, a sidecar of another folder stays.
+    #[tokio::test]
+    async fn deleting_a_folder_deletes_its_sidecar() {
+        let directory = tempfile::tempdir().unwrap();
+        let base = directory.path();
+        for name in ["a", "b"] {
+            std::fs::create_dir(base.join(name)).unwrap();
+            std::fs::write(base.join(format!("{name}.mmdata")), "{}").unwrap();
+        }
+
+        DirectoryFiles::delete_path(base, PathBuf::from("a"))
+            .await
+            .unwrap();
+        assert!(!base.join("a").exists());
+        assert!(!base.join("a.mmdata").exists());
+        assert!(base.join("b").exists());
+        assert!(base.join("b.mmdata").exists());
     }
 }

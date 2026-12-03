@@ -320,6 +320,38 @@ async fn metadata_comes_from_hidden_sidecar() {
     assert_eq!(listing["files"], serde_json::json!(["a.txt"]));
 }
 
+/// A folder with a sidecar `<folder>.mmdata` naming a viewer is reported in the listing with its
+/// header and description; the sidecar itself stays hidden, and folders without a usable sidecar
+/// are not reported.
+#[tokio::test]
+async fn folder_sidecar_selects_a_viewer_in_the_listing() {
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let project = project_with_files(&app, &alice).await;
+    let root = app.state.config().projects_directory().join("p");
+    for name in ["plots", "plain", "broken"] {
+        std::fs::create_dir(root.join(name)).unwrap();
+    }
+    std::fs::write(
+        root.join("plots.mmdata"),
+        r#"{"viewer": "multi-plot", "header": "Coverage", "description": "Per sample"}"#,
+    )
+    .unwrap();
+    std::fs::write(root.join("plain.mmdata"), r#"{"header": "no viewer"}"#).unwrap();
+    std::fs::write(root.join("broken.mmdata"), "not json").unwrap();
+
+    let (_, listing) = app
+        .get(&alice, &format!("/projects/edit/{}?subpath=", project.id))
+        .await;
+    assert_eq!(
+        listing["directory_viewers"],
+        serde_json::json!({
+            "plots": {"viewer": "multi-plot", "header": "Coverage", "description": "Per sample"}
+        })
+    );
+    assert_eq!(listing["files"], serde_json::json!(["a.txt"]));
+}
+
 /// The table endpoint pages and sorts CSV/TSV (Viewer), 404 for a missing file, 422 for other
 /// formats and for outsiders 404.
 #[tokio::test]

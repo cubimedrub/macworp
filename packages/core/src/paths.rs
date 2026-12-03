@@ -45,6 +45,10 @@ pub const CWL_CACHE_DIRECTORY: &str = "cache/cwl";
 /// `ProjectFileMetadataResponse`. Sidecars are hidden from directory listings.
 pub const METADATA_EXTENSION: &str = "mmdata";
 
+/// Value of the `viewer` field in the `.mmdata` sidecar of a folder (`<folder name>.mmdata`) that
+/// asks for the multi viewer: a drop-down over the Plotly files inside the folder.
+pub const MULTI_PLOT_VIEWER: &str = "multi-plot";
+
 /// Whether a file name is a leftover of an editor, not data: Office owner files (`~$book.xlsx`,
 /// written while Excel or Word has the document open), LibreOffice locks (`.~lock.book.ods#`)
 /// and macOS resource forks (`._book.xlsx`). They are hidden from directory listings and get no

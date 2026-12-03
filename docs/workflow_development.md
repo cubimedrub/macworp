@@ -8,7 +8,8 @@ Everything a workflow author needs to know to integrate a workflow into MAcWorP.
 2. [Parameters and input schemas](#parameters-and-input-schemas) (*to be written*)
 3. [Result files and previews](#result-files-and-previews)
 4. [Plotly result files](#plotly-result-files)
-5. [Errors and logs](#errors-and-logs) (*to be written*)
+5. [Several plots in one folder](#several-plots-in-one-folder)
+6. [Errors and logs](#errors-and-logs) (*to be written*)
 
 ## Engines and workflow sources
 
@@ -32,6 +33,7 @@ Files a workflow writes into the project folder show up in the project's Preview
 | `.csv .tsv` | table, 50 rows per page, sortable |
 | `.xlsx .xlsm .ods` | spreadsheet: sheet tabs and a table per sheet |
 | `.plotly.json`, `.plotly2.json`, `.plotly3.json`, `.plotly4.json` | interactive Plotly chart, see below |
+| folder with a sidecar `name.mmdata` containing `"viewer": "multi-plot"` | the plot files inside, one at a time from a drop-down, see [Several plots in one folder](#several-plots-in-one-folder) |
 
 Other files only appear in the file browser. Editor leftovers (`~$book.xlsx`, `.~lock.book.ods#`, `._book.xlsx`) are never listed or previewed.
 
@@ -129,6 +131,16 @@ fig.write_json("results/coverage.plotly3.json")   # plotly.py 6.x
 ```
 
 If a chart does not draw, the card shows "Not a Plotly file: ..." (missing `data`, broken JSON) or "Failed to draw the plot: ..." (the chosen Plotly.js version cannot draw a trace, for example a removed `scattermapbox` in version 4: use the `*map` traces there).
+
+## Several plots in one folder
+
+A folder is shown as one card with a drop-down of the plots inside when it has a sidecar next to it, named like the folder plus `.mmdata` (the same sidecar mechanism as for files): for the folder `coverage/` write `coverage.mmdata`:
+
+```json
+{"viewer": "multi-plot", "header": "Coverage per sample", "description": "Reads per base"}
+```
+
+`viewer` is required and must be `multi-plot` (the only folder viewer so far; any other value, a missing `viewer` or a broken sidecar means the folder is a plain folder). `header` and `description` are optional and work as for files (the header defaults to the folder name). Put Plotly files in the folder, named as in [Plotly result files](#plotly-result-files): `sample1.plotly3.json`, `sample2.plotly3.json`, ... The Plotly.js version is read from each file name, so plots of different versions can share a folder. The drop-down lists the files sorted by name and starts with the first; other files in the folder (other `.json` files, sidecars, unknown versions such as `.plotly5.json`) are ignored. The sidecar is hidden in the file browser, the folder stays browsable, and deleting the folder in the file browser deletes its sidecar. The sidecar is read when the page loads and the plots when the card is shown, so reload after a rerun that adds plots.
 
 ## Errors and logs
 

@@ -1,6 +1,12 @@
-use std::path::{Path, PathBuf};
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+};
 
-use macworp_core::{paths::METADATA_EXTENSION, responses::ProjectFileMetadataResponse};
+use macworp_core::{
+    paths::METADATA_EXTENSION,
+    responses::{DirectoryViewerResponse, ProjectFileMetadataResponse},
+};
 use serde::Deserialize;
 
 use crate::filesystems::directory_files::DirectoryFiles;
@@ -13,6 +19,9 @@ struct Sidecar {
     header: Option<String>,
     /// Text to show below the title
     description: Option<String>,
+    /// Viewer a folder asks for (only read for folders), see
+    /// `macworp_core::paths::MULTI_PLOT_VIEWER`
+    viewer: Option<String>,
 }
 
 /// Metadata of a result file, kept in a sidecar file next to it: `<file name>.mmdata` (the
@@ -44,6 +53,40 @@ impl FileMetadata {
         let mut name = path.as_os_str().to_os_string();
         name.push(format!(".{METADATA_EXTENSION}"));
         PathBuf::from(name)
+    }
+
+    /// What the sidecar of a folder says about showing it, `None` if the sidecar at `sidecar` is
+    /// unreadable, oversized or malformed, or names no viewer. Blocking: it runs while a folder is
+    /// listed. The caller passes a sidecar it found as a regular file in the listing (never a
+    /// symlink).
+    ///
+    /// # Arguments
+    /// * `sidecar` - Path of the sidecar file of the folder (`<folder name>.mmdata`)
+    pub fn read_directory_viewer(sidecar: &Path) -> Option<DirectoryViewerResponse> {
+        let mut text = String::new();
+        std::fs::File::open(sidecar)
+            .ok()?
+            .take(Self::LIMIT as u64 + 1)
+            .read_to_string(&mut text)
+            .ok()?;
+        Self::parse_directory_viewer(&text)
+    }
+
+    /// Parses the content of a folder sidecar, see [`FileMetadata::read_directory_viewer`].
+    ///
+    /// # Arguments
+    /// * `text` - Content of the sidecar
+    fn parse_directory_viewer(text: &str) -> Option<DirectoryViewerResponse> {
+        if text.len() > Self::LIMIT {
+            return None;
+        }
+        let sidecar = serde_json::from_str::<Sidecar>(text).ok()?;
+        let not_blank = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
+        Some(DirectoryViewerResponse {
+            viewer: not_blank(sidecar.viewer)?.trim().to_string(),
+            header: not_blank(sidecar.header),
+            description: not_blank(sidecar.description),
+        })
     }
 
     /// Metadata of the file at `path` below `base`. A missing, unreadable, oversized or malformed
@@ -147,6 +190,29 @@ mod tests {
         let metadata = read_of(&[("plot.png.mmdata", r#"{"description": "only text"}"#)]).await;
         assert_eq!(metadata.header, "out/plot.png");
         assert_eq!(metadata.description.as_deref(), Some("only text"));
+    }
+
+    /// A folder sidecar needs a viewer; header and description are optional, blanks are dropped.
+    #[test]
+    fn folder_sidecar_names_a_viewer() {
+        let parsed = FileMetadata::parse_directory_viewer(
+            r#"{"viewer": " multi-plot ", "header": "Coverage", "description": " "}"#,
+        )
+        .unwrap();
+        assert_eq!(parsed.viewer, "multi-plot");
+        assert_eq!(parsed.header.as_deref(), Some("Coverage"));
+        assert_eq!(parsed.description, None);
+        for text in [
+            "{}",
+            r#"{"header": "x"}"#,
+            r#"{"viewer": "  "}"#,
+            r#"{"viewer": 3}"#,
+            "not json",
+        ] {
+            assert_eq!(FileMetadata::parse_directory_viewer(text), None, "{text}");
+        }
+        let big = format!(r#"{{"viewer": "{}"}}"#, "x".repeat(FileMetadata::LIMIT));
+        assert_eq!(FileMetadata::parse_directory_viewer(&big), None);
     }
 
     /// A sidecar above the limit is ignored.

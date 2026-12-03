@@ -1,6 +1,11 @@
-use std::path::PathBuf;
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::PathBuf,
+};
 
 use serde::{Deserialize, Serialize};
+
+use macworp_core::responses::DirectoryViewerResponse;
 
 use crate::filesystems::{errors::Error, file_metadata::FileMetadata};
 
@@ -11,6 +16,9 @@ pub struct ProjectContent {
     pub current: PathBuf,
     pub files: Vec<String>,
     pub directories: Vec<String>,
+    /// Folders whose sidecar (`<folder name>.mmdata`) names a viewer, by folder name
+    #[serde(default)]
+    pub directory_viewers: BTreeMap<String, DirectoryViewerResponse>,
 }
 
 impl TryFrom<(&PathBuf, &PathBuf)> for ProjectContent {
@@ -23,6 +31,8 @@ impl TryFrom<(&PathBuf, &PathBuf)> for ProjectContent {
 
         let mut files = Vec::new();
         let mut directories = Vec::new();
+        // Sidecars found as regular files (a symlink is not one), exact names
+        let mut sidecars = HashSet::new();
 
         for entry in requested_path.read_dir()? {
             let entry = entry?;
@@ -33,9 +43,9 @@ impl TryFrom<(&PathBuf, &PathBuf)> for ProjectContent {
             if file_type.is_file() {
                 // Metadata sidecars only label results and editor leftovers are lock files, none
                 // of them is data
-                if !FileMetadata::is_sidecar_name(&name)
-                    && !macworp_core::paths::is_editor_leftover_name(&name)
-                {
+                if FileMetadata::is_sidecar_name(&name) {
+                    sidecars.insert(name);
+                } else if !macworp_core::paths::is_editor_leftover_name(&name) {
                     files.push(name);
                 }
             } else if file_type.is_dir() {
@@ -43,9 +53,22 @@ impl TryFrom<(&PathBuf, &PathBuf)> for ProjectContent {
             }
         }
 
+        let directory_viewers = directories
+            .iter()
+            .filter_map(|name| {
+                let sidecar = format!("{name}.{}", macworp_core::paths::METADATA_EXTENSION);
+                let viewer = sidecars
+                    .contains(&sidecar)
+                    .then(|| FileMetadata::read_directory_viewer(&requested_path.join(sidecar)))
+                    .flatten()?;
+                Some((name.clone(), viewer))
+            })
+            .collect();
+
         Ok(ProjectContent {
             files,
             directories,
+            directory_viewers,
             current: macworp_core::paths::to_portable(
                 requested_path.strip_prefix(project_path).unwrap(),
             ),

@@ -1,4 +1,4 @@
-use std::{fmt::Display, path::PathBuf};
+use std::{collections::BTreeMap, fmt::Display, path::PathBuf};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -30,6 +30,20 @@ pub struct UserResponse {
     pub can_create_local_workflows: Option<bool>,
 }
 
+/// What the `.mmdata` sidecar of a folder (`<folder name>.mmdata`) says about showing the folder
+/// as one result, see `macworp_core::paths::MULTI_PLOT_VIEWER`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DirectoryViewerResponse {
+    /// Name of the viewer, for example `multi-plot`; unknown names are passed on as written
+    pub viewer: String,
+    /// Title of the result, if the sidecar gives one
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
+    /// Text to show with the result, if the sidecar gives one
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
 /// Response of login
 ///
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -44,6 +58,9 @@ pub struct ProjectResponse {
     pub current: PathBuf,
     pub files: Vec<String>,
     pub directories: Vec<String>,
+    /// Folders of `directories` whose `.mmdata` sidecar names a viewer, by folder name
+    #[serde(default)]
+    pub directory_viewers: BTreeMap<String, DirectoryViewerResponse>,
     /// The listed folder is read-only for everybody (the virtual global reference data folder),
     /// whatever `my_role` says
     #[serde(default)]

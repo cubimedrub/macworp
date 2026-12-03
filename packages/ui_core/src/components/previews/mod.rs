@@ -10,6 +10,8 @@ mod image_view;
 pub mod kind;
 /// Addresses of project files in the desktop window's own protocol
 pub mod local_url;
+/// Multi viewer: drop-down over the plots of a folder
+mod multi;
 /// PDF viewer in the browser's own viewer
 pub mod pdf;
 /// Plotly plot viewer

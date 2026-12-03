@@ -42,44 +42,55 @@ function load(major, url) {
     return registry.versions[major];
 }
 
+// The component's box is put into the page by Dioxus after this script was started. With a bundle
+// that is loaded already the lookup below would run before that and find nothing, so wait for the
+// box (up to 5 s) instead of drawing into nothing and reporting success.
+async function waitForElement(id) {
+    const deadline = Date.now() + 5000;
+    for (;;) {
+        const found = document.getElementById(id);
+        if (found) return found;
+        if (Date.now() > deadline) throw new Error("The box for the chart did not appear");
+        await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+}
+
 let plotly = null;
 let element = null;
 let observer = null;
 try {
     plotly = await load(request.major, request.url);
-    element = document.getElementById(request.id);
-    if (element) {
-        await plotly.newPlot(element, request.spec.data, request.spec.layout || {}, {
-            responsive: true,
-            displaylogo: false,
-        });
-        // The box must be as high as the chart Plotly drew: it sizes the chart from its own layout
-        // (default height 450, or `layout.height`), not from the box, so the box height follows
-        // the chart after every draw and resize.
-        const fit = () => {
-            const height = element._fullLayout && element._fullLayout.height;
-            if (height) element.style.minHeight = height + "px";
-        };
-        element.on("plotly_afterplot", fit);
-        fit();
-        // `responsive` only follows the window. The box also changes width on its own (a scrollbar
-        // appears under the chart, the card or sidebar settles), so follow the box itself, debounced
-        // by 100 ms while it is dragged. Only a width change redraws: the chart's own height
-        // changes the box height and must not loop.
-        let width = element.clientWidth;
-        let timer = null;
-        observer = new ResizeObserver(() => {
-            if (element.clientWidth === width) return;
-            clearTimeout(timer);
-            timer = setTimeout(() => {
-                width = element.clientWidth;
-                plotly.Plots.resize(element);
-            }, 100);
-        });
-        observer.observe(element);
-        // The first draw may have measured a box that was not laid out yet
-        requestAnimationFrame(() => plotly.Plots.resize(element));
-    }
+    element = await waitForElement(request.id);
+    await plotly.newPlot(element, request.spec.data, request.spec.layout || {}, {
+        responsive: true,
+        displaylogo: false,
+    });
+    // The box must be as high as the chart Plotly drew: it sizes the chart from its own layout
+    // (default height 450, or `layout.height`), not from the box, so the box height follows
+    // the chart after every draw and resize.
+    const fit = () => {
+        const height = element._fullLayout && element._fullLayout.height;
+        if (height) element.style.minHeight = height + "px";
+    };
+    element.on("plotly_afterplot", fit);
+    fit();
+    // `responsive` only follows the window. The box also changes width on its own (a scrollbar
+    // appears under the chart, the card or sidebar settles), so follow the box itself, debounced
+    // by 100 ms while it is dragged. Only a width change redraws: the chart's own height
+    // changes the box height and must not loop.
+    let width = element.clientWidth;
+    let timer = null;
+    observer = new ResizeObserver(() => {
+        if (element.clientWidth === width) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            width = element.clientWidth;
+            plotly.Plots.resize(element);
+        }, 100);
+    });
+    observer.observe(element);
+    // The first draw may have measured a box that was not laid out yet
+    requestAnimationFrame(() => plotly.Plots.resize(element));
     dioxus.send({ ok: true });
 } catch (error) {
     dioxus.send({ error: String(error && error.message ? error.message : error) });

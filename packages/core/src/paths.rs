@@ -45,6 +45,18 @@ pub const CWL_CACHE_DIRECTORY: &str = "cache/cwl";
 /// `ProjectFileMetadataResponse`. Sidecars are hidden from directory listings.
 pub const METADATA_EXTENSION: &str = "mmdata";
 
+/// Whether a file name is a leftover of an editor, not data: Office owner files (`~$book.xlsx`,
+/// written while Excel or Word has the document open), LibreOffice locks (`.~lock.book.ods#`)
+/// and macOS resource forks (`._book.xlsx`). They are hidden from directory listings and get no
+/// preview, but stay in downloaded archives. Case-insensitive.
+///
+/// # Arguments
+/// * `name` - File name, not a path
+pub fn is_editor_leftover_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.starts_with("~$") || name.starts_with(".~lock.") || name.starts_with("._")
+}
+
 /// Name of the virtual top-level folder under which the global reference data appears in the
 /// file browser of every project. A `Path` parameter value starting with it is rewritten to the
 /// absolute reference directory when the run is rendered. Chosen to be unlikely to clash with a
@@ -177,6 +189,22 @@ pub fn is_confined(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// Office, LibreOffice and macOS leftovers are recognised, ordinary names are not.
+    #[test]
+    fn editor_leftovers() {
+        for name in [
+            "~$book.xlsx",
+            "~$BOOK.DOCX",
+            ".~lock.book.ods#",
+            "._book.xlsx",
+        ] {
+            assert!(is_editor_leftover_name(name), "{name}");
+        }
+        for name in ["book.xlsx", "a~$b.csv", ".hidden", "_x.csv", "lock.ods"] {
+            assert!(!is_editor_leftover_name(name), "{name}");
+        }
+    }
+
     use super::*;
 
     /// An empty storage root leaves absolute paths absolute (it would otherwise strip the root

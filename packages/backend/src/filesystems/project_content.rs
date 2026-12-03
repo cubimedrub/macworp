@@ -31,8 +31,11 @@ impl TryFrom<(&PathBuf, &PathBuf)> for ProjectContent {
             // `DirEntry::file_type` does not follow symlinks, so links are skipped
             let file_type = entry.file_type()?;
             if file_type.is_file() {
-                // Metadata sidecars only label results, they are not data
-                if !FileMetadata::is_sidecar_name(&name) {
+                // Metadata sidecars only label results and editor leftovers are lock files, none
+                // of them is data
+                if !FileMetadata::is_sidecar_name(&name)
+                    && !macworp_core::paths::is_editor_leftover_name(&name)
+                {
                     files.push(name);
                 }
             } else if file_type.is_dir() {

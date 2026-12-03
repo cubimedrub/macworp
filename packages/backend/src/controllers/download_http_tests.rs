@@ -367,6 +367,31 @@ async fn table_endpoint_pages_sorts_and_checks_access() {
     assert_eq!(app.get(&bob, &table("path=t.csv")).await.0, StatusCode::OK);
 }
 
+/// Editor leftovers (`~$book.xlsx`, `.~lock.book.ods#`, `._book.xlsx`) are not listed but stay in
+/// a zip of the folder.
+#[tokio::test]
+async fn editor_leftovers_are_hidden_from_listings() {
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let project = project_with_files(&app, &alice).await;
+    let root = app.state.config().projects_directory().join("p");
+    for name in [
+        "book.xlsx",
+        "~$book.xlsx",
+        ".~lock.book.ods#",
+        "._book.xlsx",
+    ] {
+        std::fs::write(root.join("data").join(name), "x").unwrap();
+    }
+    let (_, listing) = app
+        .get(
+            &alice,
+            &format!("/projects/edit/{}?subpath=data", project.id),
+        )
+        .await;
+    assert_eq!(listing["files"], serde_json::json!(["b.txt", "book.xlsx"]));
+}
+
 /// Spreadsheets: sheet names, a page of a named sheet, 422 for an unknown sheet, a broken file and
 /// a sheet list of a CSV, outsiders 404.
 #[tokio::test]

@@ -96,7 +96,7 @@ pub fn New() -> Element {
                 type: "text",
                 class: "form-control",
                 id: "project-path-display",
-                disabled: true,
+                readonly: true,
                 value: "{project_path_displayable}"
             }
             input {

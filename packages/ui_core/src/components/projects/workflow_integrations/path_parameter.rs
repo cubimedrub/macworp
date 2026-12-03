@@ -76,7 +76,7 @@ pub fn PathParameter<P: IsParameterElement + 'static, S: IsStorage + 'static>(
                 placeholder: "No paths selected",
                 aria_label: "Selected paths",
                 aria_describedby: "workflow-integration-configuration-{P::ID_PART}-parameter-{props.parameter_idx}-value",
-                disabled: true,
+                readonly: true,
                 value: "{selected.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(\", \")}",
             }
             button {

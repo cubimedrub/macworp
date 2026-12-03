@@ -118,7 +118,7 @@ pub struct PlotlyChartProps {
 
 /// A Plotly chart. Loads the bundle of the version on first use (from the app's own assets, no
 /// CDN), draws into a white box (Plotly plots assume a light background, in both themes) that
-/// takes the height of the chart, redraws
+/// takes the height of the chart (a chart narrower than the box, from `layout.width`, is centred), redraws
 /// when the window or its own box changes width and frees the chart when the component goes away. Several versions can be on
 /// one page.
 #[component]

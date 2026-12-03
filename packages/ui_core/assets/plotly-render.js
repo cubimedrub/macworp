@@ -65,6 +65,10 @@ try {
         responsive: true,
         displaylogo: false,
     });
+    // Plotly makes its own `.plot-container` inside the box; a flex container there centres a
+    // chart that is narrower than the box (`layout.width`)
+    const container = element.querySelector(".plot-container");
+    if (container) container.classList.add("d-flex", "justify-content-center");
     // The box must be as high as the chart Plotly drew: it sizes the chart from its own layout
     // (default height 450, or `layout.height`), not from the box, so the box height follows
     // the chart after every draw and resize.

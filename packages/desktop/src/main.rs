@@ -32,14 +32,9 @@ use macworp_backend::models::RunTable;
 use macworp_core::logging::init_tracing_subscription;
 use macworp_core::runtime_status::SleepStatus;
 use macworp_ui_core::{
-    client::Client,
-    components::{DesignStyles, PlotlyScript},
-    configuration::Configuration,
-    runtime_status::RuntimeStatusHandle,
-    session::Session,
-    storage::IsStorage,
-    theme::use_theme_provider,
-    FAVICON,
+    client::Client, components::DesignStyles, configuration::Configuration,
+    runtime_status::RuntimeStatusHandle, session::Session, storage::IsStorage,
+    theme::use_theme_provider, FAVICON,
 };
 
 use macworp_worker::{
@@ -802,7 +797,6 @@ fn App() -> Element {
     rsx! {
         document::Link { rel: "icon", href: FAVICON }
         DesignStyles {}
-        PlotlyScript {}
 
         Router::<Router> {}
     }

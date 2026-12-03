@@ -12,6 +12,8 @@ pub mod kind;
 pub mod local_url;
 /// PDF viewer in the browser's own viewer
 pub mod pdf;
+/// Plotly plot viewer
+mod plotly;
 /// The Preview section of a project page
 mod section;
 /// Spreadsheet viewer: sheet selector around the table viewer

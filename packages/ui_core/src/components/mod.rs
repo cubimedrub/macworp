@@ -8,7 +8,7 @@ pub mod file_browser;
 pub mod icon;
 /// Badge for resources without an owner
 pub mod ownerless_badge;
-/// Loads the Plotly script for chart viewers
+/// Plotly charts: on-demand loading of the Plotly.js bundle of a version and drawing
 pub mod plotly;
 /// Previews of the renderable files of a folder, shown as cards with viewers
 pub mod previews;
@@ -30,7 +30,6 @@ pub use confirmation_dialog::ConfirmationDialog;
 pub use design_styles::DesignStyles;
 pub use file_browser::FileBrowser;
 pub use ownerless_badge::OwnerlessBadge;
-pub use plotly::PlotlyScript;
 pub use previews::{LocalFileUrls, PdfSupport, Previews};
 pub use show_all_toggle::{ShowAll, ShowAllToggle};
 pub use spiner::Spinner;

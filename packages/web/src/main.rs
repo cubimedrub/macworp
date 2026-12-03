@@ -10,10 +10,7 @@ use thiserror::Error;
 use web_sys::window;
 
 use macworp_ui_core::{
-    components::{DesignStyles, PlotlyScript},
-    configuration::Configuration,
-    theme::use_theme_provider,
-    FAVICON,
+    components::DesignStyles, configuration::Configuration, theme::use_theme_provider, FAVICON,
 };
 
 use crate::{router::Router, storage::Storage};
@@ -92,7 +89,6 @@ fn App() -> Element {
     rsx! {
         document::Link { rel: "icon", href: FAVICON }
         DesignStyles {}
-        PlotlyScript {}
 
         if config_res.is_ok() && storage_res.is_ok() {
             Router::<Router> {}

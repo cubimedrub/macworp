@@ -7,6 +7,7 @@ use super::{
     frame::SandboxedFrame,
     image::ImageViewer,
     pdf::PdfViewer,
+    plotly::PlotlyViewer,
     spreadsheet::SpreadsheetViewer,
     svg::{starts_interactive, SvgViewer},
     table::TableViewer,
@@ -333,8 +334,7 @@ struct PreviewViewerProps {
     interactive: bool,
 }
 
-/// The viewer of a rendered file. The viewers themselves are added one kind at a time; until
-/// a kind has its viewer the card shows the file's header and the download only.
+/// The viewer of a rendered file.
 #[component]
 fn PreviewViewer<S: IsStorage + 'static>(props: PreviewViewerProps) -> Element {
     match props.kind {
@@ -373,8 +373,12 @@ fn PreviewViewer<S: IsStorage + 'static>(props: PreviewViewerProps) -> Element {
         PreviewKind::Spreadsheet => rsx! {
             SpreadsheetViewer::<S> { project_id: props.project_id, path: props.path.clone() }
         },
-        PreviewKind::Plotly => rsx! {
-            div { class: "text-muted", "No viewer for {props.kind.label()} files yet." }
+        PreviewKind::Plotly(version) => rsx! {
+            PlotlyViewer::<S> {
+                project_id: props.project_id,
+                path: props.path.clone(),
+                version,
+            }
         },
     }
 }

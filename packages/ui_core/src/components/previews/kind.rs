@@ -1,3 +1,5 @@
+use crate::components::plotly::PlotlyVersion;
+
 /// How a previewable file is shown, decided by its file name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreviewKind {
@@ -15,8 +17,9 @@ pub enum PreviewKind {
     Table,
     /// Spreadsheet with several sheets (`.xlsx .ods`)
     Spreadsheet,
-    /// Plotly chart definition (`.plotly.json`)
-    Plotly,
+    /// Plotly chart definition (`.plotly.json`, `.plotly2.json`, `.plotly3.json`,
+    /// `.plotly4.json`), drawn with the Plotly.js version the name asks for
+    Plotly(PlotlyVersion),
 }
 
 impl PreviewKind {
@@ -32,8 +35,8 @@ impl PreviewKind {
             return None;
         }
         let name = name.to_ascii_lowercase();
-        if name.ends_with(".plotly.json") {
-            return Some(Self::Plotly);
+        if let Some(version) = PlotlyVersion::from_file_name(&name) {
+            return Some(Self::Plotly(version));
         }
         Some(match name.rsplit_once('.')?.1 {
             "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" => Self::Image,
@@ -57,7 +60,7 @@ impl PreviewKind {
             Self::Text => "Text",
             Self::Table => "Table",
             Self::Spreadsheet => "Spreadsheet",
-            Self::Plotly => "Plot",
+            Self::Plotly(_) => "Plot",
         }
     }
 }
@@ -82,8 +85,11 @@ mod tests {
             ("a.tsv", PreviewKind::Table),
             ("a.xlsx", PreviewKind::Spreadsheet),
             ("a.ODS", PreviewKind::Spreadsheet),
-            ("curve.plotly.json", PreviewKind::Plotly),
-            ("curve.PLOTLY.JSON", PreviewKind::Plotly),
+            ("curve.plotly.json", PreviewKind::Plotly(PlotlyVersion::V2)),
+            ("curve.PLOTLY.JSON", PreviewKind::Plotly(PlotlyVersion::V2)),
+            ("curve.plotly2.json", PreviewKind::Plotly(PlotlyVersion::V2)),
+            ("curve.plotly3.json", PreviewKind::Plotly(PlotlyVersion::V3)),
+            ("curve.PLOTLY4.json", PreviewKind::Plotly(PlotlyVersion::V4)),
         ];
         for (name, kind) in cases {
             assert_eq!(PreviewKind::from_file_name(name), Some(kind), "{name}");
@@ -99,6 +105,7 @@ mod tests {
             "README",
             "a.mmdata",
             "a.png.bak",
+            "curve.plotly5.json",
             "~$book.xlsx",
             "~$BOOK.XLSX",
             ".~lock.book.ods#",

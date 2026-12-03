@@ -114,6 +114,10 @@ pub struct PlotlyChartProps {
     /// What to draw. Read once when the chart is mounted: give the chart a `key` that changes
     /// with the plot to show another one.
     pub spec: PlotSpec,
+    /// Called once the chart is drawn or failed to draw, so a parent that kept the room of a
+    /// previous chart can let it go
+    #[props(default)]
+    pub on_drawn: Option<Callback<()>>,
 }
 
 /// A Plotly chart. Loads the bundle of the version on first use (from the app's own assets, no
@@ -149,6 +153,12 @@ pub fn PlotlyChart(props: PlotlyChartProps) -> Element {
                 Some(message) => Err(message.to_string()),
                 None => Ok(()),
             }
+        }
+    });
+    let on_drawn = props.on_drawn;
+    use_effect(move || {
+        if let (true, Some(on_drawn)) = (status.read().is_some(), on_drawn) {
+            on_drawn.call(());
         }
     });
     use_drop(move || {

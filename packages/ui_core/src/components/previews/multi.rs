@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
 use dioxus::prelude::*;
 
@@ -35,7 +35,8 @@ pub struct MultiPlotViewerProps {
 
 /// Folder of plots: a drop-down with the plot files of the folder above the Plotly viewer of the
 /// selected one. The first plot is selected at the start; choosing another remounts the viewer,
-/// which loads the file and draws a fresh chart. The folder is listed once per mount.
+/// which loads the file and draws a fresh chart; the area keeps the height of the previous plot
+/// until the new one is drawn, so the page does not jump. The folder is listed once per mount.
 #[component]
 pub fn MultiPlotViewer<S: IsStorage + 'static>(props: MultiPlotViewerProps) -> Element {
     let storage = use_context::<Signal<S>>();
@@ -63,6 +64,22 @@ pub fn MultiPlotViewer<S: IsStorage + 'static>(props: MultiPlotViewerProps) -> E
         }
     });
     let mut selected = use_signal(|| 0usize);
+    // The plot area, to measure it before another plot replaces it
+    let mut area = use_signal(|| None::<Rc<MountedData>>);
+    // Height (px) of the previous plot, kept until the new one is drawn so the page does not
+    // shrink and scroll up while the new plot loads
+    let mut held_height = use_signal(|| None::<f64>);
+    let choose = move |position: usize| {
+        let mounted = area.peek().clone();
+        spawn(async move {
+            if let Some(mounted) = mounted {
+                if let Ok(rect) = mounted.get_client_rect().await {
+                    held_height.set(Some(rect.size.height));
+                }
+            }
+            selected.set(position);
+        });
+    };
 
     let loaded = listing.read();
     let entries = match &*loaded {
@@ -85,7 +102,7 @@ pub fn MultiPlotViewer<S: IsStorage + 'static>(props: MultiPlotViewerProps) -> E
             "aria-label": "Plot",
             onchange: move |event| {
                 if let Ok(position) = event.value().parse::<usize>() {
-                    selected.set(position);
+                    choose(position);
                 }
             },
             for (position, (entry, _)) in entries.iter().enumerate() {
@@ -97,13 +114,18 @@ pub fn MultiPlotViewer<S: IsStorage + 'static>(props: MultiPlotViewerProps) -> E
                 }
             }
         }
-        // One-element loop: the key (the plot index) remounts the viewer with the chosen file
-        for name in [name] {
-            PlotlyViewer::<S> {
-                key: "{index}",
-                project_id,
-                path: props.path.join(&name),
-                version,
+        div {
+            style: if let Some(height) = held_height() { "min-height: {height}px" } else { "" },
+            onmounted: move |event| area.set(Some(event.data())),
+            // One-element loop: the key (the plot index) remounts the viewer with the chosen file
+            for name in [name] {
+                PlotlyViewer::<S> {
+                    key: "{index}",
+                    project_id,
+                    path: props.path.join(&name),
+                    version,
+                    on_settled: move |_| held_height.set(None),
+                }
             }
         }
     }

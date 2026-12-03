@@ -55,6 +55,25 @@ const DEPLOYMENT_PARAMETERS: &[&str] = &[
 /// cache is set
 const CACHE_PARAMETERS: &[&str] = &["apptainer-prefix", "singularity-prefix"];
 
+/// Container-side path of the shared image cache when its usual path contains whitespace, see
+/// [`SnakemakeExecutor::cache_target`].
+const SPACE_FREE_CACHE: &str = "/macworp-apptainer-cache";
+
+/// `word` as one shell word: unchanged when it only has characters the shell never splits or
+/// expands, else in single quotes. Snakemake pastes `--apptainer-args` into a shell command
+/// line as it is.
+///
+/// # Arguments
+/// * `word` - Text that must stay one argument
+fn shell_word(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
+        word.to_string()
+    } else {
+        format!("'{}'", word.replace('\'', r"'\''"))
+    }
+}
+
 /// `run` options Apptainer needs inside the engine container on Docker, see
 /// `docs/container-runtimes.md`: it creates user namespaces and mounts `/proc` in them, which the
 /// default seccomp profile and the masked `/proc` paths of the runtime forbid. No extra
@@ -294,14 +313,17 @@ impl SnakemakeExecutor {
                 Generation::V8 | Generation::V9 => ("--apptainer-prefix", "--apptainer-args"),
             };
             if let Some(cache) = self.cache_directory(job) {
-                command.extend([prefix_option.into(), path_arg(self.paths, cache)]);
+                command.extend([prefix_option.into(), self.cache_target(cache)]);
             }
             // Apptainer binds the working directory, home and /tmp on its own, the rest of the
             // read-only inputs (workflow files, reference data) it only sees when asked
             if !read_only.is_empty() {
                 let binds: Vec<String> = read_only
                     .iter()
-                    .map(|dir| format!("-B {0}:{0}:ro", path_arg(self.paths, dir)))
+                    .map(|dir| {
+                        let path = path_arg(self.paths, dir);
+                        format!("-B {}", shell_word(&format!("{path}:{path}:ro")))
+                    })
                     .collect();
                 command.extend([arguments_option.into(), binds.join(" ")]);
             }
@@ -377,9 +399,31 @@ impl SnakemakeExecutor {
         }
         args.extend(non_root_user_args());
         if let Some(cache) = self.cache_directory(job) {
-            args.extend(["-v".into(), mount_arg(self.paths, cache, false)]);
+            // `mount_arg` is `<host>:<usual container path>`, only the container side may move
+            let source = mount_arg(self.paths, cache, false);
+            let usual = path_arg(self.paths, cache);
+            let host = source.strip_suffix(usual.as_str()).unwrap_or(&source);
+            let target = self.cache_target(cache);
+            args.extend(["-v".into(), format!("{host}{target}")]);
         }
         args
+    }
+
+    /// Where the shared image cache is mounted inside the engine container and what
+    /// `--apptainer-prefix` names: its usual container-side path, or [`SPACE_FREE_CACHE`] when
+    /// that path contains whitespace. Snakemake puts the path of an image into the Apptainer
+    /// command line without quoting it, so a cache below `Application Support` (macOS) or a
+    /// user name with a space would split the command.
+    ///
+    /// # Arguments
+    /// * `cache` - The shared image cache directory on the host
+    fn cache_target(&self, cache: &Path) -> String {
+        let usual = path_arg(self.paths, cache);
+        if usual.contains(char::is_whitespace) {
+            SPACE_FREE_CACHE.to_string()
+        } else {
+            usual
+        }
     }
 }
 
@@ -682,6 +726,28 @@ mod tests {
             .position(|a| a == "/cache/apptainer:/cache/apptainer")
             .unwrap();
         assert_eq!(args[mount - 1], "-v");
+    }
+
+    /// Spaces in the cache path (macOS `Application Support`) would split the Apptainer command
+    /// that Snakemake builds without quoting: the cache is mounted at a fixed path instead
+    #[cfg(unix)]
+    #[test]
+    fn image_cache_with_spaces_is_mounted_at_a_fixed_path() {
+        let mut job = job(local(), vec![]);
+        job.apptainer_cache = Some("/Users/a b/Application Support/cache".into());
+        let args = executor().launch_spec(&job).unwrap().args;
+        let prefix = args.iter().position(|a| a == "--apptainer-prefix").unwrap();
+        assert_eq!(args[prefix + 1], SPACE_FREE_CACHE);
+        let mount = format!("/Users/a b/Application Support/cache:{SPACE_FREE_CACHE}");
+        assert!(args.contains(&mount), "{args:?}");
+    }
+
+    /// Binds with spaces reach Apptainer as one quoted word each, plain ones stay as they are
+    #[test]
+    fn shell_words_are_quoted_only_when_needed() {
+        assert_eq!(shell_word("/w:/w:ro"), "/w:/w:ro");
+        assert_eq!(shell_word("/a b/c:/a b/c:ro"), "'/a b/c:/a b/c:ro'");
+        assert_eq!(shell_word("/it's:ro"), r"'/it'\''s:ro'");
     }
 
     /// An own cache or deployment method of the author wins, nothing is mounted then

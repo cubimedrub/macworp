@@ -1,0 +1,7 @@
+# Settings of the `ty` type checker for the Python in demo_workflows/pysrc. Without them ty
+# resolves imports from whatever Python it finds (`Cannot resolve imported module pyteomics`).
+# Create the environment with `make demo-venv`. It lives here, not in demo_workflows/, which is
+# a workflow folder (everything in it would be part of the workflow's upload and builds).
+[environment]
+python = ".venv"
+root = ["demo_workflows/pysrc"]

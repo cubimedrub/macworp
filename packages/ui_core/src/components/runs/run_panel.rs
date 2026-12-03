@@ -394,9 +394,11 @@ fn run_details(
             if let Some(note) = note {
                 small { class: "text-muted d-block mt-1", "{note}" }
             }
-            // column-reverse keeps the view at the end while output grows
+            // column-reverse keeps the view at the end while output grows; the box is always dark,
+            // so it carries the dark theme to keep its text light in the light theme too
             div {
                 class: "mt-2 bg-dark rounded",
+                "data-bs-theme": "dark",
                 style: "max-height: 400px; overflow-y: auto; display: flex; flex-direction: column-reverse",
                 pre { class: "text-light m-0 p-2", style: "white-space: pre-wrap; word-break: break-all",
                     if hidden_chunks > 0 {

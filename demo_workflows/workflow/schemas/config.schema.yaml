@@ -1,0 +1,21 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+description: Configuration of the protein statistics demo
+type: object
+properties:
+  fasta:
+    type: string
+    format: file-path
+    pattern: '^\S+\.(fa|fasta|faa)$'
+    description: Protein FASTA file (UniProt headers give nicer names)
+  missedCleavages:
+    type: integer
+    default: 1
+    minimum: 0
+    description: Missed trypsin cleavages allowed per peptide
+  resultsFolder:
+    type: string
+    format: directory-path
+    default: results
+    description: Folder in the project for the result files
+required:
+  - fasta

@@ -660,6 +660,64 @@ mod tests {
         assert_eq!(groups, ["Input/output options", "Options"]);
     }
 
+    /// The `nextflow_schema.json` of `demo_workflows` imports completely: its three groups, the file and
+    /// folder paths and the integer with its lower bound, nothing skipped.
+    #[test]
+    fn demo_workflow_schema_imports_completely() {
+        let schema: Value = serde_json::from_str(include_str!(
+            "../../../../demo_workflows/nextflow_schema.json"
+        ))
+        .unwrap();
+        let imported = parameters_from_nextflow_schema(&schema);
+        assert!(imported.skipped.is_empty(), "{:?}", imported.skipped);
+        let Parameter::Path(fasta) = find(&imported, "fasta") else {
+            panic!("fasta is not a path");
+        };
+        assert!(fasta.is_excepting_files() && !fasta.is_excepting_folders());
+        let Parameter::Path(folder) = find(&imported, "resultsFolder") else {
+            panic!("resultsFolder is not a path");
+        };
+        assert!(!folder.is_excepting_files() && folder.is_excepting_folders());
+        let Parameter::Integer(cleavages) = find(&imported, "missedCleavages") else {
+            panic!("missedCleavages is not an integer");
+        };
+        assert_eq!(cleavages.min(), Some(0));
+    }
+
+    /// The Snakemake schema of `demo_workflows` imports completely: the file and folder paths and
+    /// the integer with its lower bound, nothing skipped.
+    #[test]
+    fn demo_snakemake_schema_imports_completely() {
+        let imported = parameters_from_snakemake_schema(include_str!(
+            "../../../../demo_workflows/workflow/schemas/config.schema.yaml"
+        ));
+        assert!(imported.skipped.is_empty(), "{:?}", imported.skipped);
+        let Parameter::Path(fasta) = find(&imported, "fasta") else {
+            panic!("fasta is not a path");
+        };
+        assert!(fasta.is_excepting_files() && !fasta.is_excepting_folders());
+        let Parameter::Path(folder) = find(&imported, "resultsFolder") else {
+            panic!("resultsFolder is not a path");
+        };
+        assert!(!folder.is_excepting_files() && folder.is_excepting_folders());
+        let Parameter::Integer(cleavages) = find(&imported, "missedCleavages") else {
+            panic!("missedCleavages is not an integer");
+        };
+        assert_eq!(cleavages.min(), Some(0));
+    }
+
+    /// The CWL document `demo_workflows/main.cwl` imports its inputs.
+    #[test]
+    fn demo_cwl_document_imports_its_inputs() {
+        let imported = parameters_from_cwl(include_str!("../../../../demo_workflows/main.cwl"));
+        assert!(imported.skipped.is_empty(), "{:?}", imported.skipped);
+        assert!(matches!(find(&imported, "fasta"), Parameter::Path(_)));
+        assert!(matches!(
+            find(&imported, "missedCleavages"),
+            Parameter::Integer(_)
+        ));
+    }
+
     /// Each schema type maps to its parameter type, ranges are kept.
     #[test]
     fn types_are_mapped() {

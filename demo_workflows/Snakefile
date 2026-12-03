@@ -1,0 +1,33 @@
+# Protein statistics demo: writes the result files that the project's Preview section can show.
+# Config: fasta (input file), resultsFolder (output folder), missedCleavages (missed trypsin cleavages).
+#
+# The tool image is built by the worker from `Dockerfile` (the maintainer maps that file to
+# the image name below in the workflow editor); Snakemake's Apptainer finds it in the cache the
+# worker seeds, so the name must be written exactly like this.
+
+from snakemake.utils import validate
+
+# The schema is also what the workflow editor imports its parameters from.
+defaults = {"resultsFolder": "results", "missedCleavages": 1}
+for key, value in defaults.items():
+    config.setdefault(key, value)
+validate(config, "workflow/schemas/config.schema.yaml")
+
+
+rule all:
+    input:
+        config["resultsFolder"] + "/summary.txt",
+
+
+rule protein_stats:
+    input:
+        fasta=config["fasta"],
+    output:
+        config["resultsFolder"] + "/summary.txt",
+    container:
+        "docker://macworp-demo/protein-stats:1"
+    params:
+        folder=config["resultsFolder"],
+        missed_cleavages=config["missedCleavages"],
+    shell:
+        "protein_stats --fasta {input.fasta} --out {params.folder} --missed-cleavages {params.missed_cleavages}"

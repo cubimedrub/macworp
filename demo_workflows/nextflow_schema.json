@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/cubimedrub/macworp/demo_workflows/nextflow/nextflow_schema.json",
+  "title": "Protein statistics demo",
+  "description": "Statistics, tryptic digest and plots for the proteins of a FASTA file",
+  "type": "object",
+  "$defs": {
+    "input_options": {
+      "title": "Input",
+      "type": "object",
+      "description": "The proteins to analyse",
+      "required": ["fasta"],
+      "properties": {
+        "fasta": {
+          "type": "string",
+          "format": "file-path",
+          "pattern": "^\\S+\\.(fa|fasta|faa)$",
+          "description": "Protein FASTA file (UniProt headers give nicer names)",
+          "help_text": "Records with letters other than the 20 standard amino acids are skipped."
+        }
+      }
+    },
+    "digest_options": {
+      "title": "Tryptic digest",
+      "type": "object",
+      "description": "How the proteins are cut by trypsin",
+      "properties": {
+        "missedCleavages": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 0,
+          "description": "Missed cleavages allowed per peptide"
+        }
+      }
+    },
+    "output_options": {
+      "title": "Output",
+      "type": "object",
+      "description": "Where the result files go",
+      "properties": {
+        "resultsFolder": {
+          "type": "string",
+          "format": "directory-path",
+          "default": "results",
+          "description": "Folder in the project for the result files"
+        }
+      }
+    }
+  },
+  "allOf": [
+    { "$ref": "#/$defs/input_options" },
+    { "$ref": "#/$defs/digest_options" },
+    { "$ref": "#/$defs/output_options" }
+  ]
+}

@@ -6,6 +6,7 @@
 #   make engine-image-nextflow            all versions of one engine
 #   make engine-image ENGINE=nextflow VERSION=24.10.9
 #   make engine-images-list               what would be built
+#   make demo-venv                        local Python environment (.venv) for editing/type-checking demo_workflows/pysrc
 #
 # Variables:
 #   RUNTIME   container CLI, default: docker if installed, else podman
@@ -64,3 +65,12 @@ define engine_rule
 engine-image-$(1): $(foreach row,$(filter $(1):%,$(CATALOG_ROWS)),engine-image-$(1)-$(call field,$(row),4))
 endef
 $(foreach engine,$(ENGINES),$(eval $(call engine_rule,$(engine))))
+
+# Local environment with the demo tool's dependencies (editor, `ty`, running protein_stats.py
+# without a container); `ty.toml` points the type checker at it. PYTHON: any 3.12 or newer.
+PYTHON ?= python3
+VENV ?= .venv
+.PHONY: demo-venv
+demo-venv:
+	$(PYTHON) -m venv $(VENV)
+	$(VENV)/bin/pip install -r demo_workflows/pysrc/requirements.txt

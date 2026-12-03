@@ -1,0 +1,4 @@
+# Only the Dockerfile and the Python sources go into the image build; keeps the build's content
+# hash (ADR 0007) stable when data, workflows or a local .venv change.
+*
+!pysrc

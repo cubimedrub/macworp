@@ -45,6 +45,8 @@ A sidecar `<file name>.mmdata` next to a result (`plot.png.mmdata` for `plot.png
 
 Without a sidecar the card shows the file path. Sidecars are hidden from the file browser and deleted together with their file.
 
+`demo_workflows/` in the repository is a worked example: one analysis in all four engines that writes a file for every row of this table.
+
 Users choose in the Preview header how much is drawn automatically: nothing, everything, or files up to a size (default 1 MiB); a larger file shows a Show button.
 
 ## Plotly result files

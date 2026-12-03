@@ -269,3 +269,7 @@ Sleep suspends the container engine (the podman machine, the Docker Desktop VM, 
 - **Timeouts:** the first-progress watcher (`watch_first_progress`) uses tokio timers on `Instant`, which does not count suspended time on macOS and Linux; Windows unverified. The run timeout (`run_timeout_seconds`, off by default) compares wall clock and does count sleep.
 - **How to test by hand:** [manual-testing.md](manual-testing.md) "Sleep prevention".
 - **Not verified:** real suspend/wake of a running engine (`pmset sleepnow`), unplugging during a run, lid close, Windows and Linux. Not done: a note on the run log after a detected suspend.
+
+## Snakemake and paths with spaces (2026-12-03, macOS, Docker Desktop)
+
+Snakemake 9.27 builds the Apptainer command as one shell string: `--apptainer-args` is inserted as it is and the image path (`<prefix>/<md5>.simg`) is not quoted. A folder like `~/Library/Application Support/...` (desktop app data and cache on macOS) therefore split the command (`FATAL: While checking container encryption: could not open image ...:/Users/.../Library/Application`). The executor now quotes every `-B` bind that needs it and mounts the shared image cache at the fixed path `/macworp-apptainer-cache` when its usual container-side path contains whitespace (`--apptainer-prefix` names that path). Verified by running the demo workflow from the desktop app; other spaced locations (user names with spaces, Windows) were not tried.

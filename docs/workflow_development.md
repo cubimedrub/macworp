@@ -43,11 +43,28 @@ A sidecar `<file name>.mmdata` next to a result (`plot.png.mmdata` for `plot.png
 {"header": "Coverage", "description": "Reads per base"}
 ```
 
-Without a sidecar the card shows the file path. Sidecars are hidden from the file browser and deleted together with their file.
+Without a sidecar the card shows the file path. Sidecars are hidden from the file browser and deleted together with their file. A malformed or oversized (over 64 KiB) sidecar is ignored, the card then shows the path. A folder takes a sidecar too (`coverage.mmdata` for `coverage/`), which selects a folder viewer, see [Several plots in one folder](#several-plots-in-one-folder). Sidecars stay in zip downloads.
 
 `demo_workflows/` in the repository is a worked example: one analysis in all four engines that writes a file for every row of this table.
 
-Users choose in the Preview header how much is drawn automatically: nothing, everything, or files up to a size (default 1 MiB); a larger file shows a Show button.
+Users choose in the Preview header how much is drawn automatically: nothing, everything, or files up to a size (default 1 MiB); a larger file shows a Show button. The setting only governs what is embedded in the page; opening a single file in a new tab is never limited.
+
+### HTML and SVG: sandbox rules
+
+HTML reports and interactive SVGs run in a sandboxed frame (scripts, popups and downloads allowed) with an opaque origin, also when opened in a new tab. Write them as self-contained files:
+
+- Scripts cannot reach MAcWorP (no login, no cookies, no access to the parent page).
+- `localStorage`, `sessionStorage` and `document.cookie` work but live in memory only; nothing is kept between page loads.
+- Relative links to other files of the project do not resolve; inline CSS, scripts and images (for example as `data:` URLs, as MultiQC does).
+- A plain `.svg` is drawn as a static image (scripts do not run); the viewer's Interactive switch, or the name `*.interactive.svg`, enables scripts.
+
+### Limits
+
+- `.xls` and `.xlsb` are not previewed; save spreadsheets as `.xlsx` or `.ods`.
+- `.csv` and `.tsv` files over 50 MiB are refused; spreadsheets that unpack to more than 256 MiB are refused.
+- The Linux desktop app has no built-in PDF viewer; the card says so and the file opens with "Open folder" in the system reader. The web and the macOS and Windows desktop apps show PDFs in the card.
+
+Why the previews work this way: [ADR 0008](adr/0008-result-previews.md).
 
 ## Plotly result files
 

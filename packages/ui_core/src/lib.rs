@@ -34,6 +34,8 @@ pub mod storage;
 pub mod theme;
 /// Sleep helper for polling loops
 mod timer;
+/// Search and engine filter of the workflow list in the start dialog
+pub mod workflow_filter;
 
 /// The common favicon
 pub const FAVICON: Asset = asset!("/assets/macworp-favicon.svg");

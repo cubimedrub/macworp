@@ -659,7 +659,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                             button {
                                 id: "delete-btn",
                                 class: "btn btn-sm btn-outline-danger",
-                                title: "Delete button",
+                                title: "Delete workflow integration",
                                 onclick: move |_| is_delete_confirmation_dialog_open.set(true),
                                 Icon { name: IconName::Trash, class: "me-1" }
                                 "Delete"

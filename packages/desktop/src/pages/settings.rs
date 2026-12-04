@@ -1,7 +1,10 @@
 use std::path::PathBuf;
 
 use dioxus::prelude::*;
-use macworp_ui_core::components::icon::{Icon, IconName};
+use macworp_ui_core::components::{
+    icon::{Icon, IconName},
+    ConfirmationDialog,
+};
 use macworp_ui_core::runtime_status::MemorySetting;
 
 use crate::settings::{Folder, Settings, StorageLimits};
@@ -107,6 +110,8 @@ fn StorageLimitsSetting() -> Element {
             }
         }
     });
+    // Cleaning deletes tools and caches that have to be downloaded again, so it asks first
+    let mut is_clean_dialog_open = use_signal(|| false);
     let reset = move |_| {
         let defaults = StorageLimits::default();
         max_images.set(defaults.max_images);
@@ -159,9 +164,20 @@ fn StorageLimitsSetting() -> Element {
                 class: "btn btn-outline-secondary",
                 r#type: "button",
                 title: "Remove the tools that exceed the saved limits now",
-                onclick: move |_| clean.call(),
+                onclick: move |_| is_clean_dialog_open.set(true),
                 "Clean up now"
             }
+        }
+        ConfirmationDialog {
+            title: "Clean up now?",
+            body: "Removes the tools and cached files that exceed the saved limits. They are downloaded again when a workflow needs them. Anything used by a running workflow is kept.",
+            confirmation_button_label: "Clean up",
+            is_open: is_clean_dialog_open,
+            cancel_callback: move |_| is_clean_dialog_open.set(false),
+            confirmation_callback: move |_| {
+                is_clean_dialog_open.set(false);
+                clean.call();
+            },
         }
         p {
             class: "form-text",

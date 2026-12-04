@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use dioxus::prelude::*;
-use macworp_ui_core::components::icon::{Icon, IconName};
+use macworp_ui_core::components::icon::{DoubleClickMark, Icon, IconName};
 use macworp_ui_core::{
     client::Client,
     components::file_browser::{
@@ -134,42 +134,55 @@ impl IsFileBrowser for FileBrowser {
 
         let mut delete_path_action = use_action(move |project_id: i64, path: PathBuf| async move {
             is_deleting_path.set(true);
+            let result = async {
+                let jwt = storage
+                    .read()
+                    .jwt()
+                    .map_err(Error::Storage)?
+                    .ok_or(Error::NotLoggedIn)?;
 
-            let jwt = storage
-                .read()
-                .jwt()
-                .map_err(Error::Storage)?
-                .ok_or(Error::NotLoggedIn)?;
+                let config = config.read().clone();
 
-            let config = config.read().clone();
-
-            let client = Client::new(config.base_url().to_string(), config.timeout());
-            let files = if props.reference {
-                client.reference_files()
-            } else {
-                client.projects()
-            };
-            files
-                .delete_path(&jwt, project_id, path)
-                .await
-                .map_err(Error::Request)?;
-
+                let client = Client::new(config.base_url().to_string(), config.timeout());
+                let files = if props.reference {
+                    client.reference_files()
+                } else {
+                    client.projects()
+                };
+                files
+                    .delete_path(&jwt, project_id, path)
+                    .await
+                    .map_err(Error::Request)?;
+                Ok::<(), Error>(())
+            }
+            .await;
+            // Also after a failure, else the button would stay disabled for good
             is_deleting_path.set(false);
-
-            props.reload_content_callback.call(());
-
-            Ok::<(), Error>(())
+            if result.is_ok() {
+                props.reload_content_callback.call(());
+            }
+            result
+        });
+        let failure = delete_path_action.value().and_then(|result| {
+            result
+                .err()
+                .map(|error| format!("Failed to delete: {error}"))
         });
         rsx! {
+            // Double-click deletes: quick for many files, a single click only shows the hint
             button {
                 class: "btn btn-sm btn-outline-danger",
                 r#type: "button",
                 id: "path-delete-button",
+                title: failure.unwrap_or_else(|| "Double-click to delete".to_string()),
+                aria_label: "Delete (double-click)",
                 onclick: move |event| event.prevent_default(),
                 ondoubleclick: move |_| delete_path_action.call(props.project.read().id, props.path.clone()),
                 disabled: is_deleting_path,
                 Icon { name: IconName::Trash, class: "me-1" }
-                "(2x click)"
+                "Delete"
+                // The pointer marks that a double click is needed
+                DoubleClickMark {}
             }
         }
     };

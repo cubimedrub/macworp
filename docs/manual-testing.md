@@ -176,5 +176,12 @@ Every input group is a real `<form>`: Enter submits, a disabled submit button bl
 8. Clicking a label ("Name", "Username", ...) puts the focus in its input.
 9. On the desktop (WebView) repeat steps 2 and 3: Enter submits and nothing reloads.
 
+## Destructive actions (web and desktop)
+One rule: whole resources (project, workflow, group, user, account) and bulk cleanups are deleted through a confirmation dialog; single items in a list (file or folder, share grant, group member) with a double click; edits inside the workflow editor (parameters, options) at once.
+1. **File browser (web):** a single click on "Delete" does nothing, its tooltip says "Double-click to delete"; a double click deletes. Stop the backend, double-click Delete: the tooltip shows "Failed to delete: ..." and the button is clickable again after the backend is back (it did not stay disabled).
+2. **Share dialog and group page:** the remove buttons (x) have the tooltip "Double-click to remove access" / "...member", a single click does nothing, a double click removes; a screen reader announces "Remove access (double-click)".
+3. **Workflow page:** the Delete button's tooltip reads "Delete workflow integration" and opens the confirmation dialog (red Delete, Cancel focused).
+4. **Desktop settings:** "Clean up now" opens "Clean up now?" with "Cancel" and a red "Clean up"; Cancel (or Esc) cleans nothing, "Clean up" cleans and shows the result message.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

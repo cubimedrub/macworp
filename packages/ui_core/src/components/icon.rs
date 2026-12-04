@@ -4,9 +4,9 @@ use dioxus_free_icons::icons::ld_icons::{
     LdChevronRight, LdChevronsLeft, LdChevronsRight, LdCircleCheck, LdCopy, LdCornerLeftUp, LdDna,
     LdDownload, LdExternalLink, LdEye, LdEyeOff, LdFile, LdFileInput, LdFolder, LdFolderOpen,
     LdFolderPlus, LdGripVertical, LdLoaderCircle, LdLockOpen, LdLogOut, LdMaximize, LdMenu, LdMoon,
-    LdPlay, LdPlus, LdRefreshCw, LdRotateCw, LdSave, LdSettings, LdShare2, LdSun, LdTable,
-    LdTrash2, LdTriangleAlert, LdUser, LdUserCog, LdUserX, LdUsers, LdWorkflow, LdX, LdZoomIn,
-    LdZoomOut,
+    LdMousePointerClick, LdPlay, LdPlus, LdRefreshCw, LdRotateCw, LdSave, LdSettings, LdShare2,
+    LdSun, LdTable, LdTrash2, LdTriangleAlert, LdUser, LdUserCog, LdUserX, LdUsers, LdWorkflow,
+    LdX, LdZoomIn, LdZoomOut,
 };
 use dioxus_free_icons::Icon as SvgIcon;
 
@@ -68,6 +68,8 @@ pub enum IconName {
     Logout,
     /// Burger menu
     Menu,
+    /// Mouse pointer clicking: the action needs a double click (inline deletes and removes)
+    DoubleClick,
     /// Crescent moon (dark theme)
     Moon,
     /// Plus sign (add)
@@ -170,6 +172,7 @@ pub fn Icon(props: IconProps) -> Element {
         IconName::LockOpen => draw!(LdLockOpen),
         IconName::Logout => draw!(LdLogOut),
         IconName::Menu => draw!(LdMenu),
+        IconName::DoubleClick => draw!(LdMousePointerClick),
         IconName::Moon => draw!(LdMoon),
         IconName::Plus => draw!(LdPlus),
         IconName::ZoomIn => draw!(LdZoomIn),
@@ -192,5 +195,20 @@ pub fn Icon(props: IconProps) -> Element {
         IconName::UserSlash => draw!(LdUserX),
         IconName::Users => draw!(LdUsers),
         IconName::Xmark => draw!(LdX),
+    }
+}
+
+/// Marks a button that acts on a double click: the pointer-click icon with a small "x2". Put it
+/// after the button's own icon and label; the button names the double click in its `aria_label`
+/// and `title`, so the mark is hidden from screen readers.
+#[component]
+pub fn DoubleClickMark() -> Element {
+    rsx! {
+        span {
+            class: "ms-1 d-inline-flex align-items-center",
+            aria_hidden: "true",
+            Icon { name: IconName::DoubleClick }
+            small { class: "ms-1", "x2" }
+        }
     }
 }

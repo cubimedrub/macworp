@@ -1,4 +1,4 @@
-use crate::components::icon::{Icon, IconName};
+use crate::components::icon::{DoubleClickMark, Icon, IconName};
 use crate::components::modal::{Modal, ModalSize};
 use dioxus::prelude::*;
 use macworp_core::{
@@ -229,8 +229,10 @@ pub fn ShareDialog<S: IsStorage + 'static>(props: ShareDialogProps) -> Element {
                                                     button {
                                                         class: "btn btn-sm btn-outline-danger",
                                                         title: "Double-click to remove access",
+                                                        aria_label: "Remove access (double-click)",
                                                         ondoubleclick: move |_| revoke(request),
                                                         Icon { name: IconName::Xmark }
+                                                        DoubleClickMark {}
                                                     }
                                                 }
                                             }

@@ -1,4 +1,4 @@
-use crate::components::icon::{Icon, IconName};
+use crate::components::icon::{DoubleClickMark, Icon, IconName};
 use dioxus::prelude::*;
 use macworp_core::responses::{GroupResponse, UserSummaryResponse};
 
@@ -235,8 +235,10 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                     button {
                                         class: "btn btn-sm btn-outline-danger",
                                         title: "Double-click to remove member",
+                                        aria_label: "Remove member (double-click)",
                                         ondoubleclick: move |_| remove_member(member.id),
                                         Icon { name: IconName::Xmark }
+                                        DoubleClickMark {}
                                     }
                                 }
                             }

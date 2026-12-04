@@ -169,6 +169,10 @@ pub struct Collected {
 pub struct RunTracking {
     /// Start of the run, seconds since the Unix epoch
     started: u64,
+    /// Whether the images the run's containers used are recorded for garbage collection. `false`
+    /// for runs of workflows with "no image pull": their images belong to the host, so they must
+    /// never become eviction candidates.
+    record_use: bool,
 }
 
 /// Usage tracking and garbage collection for the images of one container runtime.
@@ -330,11 +334,16 @@ impl ImageStore {
     }
 
     /// Marks the start of a run. No collection happens until it ended.
-    pub fn begin_run(&self) -> RunTracking {
+    ///
+    /// # Arguments
+    /// * `record_use` - `false` when the run uses images of the host ("no image pull"): their use
+    ///   is not recorded, so garbage collection never removes them
+    pub fn begin_run(&self, record_use: bool) -> RunTracking {
         self.inner.lock().unwrap().active_runs += 1;
         RunTracking {
             // A second of slack so a container created in the start second is still inside
             started: Self::now().saturating_sub(1),
+            record_use,
         }
     }
 
@@ -345,17 +354,19 @@ impl ImageStore {
     /// * `tracking` - what `begin_run` returned
     pub async fn end_run(&self, tracking: RunTracking) {
         let until = Self::now() + 1;
-        match self
-            .runtime
-            .images_used_between(tracking.started, until)
-            .await
-        {
-            Ok(references) => match self.runtime.list_images().await {
-                Ok(images) => self.record_use(&images, &references, until),
-                Err(e) => tracing::warn!("Cannot list images to record their use: {e}"),
-            },
-            Err(RuntimeError::Unsupported(_)) => {}
-            Err(e) => tracing::warn!("Cannot read the container events of the run: {e}"),
+        if tracking.record_use {
+            match self
+                .runtime
+                .images_used_between(tracking.started, until)
+                .await
+            {
+                Ok(references) => match self.runtime.list_images().await {
+                    Ok(images) => self.record_use(&images, &references, until),
+                    Err(e) => tracing::warn!("Cannot list images to record their use: {e}"),
+                },
+                Err(RuntimeError::Unsupported(_)) => {}
+                Err(e) => tracing::warn!("Cannot read the container events of the run: {e}"),
+            }
         }
         let idle = {
             let mut inner = self.inner.lock().unwrap();
@@ -656,7 +667,7 @@ mod tests {
             inner.state.images.insert("old".into(), 1);
             inner.state.images.insert("busy".into(), 2);
         }
-        let tracking = store.begin_run();
+        let tracking = store.begin_run(true);
         store.end_run(tracking).await;
         let remaining: Vec<String> = runtime
             .images
@@ -668,6 +679,34 @@ mod tests {
         assert_eq!(remaining, ["busy", "fresh", "foreign"]);
     }
 
+    /// A run with "no image pull" records no use, so the host's images it started never become
+    /// eviction candidates; the same events of a normal run do record them.
+    #[tokio::test]
+    async fn host_image_runs_record_no_use() {
+        let make = || FakeRuntime {
+            images: Mutex::new(vec![image("host", &["host:1"], 1)]),
+            events: vec!["host:1".into()],
+            busy: vec![],
+        };
+        let (_runtime, first) = store(make(), 5, None);
+        let tracking = first.begin_run(false);
+        first.end_run(tracking).await;
+        assert!(first.inner.lock().unwrap().state.images.is_empty());
+
+        let (_runtime, store) = store(make(), 5, None);
+        let tracking = store.begin_run(true);
+        store.end_run(tracking).await;
+        assert!(
+            store
+                .inner
+                .lock()
+                .unwrap()
+                .state
+                .images
+                .contains_key("host")
+        );
+    }
+
     /// While another run is active nothing is collected
     #[tokio::test]
     async fn collection_waits_for_the_last_run() {
@@ -677,8 +716,8 @@ mod tests {
             busy: vec![],
         };
         let (runtime, store) = store(runtime, 1, None);
-        let first = store.begin_run();
-        let second = store.begin_run();
+        let first = store.begin_run(true);
+        let second = store.begin_run(true);
         store.end_run(first).await;
         assert_eq!(runtime.images.lock().unwrap().len(), 2);
         store.end_run(second).await;
@@ -733,7 +772,7 @@ mod tests {
             busy: vec![],
         };
         let (_, first) = store(runtime(), 10, Some(file.clone()));
-        let tracking = first.begin_run();
+        let tracking = first.begin_run(true);
         first.end_run(tracking).await;
         let (_, second) = store(runtime(), 10, Some(file.clone()));
         assert!(second.inner.lock().unwrap().state.images.contains_key("a"));
@@ -813,7 +852,7 @@ mod tests {
             },
             Some(state.clone()),
         );
-        let tracking = store.begin_run();
+        let tracking = store.begin_run(true);
         let ran = std::process::Command::new(binary)
             .args(["run", "--rm", &name, "true"])
             .status()

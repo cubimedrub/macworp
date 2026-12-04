@@ -11,6 +11,7 @@ Everything a workflow author needs to know to integrate a workflow into MAcWorP.
 5. [Plotly result files](#plotly-result-files)
 6. [Several plots in one folder](#several-plots-in-one-folder)
 7. [Errors and logs](#errors-and-logs) (*to be written*)
+8. [Images that already exist on the worker (no image pull)](#images-that-already-exist-on-the-worker-no-image-pull)
 
 ## Workflow description (Markdown)
 
@@ -174,3 +175,14 @@ A folder is shown as one card with a drop-down of the plots inside when it has a
 ## Errors and logs
 
 *To be written:* how a failed run is reported, where the engine logs end up, progress reporting.
+
+## Images that already exist on the worker (no image pull)
+
+By default a local workflow can map its `Dockerfile`s to image names and MAcWorP builds them (see `docs/container-runtimes.md`). If you prepared an image on the worker yourself (`docker build`, an air-gapped load), switch on **Use images that already exist on the worker** in the editor instead. The switch replaces the image mappings (turning it on removes them).
+
+You are responsible for the image on every worker that may run the workflow:
+
+* A missing image makes tasks fail (`pull access denied`), or the runtime pulls a public image of the same name.
+* Nothing guarantees the same image between runs; use `name@sha256:...` to pin it.
+* Workers do not report which images they hold, so a run can be claimed by a worker without the image. Use it on the desktop or with a single worker for now.
+* Snakemake's Apptainer cannot see the runtime's images: list the names under **Images on the worker** and MAcWorP copies them into the image cache before the run.

@@ -206,7 +206,8 @@ impl CwlExecutor {
         }
         // Images the worker built are only in the runtime's local store: Toil's pre-pull
         // (`docker pull` of every image of the document) would fail on them and abort the run
-        if !configuration.images().is_empty()
+        // The same holds for images the host holds when the workflow uses "no image pull"
+        if (!configuration.images().is_empty() || configuration.no_image_pull())
             && !configuration
                 .engine_parameters()
                 .iter()
@@ -457,6 +458,10 @@ mod tests {
             .images_mut()
             .push(ImageBuild::new("Dockerfile".into(), "team/tool:1".into()));
         let args = executor().launch_spec(&with_images).unwrap().args;
+        assert_eq!(args.iter().filter(|a| *a == "--no-prepull").count(), 1);
+        let mut host = job(local());
+        *host.configuration.no_image_pull_mut() = true;
+        let args = executor().launch_spec(&host).unwrap().args;
         assert_eq!(args.iter().filter(|a| *a == "--no-prepull").count(), 1);
     }
 

@@ -258,6 +258,17 @@ Local workflows can map their `Dockerfile`s to image names (`WorkflowConfigurati
 - **Rootful daemon:** the doctor check `image-builds` warns when a usable runtime runs as root, since the Dockerfile of an uploaded workflow then builds with root-level access to the host.
 - **Not done:** removing built images and old `.simg` files (P6 garbage collection), wslc (`build` flags unverified), podman building for Snakemake (Snakemake does not run on podman), remote workflows, private registries.
 
+## "No image pull" (implemented 2026-12-04, not yet run with a real engine)
+
+`WorkflowConfiguration.no_image_pull` (+ `host_images`) uses images that already exist on the worker host. Nothing is built, pre-pulled or seeded for the workflow except as listed here; the maintainer answers for the image on every worker.
+
+- **Validation:** the switch excludes image build mappings (`validate_no_image_pull`, 400 on save and again at run start); `host_images` need the switch; a name is one reference without whitespace or a leading `-`. Unlike mapped names, official, registry, `latest` and `name@sha256:...` names are allowed because nothing is built.
+- **CWL (Toil):** gets `--no-prepull` like for built images (unit test `built_images_disable_the_prepull`).
+- **Snakemake:** the names in `host_images` are converted into the Apptainer image cache like built images (`apptainer_seed::seeded_names`); a missing image fails the run with "Cannot read image <name>".
+- **Nextflow, Container:** use the runtime's local image by name; nothing to do.
+- **Garbage collection:** runs of such workflows record no image use (`ImageStore::begin_run(false)`), so the host's images never become eviction candidates. Seeded `.simg` files in the Apptainer cache are ordinary cache files and may be trimmed; they are made again on the next run.
+- **Not done:** recording the image digest in the run, advertising the images a worker holds so claiming matches them (document for single worker and desktop use until then), restricting the switch by role, the end-to-end tests per engine with a locally built image.
+
 ## System sleep during desktop runs (implemented 2026-11-25, macOS only checked)
 
 Sleep suspends the container engine (the podman machine, the Docker Desktop VM, the WSL VM) and every workflow in it. Decided with the user: **always warn** while a run executes, **keep the computer awake only on mains power**, and let it sleep as soon as the charger is unplugged or the lid is closed.

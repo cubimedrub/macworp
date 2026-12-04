@@ -54,6 +54,69 @@ pub enum Error {
     /// Two entries use the same build file
     #[error("Build file `{0}` is used more than once")]
     DuplicateDockerfile(String),
+    /// "No image pull" is on and image builds are mapped as well; an image has one source
+    #[error(
+        "Image builds cannot be combined with \"no image pull\": use one source for the images"
+    )]
+    NoPullWithBuilds,
+    /// Host image names are listed without "no image pull" being on
+    #[error("Host images can only be listed when \"no image pull\" is on")]
+    HostImagesWithoutSwitch,
+    /// A host image name is not acceptable (name, reason)
+    #[error("Invalid host image `{0}`: {1}")]
+    InvalidHostImage(String, &'static str),
+    /// Two host image entries are the same
+    #[error("Host image `{0}` is listed more than once")]
+    DuplicateHostImage(String),
+}
+
+/// Checks the name of an image that already exists on the worker host ("no image pull"). Unlike
+/// a built image it may be an official or registry name, use `latest` or a digest
+/// (`name@sha256:...`), because nothing is pulled or built; it must still be a single
+/// reference without whitespace, control characters or a leading `-` (a runtime option).
+///
+/// # Arguments
+/// * `name` - the image reference as entered by the workflow maintainer
+pub fn validate_host_image(name: &str) -> Result<(), Error> {
+    let invalid = |reason| Error::InvalidHostImage(name.to_string(), reason);
+    if name.is_empty() || name.len() > IMAGE_NAME_MAX_LENGTH {
+        return Err(invalid("must have 1 to 255 characters"));
+    }
+    if name.starts_with('-') {
+        return Err(invalid("must not start with `-`"));
+    }
+    if name.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(invalid("must not contain whitespace or control characters"));
+    }
+    Ok(())
+}
+
+/// Checks the "no image pull" settings: the switch excludes builds, host images need the switch,
+/// each host image name is valid ([`validate_host_image`]) and listed once.
+///
+/// # Arguments
+/// * `no_image_pull` - the switch
+/// * `host_images` - image references expected on the worker
+/// * `builds` - the mapped image builds
+pub fn validate_no_image_pull(
+    no_image_pull: bool,
+    host_images: &[String],
+    builds: &[ImageBuild],
+) -> Result<(), Error> {
+    if no_image_pull && !builds.is_empty() {
+        return Err(Error::NoPullWithBuilds);
+    }
+    if !no_image_pull && !host_images.is_empty() {
+        return Err(Error::HostImagesWithoutSwitch);
+    }
+    let mut seen = std::collections::HashSet::new();
+    for name in host_images {
+        validate_host_image(name)?;
+        if !seen.insert(name.as_str()) {
+            return Err(Error::DuplicateHostImage(name.clone()));
+        }
+    }
+    Ok(())
 }
 
 /// Checks that `name` is a locally built image name of the form `<prefix>/<name>:<version>`:
@@ -178,6 +241,40 @@ pub fn validate_images(images: &[ImageBuild]) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Host image names: digests, `latest` and registry names are fine, flag-like or blank names
+    /// are not; the switch excludes builds and host images need the switch.
+    #[test]
+    fn no_image_pull_rules() {
+        for good in [
+            "debian:12",
+            "debian",
+            "ghcr.io/o/t:latest",
+            "a/b@sha256:abc",
+        ] {
+            assert_eq!(validate_host_image(good), Ok(()), "{good}");
+        }
+        for bad in ["", "-v", "a b", "a\nb"] {
+            assert!(validate_host_image(bad).is_err(), "{bad:?}");
+        }
+        let builds = [build("Dockerfile", "a/b:1")];
+        let host = vec!["x:1".to_string()];
+        assert_eq!(validate_no_image_pull(false, &[], &builds), Ok(()));
+        assert_eq!(validate_no_image_pull(true, &host, &[]), Ok(()));
+        assert_eq!(validate_no_image_pull(true, &[], &[]), Ok(()));
+        assert_eq!(
+            validate_no_image_pull(true, &[], &builds),
+            Err(Error::NoPullWithBuilds)
+        );
+        assert_eq!(
+            validate_no_image_pull(false, &host, &[]),
+            Err(Error::HostImagesWithoutSwitch)
+        );
+        assert_eq!(
+            validate_no_image_pull(true, &["x:1".into(), "x:1".into()], &[]),
+            Err(Error::DuplicateHostImage("x:1".into()))
+        );
+    }
 
     fn build(dockerfile: &str, name: &str) -> ImageBuild {
         ImageBuild::new(dockerfile.into(), name.into())

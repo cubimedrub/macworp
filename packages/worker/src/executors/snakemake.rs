@@ -481,8 +481,9 @@ impl Executor for SnakemakeExecutor {
         cancel: watch::Receiver<bool>,
     ) -> BoxFuture<'a, Outcome> {
         Box::pin(async move {
-            // Images the worker built for the workflow must be in the Apptainer image cache
-            if !job.configuration.images().is_empty() {
+            // Images the worker built (or the host holds, "no image pull") must be in the
+            // Apptainer image cache
+            if !super::apptainer_seed::seeded_names(job).is_empty() {
                 match self.seed_images(job, &logs, cancel.clone()).await {
                     Outcome::Succeeded => {}
                     other => return other,

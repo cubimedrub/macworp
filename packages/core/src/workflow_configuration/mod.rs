@@ -41,6 +41,17 @@ pub struct WorkflowConfiguration {
     /// [`images`]. Absent in configurations stored before this field existed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     images: Vec<images::ImageBuild>,
+    /// Use container images that already exist on the worker: nothing is built, pre-pulled or
+    /// seeded for the workflow, the maintainer answers for the image on every worker. Excludes
+    /// `images`. Absent in configurations stored before this field existed, which means `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_image_pull: bool,
+    /// Images the workflow expects on the worker while `no_image_pull` is on (names or
+    /// `name@sha256:...` digests, see [`images::validate_host_image`]). Engines that cannot use
+    /// the runtime's local images (Snakemake with Apptainer) get them copied into their own
+    /// cache.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    host_images: Vec<String>,
 }
 
 /// Longest accepted engine version (container image tags are limited to 128 characters).
@@ -167,7 +178,29 @@ impl WorkflowConfiguration {
         if !self.images.is_empty() && !self.source.is_local() {
             return Err(images::Error::LocalOnly);
         }
+        images::validate_no_image_pull(self.no_image_pull, &self.host_images, &self.images)?;
         images::validate_images(&self.images)
+    }
+
+    /// Whether the workflow uses images that already exist on the worker, see
+    /// [`images::validate_no_image_pull`].
+    pub fn no_image_pull(&self) -> bool {
+        self.no_image_pull
+    }
+
+    /// Mutable access to the "no image pull" switch, see [`Self::no_image_pull`].
+    pub fn no_image_pull_mut(&mut self) -> &mut bool {
+        &mut self.no_image_pull
+    }
+
+    /// The image references expected on the worker, see [`Self::no_image_pull`].
+    pub fn host_images(&self) -> &[String] {
+        &self.host_images
+    }
+
+    /// Mutable access to the host images, see [`Self::host_images`].
+    pub fn host_images_mut(&mut self) -> &mut Vec<String> {
+        &mut self.host_images
     }
 
     /// Mutable access to the cleanup switch, see [`Self::cleanup_on_success`].
@@ -258,6 +291,8 @@ impl Default for WorkflowConfiguration {
             cleanup_on_success: false,
             engine_version: None,
             images: Vec::new(),
+            no_image_pull: false,
+            host_images: Vec::new(),
         }
     }
 }
@@ -306,6 +341,43 @@ mod cleanup_tests {
         let json = serde_json::to_string(&configuration).unwrap();
         let loaded: WorkflowConfiguration = serde_json::from_str(&json).unwrap();
         assert!(loaded.cleanup_on_success());
+    }
+}
+
+#[cfg(test)]
+/// Tests of the "no image pull" fields on the configuration.
+mod no_image_pull_tests {
+    use super::*;
+
+    /// Old configurations load with the switch off, and the fields round trip.
+    #[test]
+    fn switch_defaults_off_and_round_trips() {
+        let value = serde_json::to_value(WorkflowConfiguration::default()).unwrap();
+        assert!(value.get("no_image_pull").is_none());
+        let loaded: WorkflowConfiguration = serde_json::from_value(value).unwrap();
+        assert!(!loaded.no_image_pull());
+        let mut configuration = WorkflowConfiguration::default();
+        *configuration.no_image_pull_mut() = true;
+        configuration.host_images_mut().push("tool:1".into());
+        let json = serde_json::to_string(&configuration).unwrap();
+        let loaded: WorkflowConfiguration = serde_json::from_str(&json).unwrap();
+        assert!(loaded.no_image_pull());
+        assert_eq!(loaded.host_images(), ["tool:1"]);
+        assert_eq!(loaded.validate_images(), Ok(()));
+    }
+
+    /// The switch together with a build mapping is rejected through the configuration.
+    #[test]
+    fn switch_excludes_builds() {
+        let mut configuration = WorkflowConfiguration::default();
+        *configuration.no_image_pull_mut() = true;
+        configuration
+            .images_mut()
+            .push(images::ImageBuild::new("Dockerfile".into(), "a/b:1".into()));
+        assert_eq!(
+            configuration.validate_images(),
+            Err(images::Error::NoPullWithBuilds)
+        );
     }
 }
 

@@ -278,7 +278,9 @@ impl Worker {
 
         // Tracked from before the first container of the run, so the image events cover it
         let image_store = self.image_store_for(executor.runtime_kind());
-        let image_tracking = image_store.as_ref().map(|store| store.begin_run());
+        let image_tracking = image_store
+            .as_ref()
+            .map(|store| store.begin_run(!job.configuration.no_image_pull()));
 
         let cache_tracking = self
             .apptainer_cache_store

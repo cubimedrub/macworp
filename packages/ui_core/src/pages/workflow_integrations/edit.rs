@@ -925,6 +925,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                 }
 
                 EngineParameterEditor { workflow_integration }
+                NoImagePullEditor { workflow_integration }
                 ImageBuildEditor { workflow_integration, files: build_files, rescans: build_rescans }
 
                 Separator{
@@ -1427,6 +1428,102 @@ fn EngineParameterEditor(workflow_integration: Signal<DisassambledWorkflowIntegr
 /// Tooltip of a build file row, how the name is used.
 const IMAGE_ROW_HINT: &str = "Use exactly this name for the container in the workflow, e.g. `process.container` in the Nextflow configuration. Empty: the file is not built.";
 
+/// The "no image pull" switch and the list of images expected on the worker host. With the
+/// switch on MAcWorP never builds, pre-pulls or seeds images for the workflow; the maintainer
+/// answers for the image on every worker. Turning it on removes the image build mappings (an
+/// image has one source). Hidden for `Container` workflows, whose image is the workflow.
+///
+/// # Arguments
+/// * `workflow_integration` - The workflow being edited, its `no_image_pull` and `host_images`
+///   are changed in place
+#[component]
+fn NoImagePullEditor(workflow_integration: Signal<DisassambledWorkflowIntegration>) -> Element {
+    let mut text = use_signal(|| {
+        workflow_integration
+            .read()
+            .inner()
+            .configuration
+            .host_images()
+            .join("\n")
+    });
+    let (engine, enabled) = {
+        let workflow = workflow_integration.read();
+        let configuration = &workflow.inner().configuration;
+        (
+            configuration.engine().clone(),
+            configuration.no_image_pull(),
+        )
+    };
+    if engine == Engine::Container {
+        return rsx! {};
+    }
+    rsx! {
+        div {
+            class: "mb-3",
+            div {
+                class: "form-check",
+                input {
+                    class: "form-check-input",
+                    r#type: "checkbox",
+                    id: "workflow-integration-configuration-no-image-pull",
+                    checked: enabled,
+                    onchange: move |event| {
+                        let mut workflow = workflow_integration.write();
+                        let configuration = &mut workflow.inner_mut().configuration;
+                        *configuration.no_image_pull_mut() = event.checked();
+                        if event.checked() {
+                            configuration.images_mut().clear();
+                        } else {
+                            configuration.host_images_mut().clear();
+                            text.set(String::new());
+                        }
+                    },
+                }
+                label {
+                    class: "form-check-label",
+                    r#for: "workflow-integration-configuration-no-image-pull",
+                    "Use images that already exist on the worker (no image pull)"
+                }
+            }
+            div {
+                class: "form-text",
+                "MAcWorP builds, pulls and prepares nothing for this workflow. You are responsible for the image on every worker that may run it: a missing image makes tasks fail, or the runtime may pull a public image of the same name. Nothing guarantees the same image between runs; pin by digest (name@sha256:...) for reproducibility. Replaces the image mappings below."
+            }
+            if enabled {
+                label {
+                    class: "form-label mt-2",
+                    r#for: "workflow-integration-configuration-host-images",
+                    "Images on the worker (one per line)"
+                }
+                textarea {
+                    class: "form-control font-monospace",
+                    id: "workflow-integration-configuration-host-images",
+                    rows: "3",
+                    value: "{text}",
+                    oninput: move |event| {
+                        let value = event.value();
+                        *workflow_integration
+                            .write()
+                            .inner_mut()
+                            .configuration
+                            .host_images_mut() = value
+                            .lines()
+                            .map(str::trim)
+                            .filter(|line| !line.is_empty())
+                            .map(String::from)
+                            .collect();
+                        text.set(value);
+                    },
+                }
+                div {
+                    class: "form-text",
+                    "Needed for Snakemake, whose Apptainer cannot see the runtime's images: these are copied into its image cache before the run. Other engines use the local image by name."
+                }
+            }
+        }
+    }
+}
+
 /// "Container images" section of the editor: one row per container build file found in the
 /// saved local workflow (`Dockerfile`, `Containerfile`, `Dockerfile.*`, `*.dockerfile`) with an
 /// input for the image name the workflow uses. Rows with a name become the configuration's
@@ -1452,7 +1549,15 @@ fn ImageBuildEditor(
             configuration.source().is_local(),
         )
     };
-    if engine == Engine::Container || !is_local {
+    // With "no image pull" the images come from the host, not from build files
+    if engine == Engine::Container
+        || !is_local
+        || workflow_integration
+            .read()
+            .inner()
+            .configuration
+            .no_image_pull()
+    {
         return rsx! {};
     }
 

@@ -210,5 +210,12 @@ One wording and look: every failed action shows a red alert "Failed to <what you
 2. Start the app: Settings shows `/tmp/mw-ref` as the global reference folder; `settings.toml` now exists and `settings.json` is gone.
 3. Change a storage limit, restart: the value stays and the file is TOML.
 
+## No image pull (web and desktop)
+1. In a local Nextflow workflow editor tick "Use images that already exist on the worker": existing image mappings disappear, the list "Images on the worker" appears; unticking clears the list. The checkbox is not shown for a Container workflow, the mapping section is hidden while it is on.
+2. Save with the name `-v`: the save is refused ("must not start with `-`").
+3. `docker build -t mytool:1 .` on the worker, name it in a Nextflow/CWL workflow with the switch: the run uses it without pulling. Remove the image and run again: the run fails with a registry error, not a build.
+4. Snakemake: list `mytool:1` under "Images on the worker", run: the log shows "Converting image mytool:1 ..."; list a missing name: the run fails with "Cannot read image".
+5. Set the image limit to 1 and run two other workflows: `mytool:1` is not removed by the clean-up.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

@@ -53,6 +53,24 @@ pub struct ConversionRun<'a> {
     pub mapping: PathMapping,
 }
 
+/// The image names to put into the cache: the names of the built images, or the host images
+/// the maintainer listed when the workflow uses "no image pull" (the two are exclusive).
+///
+/// # Arguments
+/// * `job` - the claimed run
+pub fn seeded_names(job: &Job) -> Vec<String> {
+    let configuration = &job.configuration;
+    if configuration.no_image_pull() {
+        configuration.host_images().to_vec()
+    } else {
+        configuration
+            .images()
+            .iter()
+            .map(|image| image.name().to_string())
+            .collect()
+    }
+}
+
 /// Seeds the image cache with every image of the job's workflow that is missing or was made
 /// from another image. Runs under the name reservation of the run, so no other run changes what
 /// the names point to meanwhile.
@@ -73,7 +91,7 @@ pub async fn seed(
     let ConversionRun {
         runtime, mapping, ..
     } = *conversion;
-    for image in job.configuration.images() {
+    for name in seeded_names(job) {
         let say = |text: String| async {
             let _ = logs
                 .send(LogLine {
@@ -82,24 +100,24 @@ pub async fn seed(
                 })
                 .await;
         };
-        let target = cache.join(cache_file_name(image.name()));
+        let target = cache.join(cache_file_name(name.as_str()));
         let marker = target.with_extension(format!("simg.{SOURCE_SUFFIX}"));
-        let id = match image_id(runtime, image.name()).await {
+        let id = match image_id(runtime, name.as_str()).await {
             Ok(id) => id,
-            Err(error) => return failed(format!("Cannot read image {}: {error}", image.name())),
+            Err(error) => return failed(format!("Cannot read image {}: {error}", name.as_str())),
         };
         if target.is_file() && std::fs::read_to_string(&marker).is_ok_and(|seen| seen.trim() == id)
         {
             say(format!(
                 "Apptainer image of {} is up to date, not converting again",
-                image.name()
+                name.as_str()
             ))
             .await;
             continue;
         }
         say(format!(
             "Converting image {} for Snakemake's Apptainer image cache",
-            image.name()
+            name.as_str()
         ))
         .await;
         let scratch = match tempfile::Builder::new().prefix(".seed-").tempdir_in(cache) {
@@ -116,7 +134,7 @@ pub async fn seed(
                 "save".into(),
                 "--output".into(),
                 archive.display().to_string(),
-                image.name().to_string(),
+                name.as_str().to_string(),
             ],
             container_name: None,
             scratch_directory: None,

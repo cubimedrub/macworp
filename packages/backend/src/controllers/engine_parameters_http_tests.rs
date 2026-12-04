@@ -144,3 +144,37 @@ async fn saving_checks_image_builds() {
         );
     }
 }
+
+/// Saving a workflow checks "no image pull": the switch with host images is stored, the switch
+/// together with a build mapping, host images without the switch and flag-like names are
+/// rejected with 400.
+#[tokio::test]
+async fn saving_checks_no_image_pull() {
+    use macworp_core::workflow_configuration::images::ImageBuild;
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let workflow = app.workflow(&alice, "w").await;
+    let uri = format!("/workflow-integrations/update/{}", workflow.id);
+    let save = |switch: bool, host: &[&str], build: bool| {
+        let mut configuration = WorkflowConfiguration::default();
+        *configuration.no_image_pull_mut() = switch;
+        *configuration.host_images_mut() = host.iter().map(|name| (*name).into()).collect();
+        if build {
+            configuration
+                .images_mut()
+                .push(ImageBuild::new("Dockerfile".into(), "a/b:1".into()));
+        }
+        let body = json!({"name": "w", "description": "", "configuration": configuration});
+        let (app, alice, uri) = (&app, &alice, &uri);
+        async move { app.post(alice, uri, Some(body)).await.0 }
+    };
+
+    assert_eq!(
+        save(true, &["debian:12", "a/b@sha256:ab"], false).await,
+        StatusCode::OK
+    );
+    assert_eq!(save(true, &[], false).await, StatusCode::OK);
+    assert_eq!(save(true, &[], true).await, StatusCode::BAD_REQUEST);
+    assert_eq!(save(false, &["x:1"], false).await, StatusCode::BAD_REQUEST);
+    assert_eq!(save(true, &["-v"], false).await, StatusCode::BAD_REQUEST);
+}

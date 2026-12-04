@@ -23,15 +23,27 @@ Create a project and copy `data/proteins.fasta` into it. Create three workflows 
 | Protein statistics (Snakemake) | Snakemake | `Snakefile` | "Import from schema": the same three parameters from the Snakemake schema |
 | Protein statistics (CWL) | CWL | `main.cwl` | "Import from schema": `fasta` (Path), `missedCleavages` |
 
-### Map the Dockerfile to the image name (required)
+### Provide the tool image (required, choose one route)
 
-All three workflows start the tool image `macworp-demo/protein-stats:1`, which exists nowhere until the worker builds it. **Every workflow needs the mapping**, otherwise the engines do not find the image (Toil tries to pull it and aborts, Snakemake's Apptainer looks it up on Docker Hub, Nextflow's task fails with `pull access denied`):
+All three workflows start the tool image `macworp-demo/protein-stats:1`, which exists nowhere until it is built. **Every workflow needs one of the two routes**, otherwise the engines do not find the image (Toil tries to pull it and aborts, Snakemake's Apptainer looks it up on Docker Hub, Nextflow's task fails with `pull access denied`). Use the same route for all three and never both in one workflow (the editor removes the mapping when you tick the switch of route B).
+
+**Route A: the worker builds it (mapping).**
 
 1. Save the workflow first (the editor reads the saved folder).
-2. In the image section of the editor, the list of build files shows `Dockerfile`; enter `macworp-demo/protein-stats:1` as its image name (exactly this string, it is written in `main.nf`, `Snakefile` and `main.cwl`) and save.
+2. In the image section of the editor ("Container images"), the list of build files shows `Dockerfile`; enter `macworp-demo/protein-stats:1` as its image name (exactly this string, it is written in `main.nf`, `Snakefile` and `main.cwl`) and save. The name has to follow the app's rule (`<prefix>/<name>:<version>`, no `latest`).
 3. The first run builds the image (about 1.5 GB, a few minutes, shown in the run log); later runs reuse it as long as `Dockerfile` and `pysrc/` are unchanged.
 
-A `make` or `docker build` by hand does not replace the mapping: the name `macworp-demo/protein-stats:1` is the one the worker builds, and an image of that name from elsewhere is not used by Toil (no `--no-prepull`) or Snakemake (no cache seeding). The name has to follow the app's rule (`<prefix>/<name>:<version>`, no `latest`).
+**Route B: you build it yourself ("no image pull").** For a worker host you control (the desktop, or a single worker); every worker that may run the workflow needs the image.
+
+1. Build it on the machine the worker runs on, with the runtime the worker uses (`podman` instead of `docker` if that is the one):
+   ```bash
+   docker build -f demo_workflows/Dockerfile -t macworp-demo/protein-stats:1 demo_workflows
+   ```
+2. In the workflow editor tick "Use images that already exist on the worker (no image pull)" and save.
+3. Snakemake only: list `macworp-demo/protein-stats:1` under "Images on the worker" (one name per line), because Snakemake's Apptainer cannot see the runtime's images; the worker copies it into the Snakemake image cache before the run. Nextflow and CWL use the local image by name and need no list.
+4. A missing image fails the run ("Cannot read image ..." for Snakemake, a pull error for the others): build it first. Nothing rebuilds it when `Dockerfile` or `pysrc/` change, so build again after editing them.
+
+The web UI and the backend must both be the current version, an older backend silently drops the switch and the list when saving.
 
 `--missed-cleavages` of the script must not be negative; `--min-length` (shortest protein) and `--min-peptide-length` (default 6) exist on the script only. Make sure the engine images exist first (`make engine-images-default`).
 

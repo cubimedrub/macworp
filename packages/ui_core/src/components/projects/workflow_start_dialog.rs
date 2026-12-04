@@ -19,13 +19,15 @@ use crate::{
             ValueSelectParameter,
         },
         workflow_integrations::DynamicParameter,
-        MarkdownHtml, Spinner,
+        MarkdownHtml, OwnerlessBadge, Spinner,
     },
     configuration::Configuration,
     pages::workflow_integrations::edit::DisassambledWorkflowIntegration,
     parameter_arrangement,
     runtime_status::{engine_hint, ExecutionEnvironmentNote},
+    sharing::SharingEnabled,
     storage::IsStorage,
+    workflow_filter::{engines_present, filter_workflows, START_FILTER},
 };
 
 #[derive(Debug, Error)]
@@ -90,9 +92,24 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
     let mut switches: Signal<std::collections::BTreeMap<&'static str, bool>> =
         use_signal(Default::default);
 
+    // Workflow of the project's last run, marked in the list
+    let mut last_run: Signal<Option<i64>> = use_signal(|| None);
+    // Workflow the user just came back from with "Back", kept in view even if the filter hides it
+    let mut previous: Signal<Option<i64>> = use_signal(|| None);
+
     use_effect(move || {
         if *props.is_open.read() {
             selected.set(None);
+            previous.set(None);
+        }
+    });
+
+    // Focus the search field when the list is shown in an open dialog
+    use_effect(move || {
+        if *props.is_open.read() && selected.read().is_none() {
+            let _ = document::eval(
+                "setTimeout(() => document.getElementById('start-workflow-search')?.focus(), 50)",
+            );
         }
     });
 
@@ -151,8 +168,9 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
             .runs()
             .last(&jwt, props.project_id, None)
             .await;
+            let last = last.ok();
+            last_run.set(last.as_ref().map(|l| l.workflow_id));
             let Some(integration) = last
-                .ok()
                 .and_then(|l| integrations.into_iter().find(|i| i.id == l.workflow_id))
                 .filter(|i| engine_hint(i.configuration().engine()).is_none())
             else {
@@ -188,6 +206,12 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
             class: modal_class,
             tabindex: "-1",
             style: modal_style,
+            // Escape closes the dialog from anywhere inside it
+            onkeydown: move |event| {
+                if event.key() == Key::Escape {
+                    props.cancel_callback.call(());
+                }
+            },
             div {
                 class: "modal-dialog modal-dialog-scrollable",
                 // wide enough for sample sheet grids
@@ -229,41 +253,23 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
                             None => rsx! {
                                 match &*workflow_integrations.read() {
                                     Some(Ok(integrations)) => rsx! {
-                                        div {
-                                            class: "list-group",
-                                            for integration in integrations {
-                                                {
-                                                    let hint = engine_hint(integration.configuration().engine());
-                                                    rsx! {
-                                                button {
-                                                    r#type: "button",
-                                                    class: if hint.is_some() { "list-group-item list-group-item-action disabled" } else { "list-group-item list-group-item-action" },
-                                                    disabled: hint.is_some(),
-                                                    title: hint.clone(),
-                                                    onclick: {
-                                                        let integration = integration.clone();
-                                                        move |_| {
-                                                            let integration = integration.clone();
-                                                            spawn(async move {
-                                                                let prefilled = with_history(
-                                                                    storage,
-                                                                    config,
-                                                                    props.project_id,
-                                                                    integration,
-                                                                )
-                                                                .await;
-                                                                selected.set(Some(prefilled));
-                                                            });
-                                                        }
-                                                    },
-                                                    "{integration.name}"
-                                                    if let Some(hint) = &hint {
-                                                        small { class: "d-block text-muted", "{hint}" }
-                                                    }
-                                                }
-                                                    }
-                                                }
-                                            }
+                                        WorkflowList {
+                                            integrations: integrations.clone(),
+                                            last_run: last_run(),
+                                            previous: previous(),
+                                            filter_changed: move |_| previous.set(None),
+                                            pick: move |integration: WorkflowIntegrationResponse| {
+                                                spawn(async move {
+                                                    let prefilled = with_history(
+                                                        storage,
+                                                        config,
+                                                        props.project_id,
+                                                        integration,
+                                                    )
+                                                    .await;
+                                                    selected.set(Some(prefilled));
+                                                });
+                                            },
                                         }
                                     },
                                     Some(Err(err)) => rsx! {
@@ -374,7 +380,16 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
                             button {
                                 r#type: "button",
                                 class: "btn btn-secondary",
-                                onclick: move |_| selected.set(None),
+                                onclick: move |_| {
+                                    // Remembered only when the filter in place hides it, so the list can say why
+                                    let hidden_by_filter = selected
+                                        .read()
+                                        .as_ref()
+                                        .filter(|i| !START_FILTER.read().matches(i.inner()))
+                                        .map(|i| i.inner().id);
+                                    previous.set(hidden_by_filter);
+                                    selected.set(None);
+                                },
                                 Icon { name: IconName::ArrowLeft, class: "me-1" }
                                 "Back"
                             }
@@ -383,7 +398,7 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
                             r#type: "button",
                             class: "btn btn-secondary",
                             onclick: move |_| props.cancel_callback.call(()),
-                            "Close"
+                            "Cancel"
                         }
                         button {
                             r#type: "button",
@@ -558,6 +573,195 @@ fn EngineSwitches(
                 }
             }
             }
+        }
+    }
+}
+
+/// Props of [`WorkflowList`]
+#[derive(Clone, PartialEq, Props)]
+struct WorkflowListProps {
+    /// Every workflow the user may start, unfiltered
+    integrations: Vec<WorkflowIntegrationResponse>,
+    /// Workflow of the project's last run, marked "last run" and outlined
+    last_run: Option<i64>,
+    /// Workflow the user came back from with "Back"; a note names it when the filter hides it
+    /// (not for the last run's workflow, which is merely marked while it matches)
+    previous: Option<i64>,
+    /// Called with the workflow the user picked
+    pick: Callback<WorkflowIntegrationResponse>,
+    /// Called when the user edits the filter, which retires the "hidden by filter" note
+    filter_changed: Callback<()>,
+}
+
+/// The list view of the start dialog: search field, engine chips and one card per workflow that
+/// passes the filter ([`START_FILTER`], remembered for the session). Workflows of an engine that
+/// cannot run here are listed but disabled with the reason.
+///
+/// # Arguments
+/// * `integrations` - every workflow the user may start
+/// * `last_run` - id of the last run's workflow
+/// * `previous` - id of the workflow the user just came back from
+/// * `pick` - the callback receiving the chosen workflow
+/// * `filter_changed` - called whenever the user edits the filter
+#[component]
+fn WorkflowList(props: WorkflowListProps) -> Element {
+    let sharing = SharingEnabled::from_context().is_enabled();
+    let filter = START_FILTER.read().clone();
+    let visible = filter_workflows(&props.integrations, &filter);
+    // The workflow the user just came back from, when the filter hides it. The last run's workflow
+    // is not announced: it is only marked in the list while it matches.
+    let hidden = props
+        .previous
+        .and_then(|id| props.integrations.iter().find(|i| i.id == id))
+        .filter(|item| !filter.matches(item));
+    // Workflows Enter in the search field can pick: only when exactly one is startable
+    let startable: Vec<WorkflowIntegrationResponse> = visible
+        .iter()
+        .filter(|item| engine_hint(item.configuration().engine()).is_none())
+        .map(|item| (*item).clone())
+        .collect();
+    rsx! {
+        // Arrow keys move between the search field and the startable cards
+        div {
+            onkeydown: move |event| {
+                let step = match event.key() {
+                    Key::ArrowDown => 1,
+                    Key::ArrowUp => -1,
+                    _ => return,
+                };
+                event.prevent_default();
+                let _ = document::eval(&format!(
+                    "const items = [...document.querySelectorAll('#start-workflow-search, #start-workflow-list button:not(:disabled)')]; \
+                     const at = items.indexOf(document.activeElement); \
+                     items[Math.min(items.length - 1, Math.max(0, at + ({step})))]?.focus();"
+                ));
+            },
+        input {
+            r#type: "search",
+            id: "start-workflow-search",
+            class: "form-control mb-2",
+            placeholder: "Search name or description…",
+            aria_label: "Search workflows by name or description",
+            autocomplete: "off",
+            value: "{filter.query}",
+            oninput: move |event| {
+                START_FILTER.write().query = event.value();
+                props.filter_changed.call(());
+            },
+            onkeydown: move |event| {
+                if event.key() == Key::Enter && startable.len() == 1 {
+                    props.pick.call(startable[0].clone());
+                }
+            },
+        }
+        div {
+            class: "d-flex flex-wrap gap-2 mb-3",
+            for engine in engines_present(&props.integrations) {
+                {
+                    let active = filter.has_engine(&engine);
+                    let toggled = engine.clone();
+                    rsx! {
+                        button {
+                            key: "{engine}",
+                            r#type: "button",
+                            class: if active { "btn btn-sm rounded-pill btn-primary" } else { "btn btn-sm rounded-pill btn-outline-secondary" },
+                            aria_pressed: "{active}",
+                            onclick: move |_| {
+                                START_FILTER.write().toggle_engine(&toggled);
+                                props.filter_changed.call(());
+                            },
+                            "{engine}"
+                        }
+                    }
+                }
+            }
+        }
+        if props.integrations.is_empty() {
+            p { class: "text-muted text-center my-4", "No workflows available." }
+        } else if visible.is_empty() {
+            div {
+                class: "text-center my-4",
+                p { class: "text-muted", "No workflow matches" }
+                button {
+                    r#type: "button",
+                    class: "btn btn-sm btn-secondary",
+                    onclick: move |_| {
+                        START_FILTER.write().clear();
+                        props.filter_changed.call(());
+                    },
+                    "Clear filters"
+                }
+            }
+        } else {
+            div {
+                id: "start-workflow-list",
+                class: "list-group gap-2",
+                for integration in visible {
+                    {
+                        let hint = engine_hint(integration.configuration().engine());
+                        let is_last = props.last_run == Some(integration.id);
+                        let excerpt = integration.description_excerpt();
+                        let class = format!(
+                            "list-group-item list-group-item-action rounded border {}{}",
+                            if is_last { "border-primary border-2" } else { "" },
+                            if hint.is_some() { " disabled opacity-50" } else { "" },
+                        );
+                        rsx! {
+                            button {
+                                key: "{integration.id}",
+                                r#type: "button",
+                                class,
+                                disabled: hint.is_some(),
+                                title: hint.clone(),
+                                onclick: {
+                                    let integration = integration.clone();
+                                    move |_| props.pick.call(integration.clone())
+                                },
+                                div {
+                                    class: "d-flex justify-content-between",
+                                    strong { "{integration.name}" }
+                                    if is_last {
+                                        small { "last run" }
+                                    }
+                                }
+                                div {
+                                    class: "d-flex align-items-center gap-2",
+                                    span { class: "badge text-bg-primary", "{integration.configuration().engine()}" }
+                                    if sharing {
+                                        if integration.ownerless {
+                                            OwnerlessBadge {}
+                                        } else if !integration.owner_username.is_empty() {
+                                            span { class: "badge text-bg-light", "owner: {integration.owner_username}" }
+                                        }
+                                    }
+                                    if !excerpt.is_empty() {
+                                        small { class: "text-muted text-truncate", "{excerpt}" }
+                                    }
+                                }
+                                if let Some(hint) = &hint {
+                                    small { class: "d-block", "{hint}" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(item) = hidden {
+            div {
+                class: "alert alert-info d-flex align-items-center justify-content-between mt-3 mb-0",
+                span { "Hidden by filter: ", strong { "{item.name}" } }
+                button {
+                    r#type: "button",
+                    class: "btn btn-sm btn-secondary",
+                    onclick: move |_| {
+                        START_FILTER.write().clear();
+                        props.filter_changed.call(());
+                    },
+                    "Show"
+                }
+            }
+        }
         }
     }
 }

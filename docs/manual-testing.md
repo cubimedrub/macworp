@@ -142,5 +142,17 @@ No automated test renders the UI. Put files in a project folder (a run's output 
 4. Paste more than 20 KiB into the description and save: an error is shown, nothing is saved.
 5. Click a link in the description: it opens in a new tab (web) / the system browser (desktop), the app does not navigate.
 
+## Workflow start dialog: search and filter (web and desktop)
+Needs at least five workflows of two engines (the demo workflows plus copies), one with a description containing a unique word, and a project with a finished run.
+1. Open a project and click Start: the dialog opens on the last run's workflow; **Back** shows the list with that workflow outlined and marked "last run". The search field has the focus.
+2. Type part of a name in capitals, then part of a description: the list narrows both times, case does not matter. Typing never shows a "Hidden by filter" note.
+3. Engine chips list only engines that occur. Select one: only its workflows stay; select two: both show; deselect all: everything shows.
+4. Type something that matches nothing: "No workflow matches" with "Clear filters"; the button restores the list and the chips.
+5. Each card shows the engine badge and the first line of the description; with sharing on (web) also the owner badge. A workflow whose engine cannot run here (stop the runtime, or an engine the worker lacks) is half transparent, cannot be clicked and shows the reason.
+6. Keep a query that hides the last run's workflow, close and reopen the dialog, then **Back**: a note "Hidden by filter: <name>" with a "Show" button appears; "Show" clears the filter. Editing the search or a chip removes the note.
+7. The query and chips are still set after closing and reopening the dialog, also on another project; a page reload resets them.
+8. Keyboard: with exactly one startable match, Enter in the search field opens it; with several, Enter does nothing. Arrow Down/Up move between the search field and the cards, Enter on a card opens it, Esc closes the dialog from anywhere (also in the parameter view).
+9. Resume a failed run: no list, no search field, the dialog opens on the run's workflow as before.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

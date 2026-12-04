@@ -155,7 +155,7 @@ pub enum PrefetchResponse {
     },
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorkflowIntegrationResponse {
     pub id: i64,
     pub owner_username: String,

@@ -637,9 +637,10 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         if workflow_integration.read().inner().my_role.is_some_and(|role| role >= Role::Editor) {
                             button {
                                 id: "save-btn",
+                                r#type: "submit",
+                                form: "edit-workflow-form",
                                 class: "btn btn-sm btn-outline-primary me-2",
                                 title: "Save workflow integration",
-                                onclick: move |_| { save_action.call(); },
                                 Icon { name: IconName::Save, class: "me-1" }
                                 "Save"
                             }
@@ -710,26 +711,35 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         }
                     },
                 }
-                div {
-                    class: "input-group mb-3",
-                    span {
-                        class: "input-group-text",
-                        id: "workflow-integration-name",
-                        "Name"
+                // Name and description form one form: Enter in the name saves, like the Save button
+                form {
+                    id: "edit-workflow-form",
+                    onsubmit: move |event| {
+                        event.prevent_default();
+                        if workflow_integration.read().inner().my_role.is_some_and(|role| role >= Role::Editor) {
+                            save_action.call();
+                        }
+                    },
+                    div {
+                        class: "input-group mb-3",
+                        label {
+                            class: "input-group-text",
+                            r#for: "workflow-integration-name",
+                            "Name"
+                        }
+                        input {
+                            r#type: "text",
+                            id: "workflow-integration-name",
+                            class: "form-control",
+                            placeholder: "Workflow integration name",
+                            value: "{workflow_integration.read().inner().name}",
+                            oninput: move |event| workflow_integration.write().inner_mut().name = event.value(),
+                        }
                     }
-                    input {
-                        type: "text",
-                        class: "form-control",
-                        placeholder: "Workflow integration name",
-                        aria_label: "Workflow integration name",
-                        aria_describedby: "workflow-integration-name",
-                        value: "{workflow_integration.read().inner().name}",
-                        oninput: move |event| workflow_integration.write().inner_mut().name = event.value(),
+                    DescriptionField::<S> {
+                        value: workflow_integration.read().inner().description.clone(),
+                        on_change: move |text: String| workflow_integration.write().inner_mut().description = text,
                     }
-                }
-                DescriptionField::<S> {
-                    value: workflow_integration.read().inner().description.clone(),
-                    on_change: move |text: String| workflow_integration.write().inner_mut().description = text,
                 }
                 h2 {
                     "Configuration"

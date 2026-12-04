@@ -34,7 +34,7 @@ pub enum Error {
     // RequestCreation,
     // #[error("Failed to convert JsValue to response")]
     // Response,
-    // #[error("Unable to aquire windows")]
+    // #[error("Unable to acquire windows")]
     // Window,
     #[error("Unable to get `done` value of stream read")]
     MissingStreamDone,

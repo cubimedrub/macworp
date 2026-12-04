@@ -42,13 +42,6 @@ pub fn New<S: IsStorage + 'static, R: IsRouter + 'static>() -> Element {
         Ok::<(), dioxus::CapturedError>(())
     });
 
-    // Enter in any single-line field submits
-    let submit_on_enter = move |event: KeyboardEvent| {
-        if event.code() == Code::Enter && !*is_create_disabled.read() {
-            create_action.call();
-        }
-    };
-
     rsx! {
         h1 { "New user" }
         match create_action.value() {
@@ -57,86 +50,90 @@ pub fn New<S: IsStorage + 'static, R: IsRouter + 'static>() -> Element {
             },
             _ => rsx! {}
         }
-        div {
-            class: "input-group mb-3",
-            span { class: "input-group-text", "Username" }
-            input {
-                r#type: "text",
-                class: "form-control",
-                aria_label: "Username",
-                autocomplete: "off",
-                value: "{username}",
-                oninput: move |event| username.set(event.value()),
-                onkeyup: submit_on_enter,
+        form {
+            onsubmit: move |event| {
+                event.prevent_default();
+                if !*is_create_disabled.read() {
+                    create_action.call();
+                }
+            },
+            div {
+                class: "input-group mb-3",
+                label { class: "input-group-text", r#for: "new-user-username", "Username" }
+                input {
+                    r#type: "text",
+                    class: "form-control",
+                    id: "new-user-username",
+                    autofocus: true,
+                    autocomplete: "off",
+                    value: "{username}",
+                    oninput: move |event| username.set(event.value()),
+                }
             }
-        }
-        div {
-            class: "input-group mb-3",
-            span { class: "input-group-text", "First name" }
-            input {
-                r#type: "text",
-                class: "form-control",
-                aria_label: "First name",
-                value: "{firstname}",
-                oninput: move |event| firstname.set(event.value()),
-                onkeyup: submit_on_enter,
+            div {
+                class: "input-group mb-3",
+                label { class: "input-group-text", r#for: "new-user-firstname", "First name" }
+                input {
+                    r#type: "text",
+                    class: "form-control",
+                    id: "new-user-firstname",
+                    value: "{firstname}",
+                    oninput: move |event| firstname.set(event.value()),
+                }
             }
-        }
-        div {
-            class: "input-group mb-3",
-            span { class: "input-group-text", "Last name" }
-            input {
-                r#type: "text",
-                class: "form-control",
-                aria_label: "Last name",
-                value: "{lastname}",
-                oninput: move |event| lastname.set(event.value()),
-                onkeyup: submit_on_enter,
+            div {
+                class: "input-group mb-3",
+                label { class: "input-group-text", r#for: "new-user-lastname", "Last name" }
+                input {
+                    r#type: "text",
+                    class: "form-control",
+                    id: "new-user-lastname",
+                    value: "{lastname}",
+                    oninput: move |event| lastname.set(event.value()),
+                }
             }
-        }
-        div {
-            class: "input-group mb-3",
-            span { class: "input-group-text", "Email" }
-            input {
-                r#type: "email",
-                class: "form-control",
-                aria_label: "Email",
-                value: "{email}",
-                oninput: move |event| email.set(event.value()),
-                onkeyup: submit_on_enter,
+            div {
+                class: "input-group mb-3",
+                label { class: "input-group-text", r#for: "new-user-email", "Email" }
+                input {
+                    r#type: "email",
+                    class: "form-control",
+                    id: "new-user-email",
+                    value: "{email}",
+                    oninput: move |event| email.set(event.value()),
+                }
             }
-        }
-        div {
-            class: "input-group mb-3",
-            span { class: "input-group-text", "Password" }
-            input {
-                r#type: "password",
-                class: "form-control",
-                aria_label: "Initial password",
-                autocomplete: "new-password",
-                value: "{password}",
-                oninput: move |event| password.set(event.value()),
-                onkeyup: submit_on_enter,
+            div {
+                class: "input-group mb-3",
+                label { class: "input-group-text", r#for: "new-user-password", "Password" }
+                input {
+                    r#type: "password",
+                    class: "form-control",
+                    id: "new-user-password",
+                    autocomplete: "new-password",
+                    value: "{password}",
+                    oninput: move |event| password.set(event.value()),
+                }
             }
-        }
-        div {
-            class: "form-check mb-3",
-            input {
-                r#type: "checkbox",
-                class: "form-check-input",
-                id: "new-user-is-admin",
-                checked: is_admin(),
-                onchange: move |event| is_admin.set(event.checked()),
+            div {
+                class: "form-check mb-3",
+                input {
+                    r#type: "checkbox",
+                    class: "form-check-input",
+                    id: "new-user-is-admin",
+                    checked: is_admin(),
+                    onchange: move |event| is_admin.set(event.checked()),
+                }
+                label { class: "form-check-label", r#for: "new-user-is-admin", "Administrator" }
             }
-            label { class: "form-check-label", r#for: "new-user-is-admin", "Administrator" }
-        }
-        div {
-            class: "d-flex justify-content-end",
-            button {
-                class: "btn btn-primary",
-                disabled: is_create_disabled,
-                onclick: move |_| create_action.call(),
-                "Create"
+            div {
+                class: "d-flex justify-content-end",
+                button {
+                    r#type: "submit",
+                    class: "btn btn-primary",
+                    disabled: is_create_disabled,
+                    "Create"
+                }
             }
         }
     }

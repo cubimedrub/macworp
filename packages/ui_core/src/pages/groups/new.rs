@@ -34,42 +34,46 @@ pub fn New<S: IsStorage + 'static, R: IsRouter + 'static>() -> Element {
             },
             _ => rsx! {}
         }
-        div {
-            class: "input-group mb-3",
-            span { class: "input-group-text", "Name" }
-            input {
-                r#type: "text",
-                class: "form-control",
-                placeholder: "Group name",
-                aria_label: "Group name",
-                value: "{name}",
-                oninput: move |event| name.set(event.value()),
-                // Enter submits; the description is multi-line, so it keeps Enter for line breaks
-                onkeyup: move |event| {
-                    if event.code() == Code::Enter && !*is_create_disabled.read() {
-                        create_action.call();
-                    }
-                },
+        // A form, so Enter in the name submits; the description keeps Enter for line breaks
+        form {
+            onsubmit: move |event| {
+                event.prevent_default();
+                if !*is_create_disabled.read() {
+                    create_action.call();
+                }
+            },
+            div {
+                class: "input-group mb-3",
+                label { class: "input-group-text", r#for: "group-name", "Name" }
+                input {
+                    r#type: "text",
+                    class: "form-control",
+                    placeholder: "Group name",
+                    id: "group-name",
+                    autofocus: true,
+                    value: "{name}",
+                    oninput: move |event| name.set(event.value()),
+                }
             }
-        }
-        div {
-            class: "input-group mb-3",
-            span { class: "input-group-text", "Description" }
-            textarea {
-                class: "form-control",
-                placeholder: "Group description",
-                aria_label: "Group description",
-                value: "{description}",
-                oninput: move |event| description.set(event.value()),
+            div {
+                class: "input-group mb-3",
+                label { class: "input-group-text", r#for: "group-description", "Description" }
+                textarea {
+                    class: "form-control",
+                    placeholder: "Group description",
+                    id: "group-description",
+                    value: "{description}",
+                    oninput: move |event| description.set(event.value()),
+                }
             }
-        }
-        div {
-            class: "d-flex justify-content-end",
-            button {
-                class: "btn btn-primary",
-                disabled: is_create_disabled,
-                onclick: move |_| create_action.call(),
-                "Create"
+            div {
+                class: "d-flex justify-content-end",
+                button {
+                    r#type: "submit",
+                    class: "btn btn-primary",
+                    disabled: is_create_disabled,
+                    "Create"
+                }
             }
         }
     }

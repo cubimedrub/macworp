@@ -240,92 +240,100 @@ pub fn ShareDialog<S: IsStorage + 'static>(props: ShareDialogProps) -> Element {
                             },
                         }
                         h6 { "Add" }
-                        div {
-                            class: "d-flex flex-row align-items-start",
-                            select {
-                                class: "form-select form-select-sm w-auto me-2",
-                                aria_label: "Kind of principal",
-                                onchange: move |evt| target_kind.set(match evt.value().as_str() {
-                                    "group" => TargetKind::Group,
-                                    "public" => TargetKind::Public,
-                                    _ => TargetKind::User,
-                                }),
-                                option { value: "user", "User" }
-                                option { value: "group", "Group" }
-                                option { value: "public", "Everybody" }
-                            }
-                            match target_kind() {
-                                TargetKind::User => rsx! {
-                                    div {
-                                        class: "flex-fill me-2",
-                                        if let Some(user) = picked_user() {
-                                            div {
-                                                class: "form-control form-control-sm d-flex",
-                                                span { class: "flex-fill", "{user.username}" }
-                                                button {
-                                                    class: "btn-close",
-                                                    aria_label: "Clear",
-                                                    onclick: move |_| picked_user.set(None),
+                        // A form: Enter adds once a principal is picked (the Add button is disabled before)
+                        form {
+                            onsubmit: move |event| {
+                                event.prevent_default();
+                                if let Some(principal) = selected_principal() {
+                                    grant(principal, effective_new_role);
+                                    picked_user.set(None);
+                                    user_query.set(String::new());
+                                }
+                            },
+                            div {
+                                class: "d-flex flex-row align-items-start",
+                                select {
+                                    class: "form-select form-select-sm w-auto me-2",
+                                    aria_label: "Kind of principal",
+                                    onchange: move |evt| target_kind.set(match evt.value().as_str() {
+                                        "group" => TargetKind::Group,
+                                        "public" => TargetKind::Public,
+                                        _ => TargetKind::User,
+                                    }),
+                                    option { value: "user", "User" }
+                                    option { value: "group", "Group" }
+                                    option { value: "public", "Everybody" }
+                                }
+                                match target_kind() {
+                                    TargetKind::User => rsx! {
+                                        div {
+                                            class: "flex-fill me-2",
+                                            if let Some(user) = picked_user() {
+                                                div {
+                                                    class: "form-control form-control-sm d-flex",
+                                                    span { class: "flex-fill", "{user.username}" }
+                                                    button {
+                                                        r#type: "button",
+                                                        class: "btn-close",
+                                                        aria_label: "Clear",
+                                                        onclick: move |_| picked_user.set(None),
+                                                    }
                                                 }
-                                            }
-                                        } else {
-                                            input {
-                                                class: "form-control form-control-sm",
-                                                placeholder: "Search username (min. 2 characters)",
-                                                value: "{user_query}",
-                                                oninput: move |evt| user_query.set(evt.value()),
-                                            }
-                                            ul {
-                                                class: "list-group",
-                                                for user in found_users.read().clone().unwrap_or_default() {
-                                                    {
-                                                        let picked = user.clone();
-                                                        rsx! {
-                                                            button {
-                                                                class: "list-group-item list-group-item-action py-1",
-                                                                onclick: move |_| picked_user.set(Some(picked.clone())),
-                                                                "{user.username}"
+                                            } else {
+                                                input {
+                                                    class: "form-control form-control-sm",
+                                                    aria_label: "Search username",
+                                                    placeholder: "Search username (min. 2 characters)",
+                                                    value: "{user_query}",
+                                                    oninput: move |evt| user_query.set(evt.value()),
+                                                }
+                                                ul {
+                                                    class: "list-group",
+                                                    for user in found_users.read().clone().unwrap_or_default() {
+                                                        {
+                                                            let picked = user.clone();
+                                                            rsx! {
+                                                                button {
+                                                                    r#type: "button",
+                                                                    class: "list-group-item list-group-item-action py-1",
+                                                                    onclick: move |_| picked_user.set(Some(picked.clone())),
+                                                                    "{user.username}"
+                                                                }
                                                             }
                                                         }
                                                     }
                                                 }
                                             }
                                         }
-                                    }
-                                },
-                                TargetKind::Group => rsx! {
-                                    select {
-                                        class: "form-select form-select-sm flex-fill me-2",
-                                        aria_label: "Group",
-                                        onchange: move |evt| picked_group.set(evt.value().parse().ok()),
-                                        option { value: "", "Select a group" }
-                                        for group in groups.read().clone().and_then(Result::ok).unwrap_or_default() {
-                                            option { value: "{group.id}", "{group.name}" }
+                                    },
+                                    TargetKind::Group => rsx! {
+                                        select {
+                                            class: "form-select form-select-sm flex-fill me-2",
+                                            aria_label: "Group",
+                                            onchange: move |evt| picked_group.set(evt.value().parse().ok()),
+                                            option { value: "", "Select a group" }
+                                            for group in groups.read().clone().and_then(Result::ok).unwrap_or_default() {
+                                                option { value: "{group.id}", "{group.name}" }
+                                            }
                                         }
-                                    }
-                                },
-                                TargetKind::Public => rsx! { div { class: "flex-fill" } },
-                            }
-                            select {
-                                class: "form-select form-select-sm w-auto me-2",
-                                aria_label: "Role",
-                                value: "{effective_new_role:?}",
-                                onchange: move |evt| new_role.set(role_from_value(&evt.value())),
-                                for role in add_roles {
-                                    option { value: "{role:?}", "{role:?}" }
+                                    },
+                                    TargetKind::Public => rsx! { div { class: "flex-fill" } },
                                 }
-                            }
-                            button {
-                                class: "btn btn-sm btn-primary",
-                                disabled: selected_principal().is_none(),
-                                onclick: move |_| {
-                                    if let Some(principal) = selected_principal() {
-                                        grant(principal, effective_new_role);
-                                        picked_user.set(None);
-                                        user_query.set(String::new());
+                                select {
+                                    class: "form-select form-select-sm w-auto me-2",
+                                    aria_label: "Role",
+                                    value: "{effective_new_role:?}",
+                                    onchange: move |evt| new_role.set(role_from_value(&evt.value())),
+                                    for role in add_roles {
+                                        option { value: "{role:?}", "{role:?}" }
                                     }
-                                },
-                                "Add"
+                                }
+                                button {
+                                    r#type: "submit",
+                                    class: "btn btn-sm btn-primary",
+                                    disabled: selected_principal().is_none(),
+                                    "Add"
+                                }
                             }
                         }
 

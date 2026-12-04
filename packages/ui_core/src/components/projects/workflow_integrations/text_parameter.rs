@@ -40,7 +40,7 @@ pub fn TextParameter<P: IsParameterElement + 'static>(mut props: TextProps) -> E
                         r#type: "text",
                         class: "form-control",
                         placeholder: "Text parameter",
-                        aria_label: "Text taramteter",
+                        aria_label: "Text parameter",
                         aria_describedby: "workflow-integration-configuration-{P::ID_PART}-parameter-{props.parameter_idx}-value",
                         value: "{text_param.value().map(|v| v.to_string()).unwrap_or_default()}",
                         oninput: move |e| {

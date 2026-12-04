@@ -176,8 +176,9 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                             div {
                                 class: "d-flex flex-row",
                                 button {
+                                    r#type: "submit",
+                                    form: "edit-group-form",
                                     class: "btn btn-sm btn-outline-primary me-2",
-                                    onclick: move |_| save(),
                                     Icon { name: IconName::Save, class: "me-1" }
                                     "Save"
                                 }
@@ -191,30 +192,36 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         }
                     }
                     p { class: "text-muted", "Owner: {owner_username}" }
-                    div {
-                        class: "input-group mb-3",
-                        span { class: "input-group-text", "Name" }
-                        input {
-                            r#type: "text",
-                            class: "form-control",
-                            readonly: !is_owner,
-                            value: "{name}",
-                            oninput: move |event| name.set(event.value()),
-                            onkeyup: move |event| {
-                                if is_owner && event.code() == Code::Enter && !name.read().trim().is_empty() {
-                                    save();
-                                }
-                            },
+                    form {
+                        id: "edit-group-form",
+                        onsubmit: move |event| {
+                            event.prevent_default();
+                            if is_owner && !name.read().trim().is_empty() {
+                                save();
+                            }
+                        },
+                        div {
+                            class: "input-group mb-3",
+                            label { class: "input-group-text", r#for: "edit-group-name", "Name" }
+                            input {
+                                r#type: "text",
+                                id: "edit-group-name",
+                                class: "form-control",
+                                readonly: !is_owner,
+                                value: "{name}",
+                                oninput: move |event| name.set(event.value()),
+                            }
                         }
-                    }
-                    div {
-                        class: "input-group mb-3",
-                        span { class: "input-group-text", "Description" }
-                        textarea {
-                            class: "form-control",
-                            readonly: !is_owner,
-                            value: "{description}",
-                            oninput: move |event| description.set(event.value()),
+                        div {
+                            class: "input-group mb-3",
+                            label { class: "input-group-text", r#for: "edit-group-description", "Description" }
+                            textarea {
+                                id: "edit-group-description",
+                                class: "form-control",
+                                readonly: !is_owner,
+                                value: "{description}",
+                                oninput: move |event| description.set(event.value()),
+                            }
                         }
                     }
                     h2 { "Members" }

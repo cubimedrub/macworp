@@ -180,8 +180,9 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         div {
                             class: "d-flex flex-row",
                             button {
+                                r#type: "submit",
+                                form: "edit-user-form",
                                 class: "btn btn-sm btn-outline-primary me-2",
-                                onclick: move |_| save(),
                                 Icon { name: IconName::Save, class: "me-1" }
                                 "Save"
                             }
@@ -204,81 +205,83 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                             }
                         }
                     }
-                    div {
-                        class: "input-group mb-3",
-                        span { class: "input-group-text", "First name" }
-                        input {
-                            r#type: "text",
-                            class: "form-control",
-                            aria_label: "First name",
-                            value: "{firstname}",
-                            oninput: move |event| firstname.set(event.value()),
-                            onkeyup: move |event| {
-                                if event.code() == Code::Enter { save(); }
-                            },
+                    form {
+                        id: "edit-user-form",
+                        onsubmit: move |event| {
+                            event.prevent_default();
+                            save();
+                        },
+                        div {
+                            class: "input-group mb-3",
+                            label { class: "input-group-text", r#for: "edit-user-firstname", "First name" }
+                            input {
+                                r#type: "text",
+                                class: "form-control",
+                                id: "edit-user-firstname",
+                                value: "{firstname}",
+                                oninput: move |event| firstname.set(event.value()),
+                            }
                         }
-                    }
-                    div {
-                        class: "input-group mb-3",
-                        span { class: "input-group-text", "Last name" }
-                        input {
-                            r#type: "text",
-                            class: "form-control",
-                            aria_label: "Last name",
-                            value: "{lastname}",
-                            oninput: move |event| lastname.set(event.value()),
-                            onkeyup: move |event| {
-                                if event.code() == Code::Enter { save(); }
-                            },
+                        div {
+                            class: "input-group mb-3",
+                            label { class: "input-group-text", r#for: "edit-user-lastname", "Last name" }
+                            input {
+                                r#type: "text",
+                                class: "form-control",
+                                id: "edit-user-lastname",
+                                value: "{lastname}",
+                                oninput: move |event| lastname.set(event.value()),
+                            }
                         }
-                    }
-                    div {
-                        class: "input-group mb-3",
-                        span { class: "input-group-text", "Email" }
-                        input {
-                            r#type: "email",
-                            class: "form-control",
-                            aria_label: "Email",
-                            value: "{email}",
-                            oninput: move |event| email.set(event.value()),
-                            onkeyup: move |event| {
-                                if event.code() == Code::Enter { save(); }
-                            },
+                        div {
+                            class: "input-group mb-3",
+                            label { class: "input-group-text", r#for: "edit-user-email", "Email" }
+                            input {
+                                r#type: "email",
+                                class: "form-control",
+                                id: "edit-user-email",
+                                value: "{email}",
+                                oninput: move |event| email.set(event.value()),
+                            }
                         }
-                    }
-                    div {
-                        class: "form-check mb-4",
-                        input {
-                            r#type: "checkbox",
-                            class: "form-check-input",
-                            id: "edit-user-is-admin",
-                            checked: is_admin(),
-                            onchange: move |event| is_admin.set(event.checked()),
+                        div {
+                            class: "form-check mb-4",
+                            input {
+                                r#type: "checkbox",
+                                class: "form-check-input",
+                                id: "edit-user-is-admin",
+                                checked: is_admin(),
+                                onchange: move |event| is_admin.set(event.checked()),
+                            }
+                            label { class: "form-check-label", r#for: "edit-user-is-admin", "Administrator" }
                         }
-                        label { class: "form-check-label", r#for: "edit-user-is-admin", "Administrator" }
                     }
                     h2 { "Reset password" }
-                    div {
-                        class: "input-group mb-3",
-                        input {
-                            r#type: "password",
-                            class: "form-control",
-                            aria_label: "New password",
-                            placeholder: "New password",
-                            autocomplete: "new-password",
-                            value: "{new_password}",
-                            oninput: move |event| new_password.set(event.value()),
-                            onkeyup: move |event| {
-                                if event.code() == Code::Enter && !new_password.read().is_empty() {
-                                    reset_password();
-                                }
-                            },
-                        }
-                        button {
-                            class: "btn btn-outline-primary",
-                            disabled: new_password.read().is_empty(),
-                            onclick: move |_| reset_password(),
-                            "Set password"
+                    form {
+                        onsubmit: move |event| {
+                            event.prevent_default();
+                            if !new_password.read().is_empty() {
+                                reset_password();
+                            }
+                        },
+                        div {
+                            class: "input-group mb-3",
+                            input {
+                                r#type: "password",
+                                class: "form-control",
+                                id: "edit-user-new-password",
+                                aria_label: "New password",
+                                placeholder: "New password",
+                                autocomplete: "new-password",
+                                value: "{new_password}",
+                                oninput: move |event| new_password.set(event.value()),
+                            }
+                            button {
+                                r#type: "submit",
+                                class: "btn btn-outline-primary",
+                                disabled: new_password.read().is_empty(),
+                                "Set password"
+                            }
                         }
                     }
                 }

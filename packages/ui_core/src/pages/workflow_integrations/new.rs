@@ -67,39 +67,42 @@ pub fn New<S: IsStorage + 'static, R: IsRouter + 'static>() -> Element {
             },
             _ => rsx! {}
         }
-        div {
-            class: "input-group mb-3",
-            span {
-                class: "input-group-text",
-                id: "workflow-integration-name",
-                "Name"
-            }
-            input {
-                type: "text",
-                class: "form-control",
-                placeholder: "Workflow integration name",
-                aria_label: "Workflow integration name",
-                aria_describedby: "workflow-integration-name",
-                value: "{workflow_integration_name}",
-                oninput: move |event| workflow_integration_name.set(event.value()),
-                onkeyup: move |event| {
-                    if event.code() == Code::Enter {
-                        create_action.call();
-                    }
+        form {
+            onsubmit: move |event| {
+                event.prevent_default();
+                if !is_create_button_disabled() {
+                    create_action.call();
+                }
+            },
+            div {
+                class: "input-group mb-3",
+                label {
+                    class: "input-group-text",
+                    r#for: "workflow-integration-name",
+                    "Name"
+                }
+                input {
+                    r#type: "text",
+                    id: "workflow-integration-name",
+                    class: "form-control",
+                    placeholder: "Workflow integration name",
+                    autofocus: true,
+                    value: "{workflow_integration_name}",
+                    oninput: move |event| workflow_integration_name.set(event.value()),
                 }
             }
-        }
-        DescriptionField::<S> {
-            value: workflow_integration_description.read().clone(),
-            on_change: move |text: String| workflow_integration_description.set(text),
-        }
-        div {
-            class: "d-flex justify-content-end",
-            button {
-                class: "btn btn-primary",
-                disabled: is_create_button_disabled,
-                onclick: move |_| create_action.call(),
-                "Create"
+            DescriptionField::<S> {
+                value: workflow_integration_description.read().clone(),
+                on_change: move |text: String| workflow_integration_description.set(text),
+            }
+            div {
+                class: "d-flex justify-content-end",
+                button {
+                    r#type: "submit",
+                    class: "btn btn-primary",
+                    disabled: is_create_button_disabled,
+                    "Create"
+                }
             }
         }
     }

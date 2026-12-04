@@ -273,7 +273,7 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                 }
                 select {
                     class: "form-select",
-                    aria_label: "Paramter type to add to {P::ID_PART} parameters",
+                    aria_label: "Parameter type to add to {P::ID_PART} parameters",
                     onchange: move |event| {
                         event.prevent_default();
                         if let Ok(param_type) = event.value().parse::<Parameter>() {

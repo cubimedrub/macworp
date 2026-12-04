@@ -64,57 +64,58 @@ pub fn LocalLogin() -> Element {
             },
             _ => rsx! {}
         }
-        div {
-            class: "input-group mb-3",
-            span {
-                class: "input-group-text",
-                id: "username",
-                "Username"
+        form {
+            onsubmit: move |event| {
+                event.prevent_default();
+                if !is_login_button_disabled() {
+                    login.call();
+                }
+            },
+            div {
+                class: "input-group mb-3",
+                label {
+                    class: "input-group-text",
+                    r#for: "username",
+                    "Username"
+                }
+                input {
+                    r#type: "text",
+                    id: "username",
+                    name: "username",
+                    class: "form-control",
+                    placeholder: "Username",
+                    autocomplete: "username",
+                    autofocus: true,
+                    value: "{username}",
+                    oninput: move |event| username.set(event.value()),
+                }
             }
-            input {
-                type: "text",
-                class: "form-control",
-                placeholder: "Username",
-                aria_label: "Username",
-                aria_describedby: "username",
-                value: "{username}",
-                oninput: move |event| username.set(event.value()),
-                onkeydown: move |e| {
-                    if e.key() == Key::Enter {
-                        login.call();
-                    }
-                },
+            div {
+                class: "input-group mb-3",
+                label {
+                    class: "input-group-text",
+                    r#for: "password",
+                    "Password"
+                }
+                input {
+                    r#type: "password",
+                    id: "password",
+                    name: "password",
+                    class: "form-control",
+                    placeholder: "Password",
+                    autocomplete: "current-password",
+                    value: "{password}",
+                    oninput: move |event| password.set(event.value()),
+                }
             }
-        }
-        div {
-            class: "input-group mb-3",
-            span {
-                class: "input-group-text",
-                id: "password",
-                "Password"
-            }
-            input {
-                type: "password",
-                class: "form-control",
-                placeholder: "Password",
-                aria_label: "Password",
-                aria_describedby: "password",
-                value: "{password}",
-                oninput: move |event| password.set(event.value()),
-                onkeydown: move |e| {
-                    if e.key() == Key::Enter {
-                        login.call();
-                    }
-                },
-            }
-        }
-        div {
-            class: "d-flex justify-content-end",
-            button {
-                class: "btn btn-primary",
-                disabled: is_login_button_disabled,
-                onclick: move |_| login.call(),
-                "Create"
+            div {
+                class: "d-flex justify-content-end",
+                button {
+                    r#type: "submit",
+                    class: "btn btn-primary",
+                    disabled: is_login_button_disabled,
+                    "Log in"
+                }
             }
         }
     }

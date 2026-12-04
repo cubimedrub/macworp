@@ -62,35 +62,38 @@ pub fn New() -> Element {
             },
             _ => rsx! {}
         }
-        div {
-            class: "input-group mb-3",
-            span {
-                class: "input-group-text",
-                id: "project-name",
-                "Name"
+        form {
+            onsubmit: move |event| {
+                event.prevent_default();
+                if !is_create_button_disabled() {
+                    new_project.call();
+                }
+            },
+            div {
+                class: "input-group mb-3",
+                label {
+                    class: "input-group-text",
+                    r#for: "project-name",
+                    "Name"
+                }
+                input {
+                    r#type: "text",
+                    id: "project-name",
+                    class: "form-control",
+                    placeholder: "Project name",
+                    autofocus: true,
+                    value: "{project_name}",
+                    oninput: move |event| project_name.set(event.value()),
+                }
             }
-            input {
-                type: "text",
-                class: "form-control",
-                placeholder: "Project name",
-                aria_label: "Project name",
-                aria_describedby: "project-name",
-                value: "{project_name}",
-                oninput: move |event| project_name.set(event.value()),
-                onkeydown: move |e| {
-                    if e.key() == Key::Enter {
-                        new_project.call();
-                    }
-                },
-            }
-        }
-        div {
-            class: "d-flex justify-content-end",
-            button {
-                class: "btn btn-primary",
-                disabled: is_create_button_disabled,
-                onclick: move |_| new_project.call(),
-                "Create"
+            div {
+                class: "d-flex justify-content-end",
+                button {
+                    r#type: "submit",
+                    class: "btn btn-primary",
+                    disabled: is_create_button_disabled,
+                    "Create"
+                }
             }
         }
     }

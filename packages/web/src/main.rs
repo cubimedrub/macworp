@@ -17,7 +17,7 @@ use crate::{router::Router, storage::Storage};
 
 #[derive(Debug, Error)]
 pub enum Error {
-    #[error("Failed to aquire document window from browser")]
+    #[error("Failed to acquire document window from browser")]
     Window,
     #[error("Failed to get host from the browser location. Without it information the application do not now where to send requests: {0:?}")]
     Host(web_sys::wasm_bindgen::JsValue),

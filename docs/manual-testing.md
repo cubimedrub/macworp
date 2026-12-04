@@ -164,5 +164,17 @@ All dialogs (delete confirmations, Share, Container runtime details, Start/Resum
 6. Delete confirmations (project, workflow, group, user, account) show a **red Delete button**, "Cancel" on the left, and **Enter on the focused Cancel does not delete**.
 7. Small window (below 768px): the dialog is usable, the body scrolls and the footer stays visible (start dialog).
 
+## Forms and Enter (web and desktop)
+Every input group is a real `<form>`: Enter submits, a disabled submit button blocks Enter, and the page never reloads.
+1. **Login (web):** the username field has the focus; Enter in either field logs in; with an empty field Enter does nothing (no request); a password manager offers to fill (autocomplete `username` / `current-password`). The button reads "Log in".
+2. **New project (web, desktop), new group, new user, new workflow:** the first field has the focus on opening; with an empty required field Enter does nothing; with valid input Enter creates and navigates. In the new group and new workflow pages Enter inside the description (multi-line) inserts a line break and does not submit.
+3. **Edit user:** Enter in first name, last name or email saves; the Save button in the header does the same; "Set password" and Enter in the password field set the password only when it is not empty.
+4. **Edit group:** an owner saves with Enter in the name or with Save; a member (read-only form) cannot save with Enter.
+5. **Edit workflow:** Enter in the name or the Save button saves (Editor and Owner); a Viewer saves nothing; the Edit/Preview toggle of the description does not submit anything.
+6. **Share dialog:** Enter in the user search does nothing until a user is picked; then Enter (or "Add") grants; picking a user from the list and clicking the clear (x) button do not add anything.
+7. **New folder (web file browser):** Enter in the name creates the folder; an empty name keeps the button disabled; the name field empties afterwards.
+8. Clicking a label ("Name", "Username", ...) puts the focus in its input.
+9. On the desktop (WebView) repeat steps 2 and 3: Enter submits and nothing reloads.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

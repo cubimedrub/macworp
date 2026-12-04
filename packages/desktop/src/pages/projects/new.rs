@@ -69,57 +69,65 @@ pub fn New() -> Element {
             },
             _ => rsx! {}
         }
-        div {
-            class: "input-group mb-3",
-            span {
-                class: "input-group-text",
-                id: "project-name",
-                "Name"
+        form {
+            onsubmit: move |event| {
+                event.prevent_default();
+                if !is_create_button_disabled() {
+                    new_project.call();
+                }
+            },
+            div {
+                class: "input-group mb-3",
+                label {
+                    class: "input-group-text",
+                    r#for: "project-name",
+                    "Name"
+                }
+                input {
+                    r#type: "text",
+                    id: "project-name",
+                    class: "form-control",
+                    placeholder: "Project name",
+                    autofocus: true,
+                    value: "{project_name}",
+                    oninput: move |event| project_name.set(event.value())
+                }
             }
-            input {
-                type: "text",
-                class: "form-control",
-                placeholder: "Project name",
-                aria_label: "Project name",
-                aria_describedby: "project-name",
-                value: "{project_name}",
-                oninput: move |event| project_name.set(event.value())
+            div {
+                class: "input-group mb-3",
+                span {
+                    class: "input-group-text",
+                    "Project path"
+                }
+                input {
+                    type: "text",
+                    class: "form-control",
+                    id: "project-path-display",
+                    readonly: true,
+                    value: "{project_path_displayable}"
+                }
+                input {
+                    type: "file",
+                    id: "project-path",
+                    class: "visually-hidden w-0",
+                    directory: true,
+                    multiple: false,
+                    onchange: move |event| project_path.set(event.files().first().map(|file| file.path()).unwrap_or_default()),
+                }
+                label {
+                    class: "btn btn-secondary",
+                    for: "project-path",
+                    "browse"
+                }
             }
-        }
-        div {
-            class: "input-group mb-3",
-            span {
-                class: "input-group-text",
-                "Project path"
-            }
-            input {
-                type: "text",
-                class: "form-control",
-                id: "project-path-display",
-                readonly: true,
-                value: "{project_path_displayable}"
-            }
-            input {
-                type: "file",
-                id: "project-path",
-                class: "visually-hidden w-0",
-                directory: true,
-                multiple: false,
-                onchange: move |event| project_path.set(event.files().first().map(|file| file.path()).unwrap_or_default()),
-            }
-            label {
-                class: "btn btn-secondary",
-                for: "project-path",
-                "browse"
-            }
-        }
-        div {
-            class: "d-flex justify-content-end",
-            button {
-                class: "btn btn-primary",
-                disabled: is_create_button_disabled,
-                onclick: move |_| new_project.call(),
-                "Create"
+            div {
+                class: "d-flex justify-content-end",
+                button {
+                    r#type: "submit",
+                    class: "btn btn-primary",
+                    disabled: is_create_button_disabled,
+                    "Create"
+                }
             }
         }
     }

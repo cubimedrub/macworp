@@ -17,7 +17,7 @@ use crate::{
 
 #[derive(Debug, Error)]
 pub enum Error {
-    #[error("Failed to aquire document window from browser")]
+    #[error("Failed to acquire document window from browser")]
     Window,
     #[error("Failed to prevent default file drop handling for the window")]
     PreventWindowFileDropHandlingFailed,

@@ -92,32 +92,34 @@ impl IsFileBrowser for FileBrowser {
                 class: "row",
                 div {
                     class: "col col-md-6 offset-md-6 col-lg-4 offset-lg-8 col-xl-2 offset-xl-10 d-flex justify-content-end",
-                    div {
-                        class: "input-group mb-3",
-                        input {
-                            r#type: "text",
-                            class: "form-control",
-                            placeholder: "Name for new folder",
-                            aria_label: "Name for new folder",
-                            aria_describedby: "folder-create-button",
-                            disabled: is_creating_folder,
-                            onchange: move |evt| folder_name.set(evt.value()),
-                            onkeyup: move |event| {
-                                if event.code() == Code::Enter {
-                                    create_folder_action.call();
-                                }
-                            },
-                            value: "{folder_name}"
-
-                        }
-                        button {
-                            class: "btn btn-outline-secondary",
-                            r#type: "button",
-                            id: "folder-create-button",
-                            title: "Create folder",
-                            onclick: move |_| create_folder_action.call(),
-                            Icon { name: IconName::FolderPlus, class: "me-1" }
-                            "create"
+                    form {
+                        class: "w-100",
+                        onsubmit: move |event| {
+                            event.prevent_default();
+                            if !folder_name.read().trim().is_empty() && !is_creating_folder() {
+                                create_folder_action.call();
+                            }
+                        },
+                        div {
+                            class: "input-group mb-3",
+                            input {
+                                r#type: "text",
+                                class: "form-control",
+                                placeholder: "Name for new folder",
+                                aria_label: "Name for new folder",
+                                disabled: is_creating_folder,
+                                oninput: move |evt| folder_name.set(evt.value()),
+                                value: "{folder_name}",
+                            }
+                            button {
+                                class: "btn btn-outline-secondary",
+                                r#type: "submit",
+                                id: "folder-create-button",
+                                title: "Create folder",
+                                disabled: is_creating_folder() || folder_name.read().trim().is_empty(),
+                                Icon { name: IconName::FolderPlus, class: "me-1" }
+                                "create"
+                            }
                         }
                     }
                 }

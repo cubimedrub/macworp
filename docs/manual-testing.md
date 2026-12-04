@@ -230,5 +230,10 @@ One wording and look: every failed action shows a red alert "Failed to <what you
 3. Open the start dialog of the workflow (as another user it is shared with): "Questions about this workflow: <name>, <address>" with a mail link that opens the mail program.
 4. Export and import the workflow: the contact is kept.
 
+## Copy a workflow (web and desktop)
+1. As a user with only the Viewer role on a shared workflow press Copy on its page: the page of "<name> (copy)" opens (not the original), you are its Owner, it is not shared, and it is editable.
+2. Change the copy and save; the original is unchanged. Delete the copy; the original stays.
+3. Web, local workflow: the copy shows the placeholder location and has no files: upload the zip again. Desktop: the copy points to the same folder.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

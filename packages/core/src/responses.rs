@@ -174,7 +174,7 @@ pub struct WorkflowIntegrationResponse {
     pub my_role: Option<Role>,
 }
 
-/// Result of importing an exported workflow
+/// Result of importing an exported workflow or copying a workflow
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ImportedWorkflowResponse {
     /// The new, private workflow

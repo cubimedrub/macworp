@@ -1944,6 +1944,35 @@ impl<'a> WorkflowIntegrationClient<'a> {
             .map_err(Error::Request)
     }
 
+    /// Creates a private copy of a workflow the user can see; the copy is owned by the user.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `id` - Id of the workflow to copy
+    /// * `name` - Name of the copy, `None` for `<name> (copy)`
+    pub async fn copy(
+        &self,
+        jwt: &str,
+        id: i64,
+        name: Option<String>,
+    ) -> Result<macworp_core::responses::ImportedWorkflowResponse, Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            WorkflowIntegrationsRouting::controller_path(),
+            WorkflowIntegrationsRouting::COPY_PATH.replace("{id}", &id.to_string())
+        );
+        let request = reqwest::Client::new()
+            .post(&url)
+            .json(&macworp_core::requests::CopyWorkflowIntegrationRequest { name });
+        self.base_client
+            .send_authenticated(request, jwt, "copy workflow")
+            .await?
+            .json()
+            .await
+            .map_err(Error::Request)
+    }
+
     pub async fn delete(&self, jwt: &str, id: i64) -> Result<bool, Error> {
         let url = format!(
             "{}{}{}",

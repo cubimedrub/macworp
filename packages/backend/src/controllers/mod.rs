@@ -65,6 +65,10 @@ mod workflow_schemas_http_tests;
 #[cfg(all(test, feature = "integration"))]
 mod workflow_description_http_tests;
 
+/// HTTP-level tests of copying a workflow
+#[cfg(all(test, feature = "integration"))]
+mod workflow_copy_http_tests;
+
 /// HTTP-level tests of workflow export and import
 #[cfg(all(test, feature = "integration"))]
 mod workflow_exchange_http_tests;

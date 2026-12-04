@@ -12,7 +12,8 @@ use futures_util::StreamExt;
 use macworp_core::{
     entities::Role,
     requests::{
-        NewWorkflowIntegrationRequest, PreviewDescriptionRequest, UpdateWorkflowIntegrationRequest,
+        CopyWorkflowIntegrationRequest, NewWorkflowIntegrationRequest, PreviewDescriptionRequest,
+        UpdateWorkflowIntegrationRequest,
     },
     responses::{
         DescriptionPreviewResponse, ImportedWorkflowResponse, WorkflowIntegrationResponse,
@@ -154,6 +155,7 @@ impl WorkflowIntegrationsController {
                 post(Self::preview_description),
             )
             .route(WorkflowIntegrationsRouting::EXPORT_PATH, get(Self::export))
+            .route(WorkflowIntegrationsRouting::COPY_PATH, post(Self::copy))
             .route(
                 WorkflowIntegrationsRouting::IMPORT_PATH,
                 // One byte more than accepted, so `ExportedWorkflow::from_json` answers
@@ -215,12 +217,82 @@ impl WorkflowIntegrationsController {
             return Err(Error::LocalWorkflowsForbidden);
         }
         let needs_location = exported.needs_location();
+        Self::create_private(
+            &state,
+            &user,
+            exported.name,
+            exported.description,
+            exported.configuration,
+            needs_location,
+        )
+        .await
+    }
 
+    /// Creates a copy of a workflow (any role that can see it, so shared and public workflows can
+    /// be forked into an own editable one). The copy is private, owned by the caller and has no
+    /// link to the original; no shares are copied.
+    ///
+    /// A local source needs the permission to create local workflows. On a server the copy must
+    /// not point at the original's uploaded files, so it gets the placeholder location and
+    /// `needs_location` is set (the files are uploaded again); on the desktop the folder is kept.
+    async fn copy(
+        State(state): State<Arc<AppState>>,
+        Authorized {
+            model: original,
+            user,
+            ..
+        }: Authorized<WorkflowIntegration, Viewer>,
+        payload: Option<Json<CopyWorkflowIntegrationRequest>>,
+    ) -> Result<Json<ImportedWorkflowResponse>, Error> {
+        let name = payload
+            .and_then(|Json(request)| request.name)
+            .unwrap_or_else(|| format!("{} (copy)", original.name));
+        if name.trim().is_empty() {
+            return Err(Error::InvalidPattern("The workflow needs a name".into()));
+        }
+        let mut configuration = original.configuration.clone();
+        let is_local = configuration.source().is_local();
+        if is_local && !state.may_create_local_workflows(&user) {
+            return Err(Error::LocalWorkflowsForbidden);
+        }
+        let needs_location = is_local && !state.config().allow_local_paths();
+        if needs_location {
+            configuration = ExportedWorkflow::export(&name, &original.description, &configuration)
+                .configuration;
+        }
+        Self::create_private(
+            &state,
+            &user,
+            name,
+            original.description.clone(),
+            configuration,
+            needs_location,
+        )
+        .await
+    }
+
+    /// Stores a new workflow owned by `user` and shared with nobody.
+    ///
+    /// # Arguments
+    /// * `state` - backend state
+    /// * `user` - the creator, who gets the Owner role
+    /// * `name` - name of the workflow
+    /// * `description` - description (Markdown)
+    /// * `configuration` - already validated configuration
+    /// * `needs_location` - passed on to the response
+    async fn create_private(
+        state: &AppState,
+        user: &User,
+        name: String,
+        description: String,
+        configuration: WorkflowConfiguration,
+        needs_location: bool,
+    ) -> Result<Json<ImportedWorkflowResponse>, Error> {
         let new_workflow_integration = ActiveWorkflowIntegration::builder()
-            .set_name(exported.name)
-            .set_description(exported.description)
+            .set_name(name)
+            .set_description(description)
             .set_owner_id(user.id)
-            .set_configuration(exported.configuration);
+            .set_configuration(configuration);
         let transaction = state.db().begin().await?;
         let workflow_integration: WorkflowIntegration =
             new_workflow_integration.insert(&transaction).await?.into();

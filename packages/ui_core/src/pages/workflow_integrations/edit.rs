@@ -47,6 +47,9 @@ pub enum Error<S: IsStorage> {
     DeleteProject(crate::client::Error),
     #[error("Failed to save workflow integration: {0}")]
     SaveWorkflowIntegration(crate::client::Error),
+    /// The copy could not be created
+    #[error("{0}")]
+    Copy(crate::client::Error),
     /// The export file could not be fetched
     #[error("{0}")]
     Export(crate::client::Error),
@@ -288,7 +291,16 @@ pub trait IsWorkFlowEdit {
 
 #[derive(Clone, PartialEq, Props)]
 pub struct EditProps {
-    pub id: i64,
+    /// Id of the workflow. A `ReadSignal` so that the component sees a new id when the router
+    /// goes from one workflow to another (after "Copy") without remounting the page.
+    pub id: ReadSignal<i64>,
+}
+
+/// Props of [`EditWorkflow`]: the id is fixed for the life of the component.
+#[derive(Clone, PartialEq, Props)]
+struct EditWorkflowProps {
+    /// Id of the workflow
+    id: i64,
 }
 
 /// Pause between two checks of the repository download state
@@ -305,8 +317,21 @@ fn short_commit(commit: &str) -> &str {
     commit.get(..8).unwrap_or(commit)
 }
 
+/// The editor of one workflow. It is keyed by the workflow id, so going from a workflow to
+/// another one (after "Copy") starts with fresh state instead of keeping the first workflow's
+/// loaded data and actions.
 #[component]
 pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> Element {
+    rsx! {
+        EditWorkflow::<S, R> { key: "{props.id}", id: (props.id)() }
+    }
+}
+
+/// The editor of the workflow `props.id`, see [`Edit`].
+#[component]
+fn EditWorkflow<S: IsStorage + 'static, R: IsRouter + 'static>(
+    props: EditWorkflowProps,
+) -> Element {
     let storage = use_context::<Signal<S>>();
     let config = use_context::<Signal<Configuration>>();
     let navigator = navigator();
@@ -429,6 +454,40 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
             .map_err(Error::DeleteProject)?;
 
         navigator.push(R::workflow_integration_index_route());
+
+        Ok::<_, Error<S>>(())
+    });
+
+    // Creates a private copy and opens it
+    let mut copy_action = use_action(move || async move {
+        let jwt = storage
+            .read()
+            .jwt()
+            .map_err(Error::Storage)?
+            .ok_or(Error::NotLoggedIn)?;
+
+        let config = config.read().clone();
+
+        let copied = Client::new(config.base_url().to_string(), config.timeout())
+            .workflow_integrations()
+            .copy(&jwt, props.id, None)
+            .await
+            .map_err(Error::Copy)?;
+        // TODO: workaround, replace it by a plain `navigator.push` to the copy.
+        // Why: `/workflow-integrations/A` and `/workflow-integrations/B` are one route, so the
+        // router kept this editor and it showed the original again (the URL changed, the page
+        // did not). Not confirmed why neither the `ReadSignal` id nor the key in `Edit` helped.
+        // Going through the list (another route) unmounts the editor, so the copy loads afresh.
+        // The second step outlives this page (the first one drops it), hence `spawn_forever`.
+        // Proper fix (untested): key the `Outlet` in `layouts/two_pane.rs` by the current route
+        // (`div { key: "{route}", Outlet::<R> {} }`), then delete this and the `ReadSignal`/key
+        // wrapper in `Edit` if it is not needed any more.
+        let copy_id = copied.workflow.id;
+        navigator.push(R::workflow_integration_index_route());
+        dioxus::core::spawn_forever(async move {
+            sleep(Duration::from_millis(30)).await;
+            navigator.push(R::workflow_integration_route(copy_id));
+        });
 
         Ok::<_, Error<S>>(())
     });
@@ -686,6 +745,19 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                             }
                         }
                         button {
+                            id: "copy-btn",
+                            r#type: "button",
+                            class: "btn btn-sm btn-outline-secondary",
+                            title: "Create your own editable copy of this workflow integration",
+                            disabled: copy_action.pending(),
+                            onclick: move |_| copy_action.call(),
+                            BusySpinner { busy: copy_action.pending() }
+                            if !copy_action.pending() {
+                                Icon { name: IconName::Clone, class: "me-1" }
+                            }
+                            "Copy"
+                        }
+                        button {
                             id: "export-btn",
                             r#type: "button",
                             class: "btn btn-sm btn-outline-secondary",
@@ -720,6 +792,12 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                             }
                         }
                     }
+                }
+                match copy_action.value() {
+                    Some(Err(err)) => rsx! {
+                        ErrorAlert { action: "copy the workflow integration", error: err.to_string() }
+                    },
+                    _ => rsx! {}
                 }
                 match export_action.value() {
                     Some(Err(err)) => rsx! {

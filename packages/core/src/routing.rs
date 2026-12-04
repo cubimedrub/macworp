@@ -188,6 +188,9 @@ impl WorkflowIntegrationsRouting {
     /// POST (any signed-in user): creates a private workflow from the JSON file in the request
     /// body, answers with `ImportedWorkflowResponse`
     pub const IMPORT_PATH: &str = "/import";
+    /// POST (Viewer): creates a private copy owned by the caller (`CopyWorkflowIntegrationRequest`
+    /// body), answers with `ImportedWorkflowResponse`
+    pub const COPY_PATH: &str = "/copy/{id}";
 }
 
 impl IsRouting for WorkflowIntegrationsRouting {

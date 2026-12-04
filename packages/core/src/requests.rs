@@ -43,6 +43,14 @@ pub struct ProjectPathDeletionRequest {
     pub path: PathBuf,
 }
 
+/// Request to copy a workflow integration into a new private one
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct CopyWorkflowIntegrationRequest {
+    /// Name of the copy; `None` (or absent) gives `<name> (copy)`
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct NewWorkflowIntegrationRequest {
     /// Name of the new integration

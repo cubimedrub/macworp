@@ -12,6 +12,7 @@ Everything a workflow author needs to know to integrate a workflow into MAcWorP.
 6. [Several plots in one folder](#several-plots-in-one-folder)
 7. [Exporting and importing a workflow](#exporting-and-importing-a-workflow)
 8. [Contact for questions](#contact-for-questions)
+9. [Copying a workflow](#copying-a-workflow)
 7. [Errors and logs](#errors-and-logs) (*to be written*)
 8. [Images that already exist on the worker (no image pull)](#images-that-already-exist-on-the-worker-no-image-pull)
 
@@ -209,4 +210,8 @@ Import treats the file as untrusted: at most 256 KiB, `format_version` must be `
 ## Contact for questions
 
 Enter a contact name (person or institute, optional) and an e-mail address in the editor. Users see them in the start dialog with a mail link, so they know whom to ask. MAcWorP never sends mail to the address. It is personal data shown to everyone who can see the workflow and part of the exported file: prefer a functional address of your group or institute. The address must be one plain address (`name@domain.tld`, no display name, ASCII domain). Exports and imports keep both fields.
+
+## Copying a workflow
+
+**Copy** (workflow page, any role that can see the workflow, so shared and public workflows too) creates your own private, editable workflow named `<name> (copy)`: the whole configuration, no shares, no link to the original. On a server a local workflow is copied without its files (the copy gets the placeholder location, upload the archive again); on the desktop the folder is kept.
 

@@ -182,6 +182,12 @@ impl WorkflowIntegrationsRouting {
     /// POST (any signed-in user): renders a Markdown description (`PreviewDescriptionRequest`) to
     /// sanitized HTML (`DescriptionPreviewResponse`) for the editor's preview
     pub const PREVIEW_DESCRIPTION_PATH: &str = "/preview-description";
+    /// GET (Viewer): the workflow as a JSON file (`exchange::ExportedWorkflow`), sent as an
+    /// attachment
+    pub const EXPORT_PATH: &str = "/export/{id}";
+    /// POST (any signed-in user): creates a private workflow from the JSON file in the request
+    /// body, answers with `ImportedWorkflowResponse`
+    pub const IMPORT_PATH: &str = "/import";
 }
 
 impl IsRouting for WorkflowIntegrationsRouting {

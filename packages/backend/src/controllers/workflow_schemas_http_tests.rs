@@ -35,6 +35,11 @@ fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
 /// * `source` - Source to store, the rest of the configuration is the default
 fn update_body(source: Source) -> Value {
     let mut configuration = WorkflowConfiguration::default();
+    if source.is_image() {
+        // Saving checks that the engine can run the source
+        *configuration.engine_mut() =
+            macworp_core::workflow_configuration::engine::Engine::Container;
+    }
     *configuration.source_mut() = source;
     json!({"name": "w", "description": "", "configuration": configuration})
 }

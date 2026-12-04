@@ -217,5 +217,12 @@ One wording and look: every failed action shows a red alert "Failed to <what you
 4. Snakemake: list `mytool:1` under "Images on the worker", run: the log shows "Converting image mytool:1 ..."; list a missing name: the run fails with "Cannot read image".
 5. Set the image limit to 1 and run two other workflows: `mytool:1` is not removed by the clean-up.
 
+## Export and import of workflows (web and desktop)
+1. Open a remote (or nf-core) workflow, press Export: web downloads `<name>.macworp-wf-integration.json`, desktop opens the save dialog. The file is JSON with `format_version`, no owner, id or share.
+2. On the workflow list press Import and pick the file (as another user, or after deleting the original): the list shows "Imported <name>. It is private to you." and the new workflow equals the original (parameters, engine options, source).
+3. Export a local workflow: the file has the placeholder `my-workflow` as location, not your folder. Import it: the note says to choose the folder; open it, choose the folder (desktop) or upload the zip (web) and run it.
+4. Edit the file: set `format_version` to 2, add a key `"owner": 1`, or put `../../x` as script: each import is refused with a message and nothing is added to the list. A file over 256 KiB is refused.
+5. Cancel the desktop save dialog: no error is shown.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

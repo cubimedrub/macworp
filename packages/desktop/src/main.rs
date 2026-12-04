@@ -495,6 +495,25 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
         .with_context(storage)
         .with_context(runtime_status)
         .with_context(settings)
+        .with_context(macworp_ui_core::file_saver::FileSaver::new(
+            |file_name, text| {
+                Box::pin(async move {
+                    let Some(file) = rfd::AsyncFileDialog::new()
+                        .set_title("Save workflow")
+                        .set_file_name(file_name)
+                        .add_filter("JSON", &["json"])
+                        .save_file()
+                        .await
+                    else {
+                        return Ok(false);
+                    };
+                    tokio::fs::write(file.path(), text)
+                        .await
+                        .map(|()| true)
+                        .map_err(|error| error.to_string())
+                })
+            },
+        ))
         .with_context(macworp_ui_core::local_workflow::LocalFolderPicker::new(
             |start| {
                 Box::pin(async move {

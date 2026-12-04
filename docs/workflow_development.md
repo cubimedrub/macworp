@@ -10,6 +10,7 @@ Everything a workflow author needs to know to integrate a workflow into MAcWorP.
 4. [Result files and previews](#result-files-and-previews)
 5. [Plotly result files](#plotly-result-files)
 6. [Several plots in one folder](#several-plots-in-one-folder)
+7. [Exporting and importing a workflow](#exporting-and-importing-a-workflow)
 7. [Errors and logs](#errors-and-logs) (*to be written*)
 8. [Images that already exist on the worker (no image pull)](#images-that-already-exist-on-the-worker-no-image-pull)
 
@@ -186,3 +187,21 @@ You are responsible for the image on every worker that may run the workflow:
 * Nothing guarantees the same image between runs; use `name@sha256:...` to pin it.
 * Workers do not report which images they hold, so a run can be claimed by a worker without the image. Use it on the desktop or with a single worker for now.
 * Snakemake's Apptainer cannot see the runtime's images: list the names under **Images on the worker** and MAcWorP copies them into the image cache before the run.
+
+## Exporting and importing a workflow
+
+**Export** (button on the workflow page, any role that can see the workflow) saves the workflow as `<workflow name>.macworp-wf-integration.json` (characters that file systems reject become `_`); **Import** (workflow list) creates a new, private workflow from such a file, owned by the importer. The file is JSON, the same shape as the stored configuration:
+
+```json
+{
+  "format_version": 1,
+  "name": "My pipeline",
+  "description": "Markdown",
+  "configuration": { "engine": "Nextflow", "source": { "Remote": { "url": "...", "version": "v1.0", "script": null } }, "...": "..." }
+}
+```
+
+What is **not** in the file: id, owner, shares, runs, the folder of a local workflow (the importer picks it; the script path inside the folder stays) and `Path` parameter defaults that are absolute or leave the project. Pin remote workflows to a tag or commit before exporting, an unpinned branch exports as it is.
+
+Import treats the file as untrusted: at most 256 KiB, `format_version` must be `1`, unknown keys at the top level and in `configuration` are rejected, and the same checks as in the editor apply (parameter and engine option names, image rules, script paths inside the workflow, engine and source combination). A local source is only accepted from users who may create local workflows. Nothing in the file is run or fetched while importing.
+

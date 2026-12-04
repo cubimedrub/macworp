@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use axum::{
     Json, Router,
-    extract::{Query, Request, State},
-    http::StatusCode,
+    body::Bytes,
+    extract::{DefaultBodyLimit, Query, Request, State},
+    http::{StatusCode, header},
     response::IntoResponse,
     routing::{get, post},
 };
@@ -13,8 +14,14 @@ use macworp_core::{
     requests::{
         NewWorkflowIntegrationRequest, PreviewDescriptionRequest, UpdateWorkflowIntegrationRequest,
     },
-    responses::{DescriptionPreviewResponse, WorkflowIntegrationResponse},
+    responses::{
+        DescriptionPreviewResponse, ImportedWorkflowResponse, WorkflowIntegrationResponse,
+    },
     routing::WorkflowIntegrationsRouting,
+    workflow_configuration::{
+        WorkflowConfiguration,
+        exchange::{self, ExportedWorkflow, ImportError},
+    },
 };
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, EntityTrait, ModelTrait, QueryFilter, TransactionTrait,
@@ -62,6 +69,9 @@ pub enum Error {
     /// The description is longer than `markdown::MAX_DESCRIPTION_BYTES`, 400
     #[error("The description is longer than {0} bytes")]
     DescriptionTooLong(usize),
+    /// The imported file was rejected (not a valid export), 400; too large, 413
+    #[error(transparent)]
+    Import(#[from] ImportError),
     /// The blocking cache task failed
     #[error("Reading the workflow schemas failed")]
     SourceTask,
@@ -85,7 +95,10 @@ impl IntoResponse for Error {
                 (StatusCode::FORBIDDEN, self.to_string()).into_response()
             }
             Error::NotLocalSource => (StatusCode::CONFLICT, self.to_string()).into_response(),
-            Error::InvalidPattern(_) | Error::DescriptionTooLong(_) => {
+            Error::Import(ImportError::TooLarge) => {
+                (StatusCode::PAYLOAD_TOO_LARGE, self.to_string()).into_response()
+            }
+            Error::Import(_) | Error::InvalidPattern(_) | Error::DescriptionTooLong(_) => {
                 (StatusCode::BAD_REQUEST, self.to_string()).into_response()
             }
             Error::Source(crate::workflow_repository_cache::Error::Fetch { .. }) => {
@@ -140,7 +153,124 @@ impl WorkflowIntegrationsController {
                 WorkflowIntegrationsRouting::PREVIEW_DESCRIPTION_PATH,
                 post(Self::preview_description),
             )
+            .route(WorkflowIntegrationsRouting::EXPORT_PATH, get(Self::export))
+            .route(
+                WorkflowIntegrationsRouting::IMPORT_PATH,
+                // One byte more than accepted, so `ExportedWorkflow::from_json` answers
+                // with its own message instead of a bare body-limit error
+                post(Self::import).layer(DefaultBodyLimit::max(exchange::MAX_FILE_BYTES + 1)),
+            )
             .with_state(state)
+    }
+
+    /// Sends the workflow as an export file (Viewer): name, description and the configuration
+    /// without machine-specific values, see `ExportedWorkflow::export`.
+    async fn export(
+        Authorized {
+            model: workflow_integration,
+            ..
+        }: Authorized<WorkflowIntegration, Viewer>,
+    ) -> impl IntoResponse {
+        let exported = ExportedWorkflow::export(
+            &workflow_integration.name,
+            &workflow_integration.description,
+            &workflow_integration.configuration,
+        );
+        (
+            [
+                (header::CONTENT_TYPE, "application/json".to_string()),
+                (
+                    header::CONTENT_DISPOSITION,
+                    // Header values are ASCII; the client names the file from the content
+                    format!(
+                        "attachment; filename=\"{}\"",
+                        exported.file_name().replace(|c: char| !c.is_ascii(), "_")
+                    ),
+                ),
+            ],
+            exported.to_json(),
+        )
+    }
+
+    /// Creates a private workflow from an export file. The file is untrusted: it passes the
+    /// same checks as a saved workflow, a local source is only accepted from users who may
+    /// create local workflows, nothing in it is fetched or run here (a remote source is
+    /// fetched when the workflow is first used or saved).
+    ///
+    /// The creator gets the Owner role, nothing is shared. A local source keeps the placeholder
+    /// location, `needs_location` tells the client to ask for the folder.
+    async fn import(
+        State(state): State<Arc<AppState>>,
+        RequireUser(user): RequireUser,
+        body: Bytes,
+    ) -> Result<Json<ImportedWorkflowResponse>, Error> {
+        let exported = ExportedWorkflow::from_json(&body)?;
+        if exported.name.trim().is_empty() {
+            return Err(Error::InvalidPattern("The workflow has no name".into()));
+        }
+        check_description_length(&exported.description)?;
+        Self::validate_configuration(&exported.configuration)?;
+        if exported.configuration.source().is_local() && !state.may_create_local_workflows(&user) {
+            return Err(Error::LocalWorkflowsForbidden);
+        }
+        let needs_location = exported.needs_location();
+
+        let new_workflow_integration = ActiveWorkflowIntegration::builder()
+            .set_name(exported.name)
+            .set_description(exported.description)
+            .set_owner_id(user.id)
+            .set_configuration(exported.configuration);
+        let transaction = state.db().begin().await?;
+        let workflow_integration: WorkflowIntegration =
+            new_workflow_integration.insert(&transaction).await?.into();
+        WorkflowIntegration::shares(&transaction, workflow_integration.id)
+            .grant(Principal::User(user.id), Role::Owner)
+            .await?;
+        transaction.commit().await?;
+
+        let mut workflow = WorkflowIntegrationResponse::from(workflow_integration);
+        workflow.owner_username = user.username.clone();
+        workflow.my_role = Some(Role::Owner);
+        Ok(Json(ImportedWorkflowResponse {
+            workflow,
+            needs_location,
+        }))
+    }
+
+    /// The checks every stored configuration passes, on save and on import.
+    ///
+    /// # Arguments
+    /// * `configuration` - the configuration a client sent or a file contained
+    fn validate_configuration(configuration: &WorkflowConfiguration) -> Result<(), Error> {
+        configuration
+            .validate_path_patterns()
+            .map_err(Error::InvalidPattern)?;
+        configuration
+            .validate_engine_version()
+            .map_err(Error::InvalidPattern)?;
+        configuration
+            .validate_engine_parameters()
+            .map_err(|error| Error::InvalidPattern(error.to_string()))?;
+        configuration
+            .validate_images()
+            .map_err(|error| Error::InvalidPattern(error.to_string()))?;
+        configuration
+            .validate_parameter_names()
+            .map_err(Error::InvalidPattern)?;
+        configuration
+            .validate_script_path()
+            .map_err(Error::InvalidPattern)?;
+        if !configuration
+            .source()
+            .is_supported_by(configuration.engine())
+        {
+            return Err(Error::InvalidPattern(format!(
+                "The {} engine cannot run a {} source",
+                configuration.engine(),
+                configuration.source()
+            )));
+        }
+        Ok(())
     }
 
     /// Renders a Markdown description for the editor's preview. Needs a signed-in user only: the
@@ -468,22 +598,7 @@ impl WorkflowIntegrationsController {
     ) -> Result<Json<WorkflowIntegrationResponse>, Error> {
         use macworp_core::workflow_configuration::source::Source;
         check_description_length(&payload.description)?;
-        payload
-            .configuration
-            .validate_path_patterns()
-            .map_err(Error::InvalidPattern)?;
-        payload
-            .configuration
-            .validate_engine_version()
-            .map_err(Error::InvalidPattern)?;
-        payload
-            .configuration
-            .validate_engine_parameters()
-            .map_err(|error| Error::InvalidPattern(error.to_string()))?;
-        payload
-            .configuration
-            .validate_images()
-            .map_err(|error| Error::InvalidPattern(error.to_string()))?;
+        Self::validate_configuration(&payload.configuration)?;
         // Switching a workflow to a local source is creating a local workflow
         let becomes_local = matches!(payload.configuration.source(), Source::Local(_))
             && !matches!(

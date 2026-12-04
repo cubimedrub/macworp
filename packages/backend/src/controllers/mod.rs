@@ -65,6 +65,10 @@ mod workflow_schemas_http_tests;
 #[cfg(all(test, feature = "integration"))]
 mod workflow_description_http_tests;
 
+/// HTTP-level tests of workflow export and import
+#[cfg(all(test, feature = "integration"))]
+mod workflow_exchange_http_tests;
+
 /// HTTP-level tests of the nf-core index endpoints
 #[cfg(all(test, feature = "integration"))]
 mod nf_core_http_tests;

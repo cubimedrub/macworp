@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 pub mod engine;
 /// Allowlist of the engine parameters a workflow may set, with value rules
 pub mod engine_parameters;
+/// Export and import of a workflow as a JSON file
+pub mod exchange;
 /// Images built from the workflow's own build files
 pub mod images;
 /// Workflow parameters types
@@ -263,6 +265,41 @@ impl WorkflowConfiguration {
 
     pub fn fixed_parameters_mut(&mut self) -> &mut Vec<parameters::Parameter> {
         &mut self.fixed_parameters
+    }
+
+    /// Checks the names of all parameters (fixed, dynamic and engine): they end up in command
+    /// line flags, so they must not form another flag (see `render`). Run on save and import,
+    /// not only when a run is rendered.
+    pub fn validate_parameter_names(&self) -> Result<(), String> {
+        let names = self
+            .fixed_parameters
+            .iter()
+            .chain(&self.dynamic_parameters)
+            .filter(|p| !matches!(p, parameters::Parameter::Group(_)))
+            .map(|p| p.name())
+            .chain(self.engine_parameters.iter().map(|p| p.name()));
+        for name in names {
+            render::validate_parameter_name(name)
+                .map_err(|_| format!("Invalid parameter name `{name}`"))?;
+        }
+        Ok(())
+    }
+
+    /// Checks that the script of a local or remote source is a relative path inside the
+    /// workflow folder (no `..`, no absolute path).
+    pub fn validate_script_path(&self) -> Result<(), String> {
+        let script = match &self.source {
+            source::Source::Local(local) => Some(local.script().as_path()),
+            source::Source::Remote(remote) => remote.script().map(|p| p.as_path()),
+            _ => None,
+        };
+        match script {
+            Some(path) if path.has_root() || !crate::paths::is_confined(path) => Err(format!(
+                "Script path `{}` must stay inside the workflow",
+                path.display()
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// Checks the file/folder patterns of every `Path` parameter (fixed and dynamic).

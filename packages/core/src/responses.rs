@@ -174,6 +174,15 @@ pub struct WorkflowIntegrationResponse {
     pub my_role: Option<Role>,
 }
 
+/// Result of importing an exported workflow
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImportedWorkflowResponse {
+    /// The new, private workflow
+    pub workflow: WorkflowIntegrationResponse,
+    /// The workflow has a local source whose folder the importer still has to choose
+    pub needs_location: bool,
+}
+
 /// A workflow description rendered by the backend
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DescriptionPreviewResponse {

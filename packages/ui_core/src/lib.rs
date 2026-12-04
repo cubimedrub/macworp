@@ -8,9 +8,10 @@ pub mod components;
 pub mod configuration;
 /// The logged in user as context, e.g. to show admin-only navigation
 pub mod current_user;
+/// Folder picker for local workflows (desktop), the zip upload is the default
+pub mod file_saver;
 /// App layouts
 pub mod layouts;
-/// Folder picker for local workflows (desktop), the zip upload is the default
 pub mod local_workflow;
 /// Capability flag whether the platform has a logout, and the return-to-login helper
 pub mod logout;

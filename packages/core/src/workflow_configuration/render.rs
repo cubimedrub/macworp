@@ -69,6 +69,12 @@ fn validate_name(name: &str) -> Result<(), Error> {
     }
 }
 
+/// Public form of the name check for save-time validation, see
+/// [`WorkflowConfiguration::validate_parameter_names`].
+pub(super) fn validate_parameter_name(name: &str) -> Result<(), Error> {
+    validate_name(name)
+}
+
 /// Checks `min <= value <= max`, unset bounds are ignored
 fn check_range<T: PartialOrd + std::fmt::Display + Copy>(
     name: &str,

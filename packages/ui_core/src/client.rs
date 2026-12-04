@@ -1879,6 +1879,71 @@ impl<'a> WorkflowIntegrationClient<'a> {
             .map_err(Error::Request)
     }
 
+    /// Downloads the export file of a workflow (Viewer).
+    ///
+    /// Returns the suggested file name and the JSON text.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `id` - Id of the workflow
+    pub async fn export(&self, jwt: &str, id: i64) -> Result<(String, String), Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            WorkflowIntegrationsRouting::controller_path(),
+            WorkflowIntegrationsRouting::EXPORT_PATH.replace("{id}", &id.to_string())
+        );
+        let response = self
+            .base_client
+            .send_authenticated(reqwest::Client::new().get(&url), jwt, "export workflow")
+            .await?;
+        let header_name = response
+            .headers()
+            .get(http::header::CONTENT_DISPOSITION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split("filename=\"").nth(1))
+            .and_then(|value| value.split('"').next())
+            .unwrap_or("workflow.macworp-wf-integration.json")
+            .to_string();
+        let text = response.text().await.map_err(Error::Request)?;
+        // The header is ASCII only, the file is named after the workflow as written
+        let file_name =
+            macworp_core::workflow_configuration::exchange::ExportedWorkflow::from_json(
+                text.as_bytes(),
+            )
+            .map(|exported| exported.file_name())
+            .unwrap_or(header_name);
+        Ok((file_name, text))
+    }
+
+    /// Creates a private workflow from the content of an export file.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `file` - Content of the export file, validated by the backend
+    pub async fn import(
+        &self,
+        jwt: &str,
+        file: Vec<u8>,
+    ) -> Result<macworp_core::responses::ImportedWorkflowResponse, Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            WorkflowIntegrationsRouting::controller_path(),
+            WorkflowIntegrationsRouting::IMPORT_PATH
+        );
+        let request = reqwest::Client::new()
+            .post(&url)
+            .header(http::header::CONTENT_TYPE, "application/json")
+            .body(file);
+        self.base_client
+            .send_authenticated(request, jwt, "import workflow")
+            .await?
+            .json()
+            .await
+            .map_err(Error::Request)
+    }
+
     pub async fn delete(&self, jwt: &str, id: i64) -> Result<bool, Error> {
         let url = format!(
             "{}{}{}",

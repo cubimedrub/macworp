@@ -27,6 +27,7 @@ use crate::{
     },
     configuration::Configuration,
     current_user::CurrentUser,
+    file_saver::FileSaver,
     local_workflow::LocalFolderPicker,
     parameter_arrangement::{self, ParameterMove},
     router::IsRouter,
@@ -46,6 +47,12 @@ pub enum Error<S: IsStorage> {
     DeleteProject(crate::client::Error),
     #[error("Failed to save workflow integration: {0}")]
     SaveWorkflowIntegration(crate::client::Error),
+    /// The export file could not be fetched
+    #[error("{0}")]
+    Export(crate::client::Error),
+    /// The export file could not be written
+    #[error("{0}")]
+    SaveExport(String),
     #[error("Failed to upload file: {0}")]
     Upload(crate::client::Error),
     #[error("Failed to read the workflow schemas: {0}")]
@@ -309,6 +316,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
     let sharing = SharingEnabled::from_context().is_enabled();
     let last_workflow_source = use_signal(|| None::<Source>);
     let folder_picker = LocalFolderPicker::from_context();
+    let file_saver = FileSaver::from_context();
     // Servers can restrict who creates local workflows; existing local ones stay editable
     let may_create_local =
         CurrentUser::from_context().is_none_or(|user| user.can_create_local_workflows());
@@ -423,6 +431,29 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
         navigator.push(R::workflow_integration_index_route());
 
         Ok::<_, Error<S>>(())
+    });
+
+    // Downloads the workflow as an export file and saves it where the user chooses
+    let mut export_action = use_action(move || {
+        let file_saver = file_saver.clone();
+        async move {
+            let jwt = storage
+                .read()
+                .jwt()
+                .map_err(Error::Storage)?
+                .ok_or(Error::NotLoggedIn)?;
+
+            let config = config.read().clone();
+
+            let (file_name, text) = Client::new(config.base_url().to_string(), config.timeout())
+                .workflow_integrations()
+                .export(&jwt, props.id)
+                .await
+                .map_err(Error::Export)?;
+            FileSaver::save_text(file_saver, &file_name, &text)
+                .await
+                .map_err(Error::<S>::SaveExport)
+        }
     });
 
     // Appends the parameters of the stored workflow's `nextflow_schema.json` whose names are not
@@ -654,6 +685,19 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                 "Save"
                             }
                         }
+                        button {
+                            id: "export-btn",
+                            r#type: "button",
+                            class: "btn btn-sm btn-outline-secondary",
+                            title: "Save the workflow as a file to share or import elsewhere",
+                            disabled: export_action.pending(),
+                            onclick: move |_| export_action.call(),
+                            BusySpinner { busy: export_action.pending() }
+                            if !export_action.pending() {
+                                Icon { name: IconName::Download, class: "me-1" }
+                            }
+                            "Export"
+                        }
                         if workflow_integration.read().inner().my_role == Some(Role::Owner) {
                             if sharing {
                                 button {
@@ -676,6 +720,15 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                             }
                         }
                     }
+                }
+                match export_action.value() {
+                    Some(Err(err)) => rsx! {
+                        ErrorAlert { action: "export the workflow integration", error: err.to_string() }
+                    },
+                    Some(Ok(saved)) if *saved.read() => rsx! {
+                        SuccessAlert { text: "Exported." }
+                    },
+                    _ => rsx! {}
                 }
                 match delete_action.value() {
                     Some(Err(err)) => rsx! {

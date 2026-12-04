@@ -6,7 +6,7 @@ use macworp_core::{
 };
 
 use crate::{
-    components::{AccountDeletionRules, ConfirmationDialog, Spinner},
+    components::{use_feedback, AccountDeletionRules, BusySpinner, ConfirmationDialog, Spinner},
     configuration::Configuration,
     router::IsRouter,
     session::Session,
@@ -28,7 +28,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
     let navigator = navigator();
 
     let mut is_delete_dialog_open = use_signal(|| false);
-    let mut error: Signal<Option<String>> = use_signal(|| None);
+    let mut feedback = use_feedback();
     let mut firstname = use_signal(String::new);
     let mut lastname = use_signal(String::new);
     let mut email = use_signal(String::new);
@@ -55,6 +55,9 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
     });
 
     let save = move || {
+        if feedback.is_busy() {
+            return;
+        }
         spawn(async move {
             let request = UpdateUserRequest {
                 firstname: firstname.read().trim().to_string(),
@@ -62,71 +65,75 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                 email: email.read().trim().to_string(),
                 is_admin: is_admin(),
             };
-            let result = match Session::new(storage, config) {
-                Ok(session) => session
+            let work = async {
+                let session = Session::new(storage, config)?;
+                session
                     .client
                     .users()
                     .update(&session.jwt, props.id, &request)
                     .await
                     .map_err(|e| e.to_string())
-                    .map(|_| ()),
-                Err(e) => Err(e),
+                    .map(|_| ())
             };
-            match result {
-                Ok(()) => {
-                    error.set(None);
-                    user.restart();
-                }
-                Err(e) => error.set(Some(e)),
+            if feedback.run("save the user", work).await.is_some() {
+                feedback.succeeded("Saved.");
+                user.restart();
             }
         });
     };
 
     let reset_password = move || {
+        if feedback.is_busy() {
+            return;
+        }
         spawn(async move {
             let request = ResetPasswordRequest {
                 password: new_password.read().clone(),
             };
-            let result = match Session::new(storage, config) {
-                Ok(session) => session
+            let work = async {
+                let session = Session::new(storage, config)?;
+                session
                     .client
                     .users()
                     .reset_password(&session.jwt, props.id, &request)
                     .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e),
+                    .map_err(|e| e.to_string())
             };
-            match result {
-                Ok(()) => {
-                    error.set(None);
-                    new_password.set(String::new());
-                }
-                Err(e) => error.set(Some(e)),
+            if feedback.run("reset the password", work).await.is_some() {
+                feedback.succeeded("Password set.");
+                new_password.set(String::new());
             }
         });
     };
 
     let set_disabled = move |disabled: bool| {
+        if feedback.is_busy() {
+            return;
+        }
         spawn(async move {
-            let result = match Session::new(storage, config) {
-                Ok(session) => {
-                    let users = session.client.users();
-                    if disabled {
-                        users.disable(&session.jwt, props.id).await
-                    } else {
-                        users.enable(&session.jwt, props.id).await
-                    }
-                    .map_err(|e| e.to_string())
-                    .map(|_| ())
+            let work = async {
+                let session = Session::new(storage, config)?;
+                let users = session.client.users();
+                if disabled {
+                    users.disable(&session.jwt, props.id).await
+                } else {
+                    users.enable(&session.jwt, props.id).await
                 }
-                Err(e) => Err(e),
+                .map_err(|e| e.to_string())
+                .map(|_| ())
             };
-            match result {
-                Ok(()) => {
-                    error.set(None);
-                    user.restart();
-                }
-                Err(e) => error.set(Some(e)),
+            let action = if disabled {
+                "disable the user"
+            } else {
+                "enable the user"
+            };
+            if feedback.run(action, work).await.is_some() {
+                feedback.succeeded(if disabled {
+                    "User disabled."
+                } else {
+                    "User enabled."
+                });
+                user.restart();
             }
         });
     };
@@ -134,20 +141,17 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
     let delete = move |_| {
         is_delete_dialog_open.set(false);
         spawn(async move {
-            let result = match Session::new(storage, config) {
-                Ok(session) => session
+            let work = async {
+                let session = Session::new(storage, config)?;
+                session
                     .client
                     .users()
                     .delete(&session.jwt, props.id)
                     .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e),
+                    .map_err(|e| e.to_string())
             };
-            match result {
-                Ok(()) => {
-                    navigator.push(R::user_index_route());
-                }
-                Err(e) => error.set(Some(e)),
+            if feedback.run("delete the user", work).await.is_some() {
+                navigator.push(R::user_index_route());
             }
         });
     };
@@ -161,9 +165,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
             cancel_callback: Callback::new(move |_| is_delete_dialog_open.set(false)),
             AccountDeletionRules {}
         }
-        if let Some(message) = error() {
-            div { class: "alert alert-danger", role: "alert", "{message}" }
-        }
+        {feedback.alerts()}
         match &*user.read() {
             Some(Ok(loaded)) => {
                 let disabled = loaded.disabled;
@@ -183,7 +185,11 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                 r#type: "submit",
                                 form: "edit-user-form",
                                 class: "btn btn-sm btn-outline-primary me-2",
-                                Icon { name: IconName::Save, class: "me-1" }
+                                disabled: feedback.is_busy(),
+                                BusySpinner { busy: feedback.is_busy() }
+                                if !feedback.is_busy() {
+                                    Icon { name: IconName::Save, class: "me-1" }
+                                }
                                 "Save"
                             }
                             button {

@@ -13,8 +13,8 @@ use crate::{
     client::{Client, IsFileUpload, IsUploadableFile, ShareKind},
     components::{
         file_browser::IsFileBrowser, projects::workflow_start_dialog::WorkflowStartDialog,
-        runs::RunPanel, sharing::share_dialog::ShareDialog, ConfirmationDialog, FileBrowser,
-        OwnerlessBadge, Previews, Spinner,
+        runs::RunPanel, sharing::share_dialog::ShareDialog, BusySpinner, ConfirmationDialog,
+        ErrorAlert, FileBrowser, OwnerlessBadge, Previews, Spinner,
     },
     configuration::Configuration,
     router::IsRouter,
@@ -66,9 +66,9 @@ pub trait IsProjectEdit {
 pub enum Error<S: IsStorage> {
     #[error("Config not loaded")]
     ConfigNotLoaded,
-    #[error("Failed to fetch projects: {0}")]
+    #[error("Failed to fetch the project: {0}")]
     FetchProject(crate::client::Error),
-    #[error("Failed to delete projects: {0}")]
+    #[error("Failed to delete the project: {0}")]
     DeleteProject(crate::client::Error),
     #[error("Failed to start workflow: {0}")]
     StartRun(crate::client::Error),
@@ -367,11 +367,15 @@ pub fn Edit<T: IsProjectEdit + 'static>(props: EditProps) -> Element {
                                 button {
                                     class: "btn btn-sm btn-primary",
                                     title: "Start workflow",
+                                    disabled: start_run.pending(),
                                     onclick: move |_| {
                                         resume_run.set(None);
                                         is_workflow_start_dialog_open.set(true);
                                     },
-                                    Icon { name: IconName::Play, class: "me-1" }
+                                    BusySpinner { busy: start_run.pending() }
+                                    if !start_run.pending() {
+                                        Icon { name: IconName::Play, class: "me-1" }
+                                    }
                                     "Start workflow"
                                 }
                             }
@@ -420,6 +424,7 @@ pub fn Edit<T: IsProjectEdit + 'static>(props: EditProps) -> Element {
                                             id: "delete-btn",
                                             class: "btn btn-outline-danger",
                                             title: "Delete project",
+                                            disabled: delete_project.pending(),
                                             onclick: move |_| is_delete_confirmation_dialog_open.set(true),
                                             Icon { name: IconName::Trash, class: "me-1" }
                                             "Delete"
@@ -432,30 +437,19 @@ pub fn Edit<T: IsProjectEdit + 'static>(props: EditProps) -> Element {
                     match start_run.value() {
                         Some(Ok(_)) => rsx! {},
                         Some(Err(err)) => rsx! {
-                            div {
-                                class: "alert alert-danger",
-                                role: "alert",
-                                "{err}"
-                            }
+                            ErrorAlert { action: "start the workflow", error: err.to_string() }
                         },
                         None => rsx! {}
                     }
                     match open_explorer.value() {
                         Some(Err(err)) => rsx! {
-                            div {
-                                class: "alert alert-danger",
-                                role: "alert",
-                                "Failed to open file explorer: {err}"
-                            }
+                            ErrorAlert { action: "open the file explorer", error: err.to_string() }
                         },
                         _ => rsx! {}
                     }
                     match delete_project.value() {
                         Some(Err(err)) => rsx! {
-                            div {
-                                class: "alert alert-danger",
-                                role: "alert",
-                                "Failed to delete project: {err}" }
+                            ErrorAlert { action: "delete the project", error: err.to_string() }
                         },
                         _ => rsx! {}
                     }

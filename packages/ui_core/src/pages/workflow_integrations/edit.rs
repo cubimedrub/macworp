@@ -23,7 +23,7 @@ use crate::{
     client::{Client, ShareKind},
     components::{
         separator::Separator, sharing::share_dialog::ShareDialog, workflow_integrations::*,
-        ConfirmationDialog, OwnerlessBadge, Spinner,
+        BusySpinner, ConfirmationDialog, ErrorAlert, OwnerlessBadge, Spinner, SuccessAlert,
     },
     configuration::Configuration,
     current_user::CurrentUser,
@@ -42,7 +42,7 @@ pub enum Error<S: IsStorage> {
     ConfigNotLoaded,
     #[error("Failed to fetch project: {0}")]
     FetchProject(crate::client::Error),
-    #[error("Failed to delete projects: {0}")]
+    #[error("Failed to delete workflow integration: {0}")]
     DeleteProject(crate::client::Error),
     #[error("Failed to save workflow integration: {0}")]
     SaveWorkflowIntegration(crate::client::Error),
@@ -641,7 +641,11 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                 form: "edit-workflow-form",
                                 class: "btn btn-sm btn-outline-primary me-2",
                                 title: "Save workflow integration",
-                                Icon { name: IconName::Save, class: "me-1" }
+                                disabled: save_action.pending(),
+                                BusySpinner { busy: save_action.pending() }
+                                if !save_action.pending() {
+                                    Icon { name: IconName::Save, class: "me-1" }
+                                }
                                 "Save"
                             }
                         }
@@ -660,6 +664,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                 id: "delete-btn",
                                 class: "btn btn-sm btn-outline-danger",
                                 title: "Delete workflow integration",
+                                disabled: delete_action.pending(),
                                 onclick: move |_| is_delete_confirmation_dialog_open.set(true),
                                 Icon { name: IconName::Trash, class: "me-1" }
                                 "Delete"
@@ -669,19 +674,16 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                 }
                 match delete_action.value() {
                     Some(Err(err)) => rsx! {
-                        div {
-                            class: "alert alert-danger",
-                            role: "alert",
-                            "Failed to delete project: {err}" }
+                        ErrorAlert { action: "delete the workflow integration", error: err.to_string() }
                     },
                     _ => rsx! {}
                 }
                 match save_action.value() {
                     Some(Err(err)) => rsx! {
-                        div {
-                            class: "alert alert-danger",
-                            role: "alert",
-                            "Failed to save workflow integration: {err}" }
+                        ErrorAlert { action: "save the workflow integration", error: err.to_string() }
+                    },
+                    Some(Ok(_)) => rsx! {
+                        SuccessAlert { text: "Saved." }
                     },
                     _ => rsx! {}
                 }

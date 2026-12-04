@@ -2,13 +2,16 @@ use dioxus::prelude::*;
 use thiserror::Error;
 
 use crate::{
-    client::Client, components::workflow_integrations::DescriptionField,
-    configuration::Configuration, router::IsRouter, storage::IsStorage,
+    client::Client,
+    components::{workflow_integrations::DescriptionField, BusySpinner, ErrorAlert},
+    configuration::Configuration,
+    router::IsRouter,
+    storage::IsStorage,
 };
 
 #[derive(Debug, Error)]
 pub enum Error<S: IsStorage> {
-    #[error("Failed to fetch projects: {0}")]
+    #[error("{0}")]
     CreateProject(#[from] crate::client::Error),
     #[error("Not logged in")]
     NotLoggedIn,
@@ -63,7 +66,7 @@ pub fn New<S: IsStorage + 'static, R: IsRouter + 'static>() -> Element {
         }
         match create_action.value() {
             Some(Err(err)) => rsx! {
-                div { class: "alert alert-danger", role: "alert", "Failed to create workflow integration: {err}" }
+                ErrorAlert { action: "create the workflow integration", error: "{err}" }
             },
             _ => rsx! {}
         }
@@ -100,7 +103,8 @@ pub fn New<S: IsStorage + 'static, R: IsRouter + 'static>() -> Element {
                 button {
                     r#type: "submit",
                     class: "btn btn-primary",
-                    disabled: is_create_button_disabled,
+                    disabled: is_create_button_disabled() || create_action.pending(),
+                    BusySpinner { busy: create_action.pending() }
                     "Create"
                 }
             }

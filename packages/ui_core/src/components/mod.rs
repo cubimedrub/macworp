@@ -3,6 +3,8 @@ pub mod account_deletion_rules;
 pub mod confirmation_dialog;
 /// Bootstrap and the RUB design as `<style>` elements
 pub mod design_styles;
+/// Failure alert, success note, busy spinner and the per-page action state
+pub mod feedback;
 pub mod file_browser;
 /// Icons by meaning, drawn by the Lucide set
 pub mod icon;
@@ -32,6 +34,7 @@ pub mod workflow_integrations;
 pub use account_deletion_rules::AccountDeletionRules;
 pub use confirmation_dialog::ConfirmationDialog;
 pub use design_styles::DesignStyles;
+pub use feedback::{use_feedback, BusySpinner, ErrorAlert, Feedback, SuccessAlert};
 pub use file_browser::FileBrowser;
 pub use markdown::MarkdownHtml;
 pub use modal::{Modal, ModalSize};

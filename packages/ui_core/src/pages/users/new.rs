@@ -1,7 +1,13 @@
 use dioxus::prelude::*;
 use macworp_core::requests::NewUserRequest;
 
-use crate::{configuration::Configuration, router::IsRouter, session::Session, storage::IsStorage};
+use crate::{
+    components::{BusySpinner, ErrorAlert},
+    configuration::Configuration,
+    router::IsRouter,
+    session::Session,
+    storage::IsStorage,
+};
 
 /// Form to create a local user; for administrators.
 #[component]
@@ -46,7 +52,7 @@ pub fn New<S: IsStorage + 'static, R: IsRouter + 'static>() -> Element {
         h1 { "New user" }
         match create_action.value() {
             Some(Err(err)) => rsx! {
-                div { class: "alert alert-danger", role: "alert", "Failed to create user: {err}" }
+                ErrorAlert { action: "create the user", error: "{err}" }
             },
             _ => rsx! {}
         }
@@ -131,7 +137,8 @@ pub fn New<S: IsStorage + 'static, R: IsRouter + 'static>() -> Element {
                 button {
                     r#type: "submit",
                     class: "btn btn-primary",
-                    disabled: is_create_disabled,
+                    disabled: is_create_disabled() || create_action.pending(),
+                    BusySpinner { busy: create_action.pending() }
                     "Create"
                 }
             }

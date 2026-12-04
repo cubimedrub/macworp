@@ -814,14 +814,14 @@ impl<'a> ProjectsClient<'a> {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
             tracing::error!(
-                "Failed to fetch projects: HTTP {}, response text: {}",
+                "Failed to create the project: HTTP {}, response text: {}",
                 status,
                 text
             );
             return Err(Error::from_status(
                 status,
                 format!(
-                    "Failed to fetch projects: HTTP {}, response text: {}",
+                    "Failed to create the project: HTTP {}, response text: {}",
                     status, text
                 ),
             ));
@@ -865,14 +865,14 @@ impl<'a> ProjectsClient<'a> {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
             tracing::error!(
-                "Failed to fetch projects: HTTP {}, response text: {}",
+                "Failed to fetch the project: HTTP {}, response text: {}",
                 status,
                 text
             );
             return Err(Error::from_status(
                 status,
                 format!(
-                    "Failed to fetch projects: HTTP {}, response text: {}",
+                    "Failed to fetch the project: HTTP {}, response text: {}",
                     status, text
                 ),
             ));
@@ -1565,14 +1565,14 @@ impl<'a> WorkflowIntegrationClient<'a> {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
             tracing::error!(
-                "Failed to fetch projects: HTTP {}, response text: {}",
+                "Failed to fetch workflow integrations: HTTP {}, response text: {}",
                 status,
                 text
             );
             return Err(Error::from_status(
                 status,
                 format!(
-                    "Failed to fetch projects: HTTP {}, response text: {}",
+                    "Failed to fetch workflow integrations: HTTP {}, response text: {}",
                     status, text
                 ),
             ));
@@ -1665,14 +1665,14 @@ impl<'a> WorkflowIntegrationClient<'a> {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
             tracing::error!(
-                "Failed to fetch projects: HTTP {}, response text: {}",
+                "Failed to fetch the workflow integration: HTTP {}, response text: {}",
                 status,
                 text
             );
             return Err(Error::from_status(
                 status,
                 format!(
-                    "Failed to fetch projects: HTTP {}, response text: {}",
+                    "Failed to fetch the workflow integration: HTTP {}, response text: {}",
                     status, text
                 ),
             ));

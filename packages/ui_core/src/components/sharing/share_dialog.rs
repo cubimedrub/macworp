@@ -1,5 +1,6 @@
 use crate::components::icon::{DoubleClickMark, Icon, IconName};
 use crate::components::modal::{Modal, ModalSize};
+use crate::components::{use_feedback, BusySpinner, ErrorAlert};
 use dioxus::prelude::*;
 use macworp_core::{
     entities::Role,
@@ -64,7 +65,7 @@ pub fn ShareDialog<S: IsStorage + 'static>(props: ShareDialogProps) -> Element {
 
     // Counts changes so the share list reloads
     let mut version = use_signal(|| 0u32);
-    let mut error: Signal<Option<String>> = use_signal(|| None);
+    let mut feedback = use_feedback();
 
     let mut target_kind = use_signal(|| TargetKind::User);
     let mut new_role = use_signal(|| Role::Viewer);
@@ -74,7 +75,7 @@ pub fn ShareDialog<S: IsStorage + 'static>(props: ShareDialogProps) -> Element {
 
     use_effect(move || {
         if *props.is_open.read() {
-            error.set(None);
+            feedback.clear();
             user_query.set(String::new());
             picked_user.set(None);
             picked_group.set(None);
@@ -126,43 +127,41 @@ pub fn ShareDialog<S: IsStorage + 'static>(props: ShareDialogProps) -> Element {
     });
 
     let grant = move |principal: PrincipalRequest, role: Role| {
+        if feedback.is_busy() {
+            return;
+        }
         spawn(async move {
-            let result = match Session::new(storage, config) {
-                Ok(session) => session
+            let work = async {
+                let session = Session::new(storage, config)?;
+                session
                     .client
                     .shares()
                     .grant(&session.jwt, props.kind, props.resource_id, principal, role)
                     .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e),
+                    .map_err(|e| e.to_string())
             };
-            match result {
-                Ok(()) => {
-                    error.set(None);
-                    version += 1;
-                }
-                Err(e) => error.set(Some(e)),
+            if feedback.run("share", work).await.is_some() {
+                version += 1;
             }
         });
     };
 
     let revoke = move |principal: PrincipalRequest| {
+        if feedback.is_busy() {
+            return;
+        }
         spawn(async move {
-            let result = match Session::new(storage, config) {
-                Ok(session) => session
+            let work = async {
+                let session = Session::new(storage, config)?;
+                session
                     .client
                     .shares()
                     .revoke(&session.jwt, props.kind, props.resource_id, principal)
                     .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e),
+                    .map_err(|e| e.to_string())
             };
-            match result {
-                Ok(()) => {
-                    error.set(None);
-                    version += 1;
-                }
-                Err(e) => error.set(Some(e)),
+            if feedback.run("remove access", work).await.is_some() {
+                version += 1;
             }
         });
     };
@@ -198,12 +197,10 @@ pub fn ShareDialog<S: IsStorage + 'static>(props: ShareDialogProps) -> Element {
                     "Close"
                 }
             },
-                        if let Some(message) = error() {
-                            div { class: "alert alert-danger", role: "alert", "{message}" }
-                        }
+                        {feedback.alerts()}
                         match &*shares.read() {
                             None => rsx! { p { "Loading..." } },
-                            Some(Err(e)) => rsx! { div { class: "alert alert-danger", role: "alert", "{e}" } },
+                            Some(Err(e)) => rsx! { ErrorAlert { action: "load the shares", error: e.clone() } },
                             Some(Ok(entries)) => rsx! {
                                 ul {
                                     class: "list-group mb-3",
@@ -333,7 +330,8 @@ pub fn ShareDialog<S: IsStorage + 'static>(props: ShareDialogProps) -> Element {
                                 button {
                                     r#type: "submit",
                                     class: "btn btn-sm btn-primary",
-                                    disabled: selected_principal().is_none(),
+                                    disabled: selected_principal().is_none() || feedback.is_busy(),
+                                    BusySpinner { busy: feedback.is_busy() }
                                     "Add"
                                 }
                             }

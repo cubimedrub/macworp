@@ -183,5 +183,14 @@ One rule: whole resources (project, workflow, group, user, account) and bulk cle
 3. **Workflow page:** the Delete button's tooltip reads "Delete workflow integration" and opens the confirmation dialog (red Delete, Cancel focused).
 4. **Desktop settings:** "Clean up now" opens "Clean up now?" with "Cancel" and a red "Clean up"; Cancel (or Esc) cleans nothing, "Clean up" cleans and shows the result message.
 
+## Feedback on actions (web and desktop)
+One wording and look: every failed action shows a red alert "Failed to <what you tried>: <reason>" under the page header (`role=alert`); a successful save shows a green "Saved."; a button is disabled and shows a small spinner while its request runs.
+1. **Create pages (project, group, user, workflow) and login:** stop the backend, submit: the alert reads "Failed to create the group: ..." (login: "Failed to send request: ..."), never "fetch projects". While the request runs the button is disabled with a spinner (use a throttled network in the browser tools); a second Enter does not send a second request.
+2. **Edit user and group:** Save shows "Saved." after success and a failure alert with the backend's reason otherwise; Save, Enable/Disable, Set password, add and remove member are all blocked while one of them runs; "Set password" shows "Password set.".
+3. **Edit workflow:** Save shows the spinner and then "Saved."; a failed save reads "Failed to save the workflow integration: ..."; a failed delete reads "Failed to delete the workflow integration: ..." (not "project").
+4. **Project page:** a failed start reads "Failed to start the workflow: ..." (Start is disabled with a spinner while it starts); a failed delete reads "Failed to delete the project: ..."; "Open folder" failing reads "Failed to open the file explorer: ...".
+5. **Share dialog:** a failed grant reads "Failed to share: ...", a failed remove "Failed to remove access: ..."; "Add" is disabled with a spinner while it runs; the messages are gone when the dialog opens again.
+6. **Desktop settings:** "Save limits" shows "Limits saved."; a failed save or cleanup shows the red alert; both buttons are disabled while they run.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use macworp_core::responses::{GroupResponse, UserSummaryResponse};
 
 use crate::{
-    components::{ConfirmationDialog, OwnerlessBadge, Spinner},
+    components::{use_feedback, BusySpinner, ConfirmationDialog, OwnerlessBadge, Spinner},
     configuration::Configuration,
     router::IsRouter,
     session::Session,
@@ -25,7 +25,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
     let navigator = navigator();
 
     let mut is_delete_dialog_open = use_signal(|| false);
-    let mut error: Signal<Option<String>> = use_signal(|| None);
+    let mut feedback = use_feedback();
     let mut name = use_signal(String::new);
     let mut description = use_signal(String::new);
     let mut member_query = use_signal(String::new);
@@ -60,23 +60,23 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
     });
 
     let save = move || {
+        if feedback.is_busy() {
+            return;
+        }
         spawn(async move {
             let (name, description) = (name.read().clone(), description.read().clone());
-            let result = match Session::new(storage, config) {
-                Ok(session) => session
+            let work = async {
+                let session = Session::new(storage, config)?;
+                session
                     .client
                     .groups()
                     .update(&session.jwt, props.id, name, description)
                     .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e),
+                    .map_err(|e| e.to_string())
             };
-            match result {
-                Ok(_) => {
-                    error.set(None);
-                    group.restart();
-                }
-                Err(e) => error.set(Some(e)),
+            if feedback.run("save the group", work).await.is_some() {
+                feedback.succeeded("Saved.");
+                group.restart();
             }
         });
     };
@@ -84,63 +84,58 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
     let mut delete = move |_| {
         is_delete_dialog_open.set(false);
         spawn(async move {
-            let result = match Session::new(storage, config) {
-                Ok(session) => session
+            let work = async {
+                let session = Session::new(storage, config)?;
+                session
                     .client
                     .groups()
                     .delete(&session.jwt, props.id)
                     .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e),
+                    .map_err(|e| e.to_string())
             };
-            match result {
-                Ok(()) => {
-                    navigator.push(R::group_index_route());
-                }
-                Err(e) => error.set(Some(e)),
+            if feedback.run("delete the group", work).await.is_some() {
+                navigator.push(R::group_index_route());
             }
         });
     };
 
     let add_member = move |user_id: i64| {
+        if feedback.is_busy() {
+            return;
+        }
         spawn(async move {
-            let result = match Session::new(storage, config) {
-                Ok(session) => session
+            let work = async {
+                let session = Session::new(storage, config)?;
+                session
                     .client
                     .groups()
                     .add_member(&session.jwt, props.id, user_id)
                     .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e),
+                    .map_err(|e| e.to_string())
             };
-            match result {
-                Ok(_) => {
-                    error.set(None);
-                    member_query.set(String::new());
-                    group.restart();
-                }
-                Err(e) => error.set(Some(e)),
+            if feedback.run("add the member", work).await.is_some() {
+                member_query.set(String::new());
+                group.restart();
             }
         });
     };
 
     let remove_member = move |user_id: i64| {
+        if feedback.is_busy() {
+            return;
+        }
         spawn(async move {
-            let result = match Session::new(storage, config) {
-                Ok(session) => session
+            let work = async {
+                let session = Session::new(storage, config)?;
+                session
                     .client
                     .groups()
                     .remove_member(&session.jwt, props.id, user_id)
                     .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e),
+                    .map_err(|e| e.to_string())
             };
-            match result {
-                Ok(_) => {
-                    error.set(None);
-                    group.restart();
-                }
-                Err(e) => error.set(Some(e)),
+            if feedback.run("remove the member", work).await.is_some() {
+                group.restart();
             }
         });
     };
@@ -154,9 +149,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
             confirmation_callback: Callback::new(move |_| delete(())),
             cancel_callback: Callback::new(move |_| is_delete_dialog_open.set(false)),
         }
-        if let Some(message) = error() {
-            div { class: "alert alert-danger", role: "alert", "{message}" }
-        }
+        {feedback.alerts()}
         match &*group.read() {
             Some(Ok(group)) => {
                 let is_owner = group.is_owner;
@@ -179,7 +172,11 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                     r#type: "submit",
                                     form: "edit-group-form",
                                     class: "btn btn-sm btn-outline-primary me-2",
-                                    Icon { name: IconName::Save, class: "me-1" }
+                                    disabled: feedback.is_busy(),
+                                    BusySpinner { busy: feedback.is_busy() }
+                                    if !feedback.is_busy() {
+                                        Icon { name: IconName::Save, class: "me-1" }
+                                    }
                                     "Save"
                                 }
                                 button {

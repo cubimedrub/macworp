@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use dioxus::prelude::*;
 use macworp_ui_core::components::{
     icon::{Icon, IconName},
-    ConfirmationDialog,
+    BusySpinner, ConfirmationDialog, ErrorAlert, SuccessAlert,
 };
 use macworp_ui_core::runtime_status::MemorySetting;
 
@@ -130,11 +130,13 @@ fn StorageLimitsSetting() -> Element {
                 "Currently used: {used.images} tools taking {format_size(used.image_bytes)}, and {format_size(used.cache_bytes)} in the Snakemake tool cache."
             }
         }
-        if let Some(Err(err)) = save.value().map(|r| r.map(|_| ())) {
-            div { class: "alert alert-danger", role: "alert", "{err}" }
+        match save.value().map(|r| r.map(|_| ())) {
+            Some(Err(err)) => rsx! { ErrorAlert { action: "save the limits", error: err.to_string() } },
+            Some(Ok(())) => rsx! { SuccessAlert { text: "Limits saved." } },
+            None => rsx! {},
         }
         if let Some(Err(err)) = clean.value().map(|r| r.map(|_| ())) {
-            div { class: "alert alert-danger", role: "alert", "{err}" }
+            ErrorAlert { action: "clean up", error: err.to_string() }
         }
         if let Some(Ok(cleaned)) = clean.value().map(|r| r.map(|c| *c.read())) {
             div {
@@ -151,7 +153,9 @@ fn StorageLimitsSetting() -> Element {
             button {
                 class: "btn btn-primary",
                 r#type: "button",
+                disabled: save.pending(),
                 onclick: move |_| save.call(),
+                BusySpinner { busy: save.pending() }
                 "Save limits"
             }
             button {
@@ -164,7 +168,9 @@ fn StorageLimitsSetting() -> Element {
                 class: "btn btn-outline-secondary",
                 r#type: "button",
                 title: "Remove the tools that exceed the saved limits now",
+                disabled: clean.pending(),
                 onclick: move |_| is_clean_dialog_open.set(true),
+                BusySpinner { busy: clean.pending() }
                 "Clean up now"
             }
         }
@@ -326,7 +332,7 @@ fn FolderSetting(
         p { class: "text-body-secondary", "{description}" }
         for result in [choose.value().map(|r| r.map(|_| ())), reset.value().map(|r| r.map(|_| ())), open.value().map(|r| r.map(|_| ())), toggle_access.value().map(|r| r.map(|_| ()))] {
             if let Some(Err(err)) = result {
-                div { class: "alert alert-danger", role: "alert", "{err}" }
+                ErrorAlert { action: "change the folder", error: err.to_string() }
             }
         }
         div {

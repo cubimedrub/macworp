@@ -1,14 +1,19 @@
 use std::path::PathBuf;
 
 use dioxus::prelude::*;
-use macworp_ui_core::{client::Client, configuration::Configuration, storage::IsStorage};
+use macworp_ui_core::{
+    client::Client,
+    components::{BusySpinner, ErrorAlert},
+    configuration::Configuration,
+    storage::IsStorage,
+};
 use thiserror::Error;
 
 use crate::{router::Router, storage::Storage};
 
 #[derive(Debug, Error)]
 pub enum Error {
-    #[error("Failed to fetch projects: {0}")]
+    #[error("{0}")]
     CreateProject(#[from] macworp_ui_core::client::Error),
     #[error("Not logged in")]
     NotLoggedIn,
@@ -58,7 +63,7 @@ pub fn New() -> Element {
         }
         match new_project.value() {
             Some(Err(err)) => rsx! {
-                div { class: "alert alert-danger", role: "alert", "Failed to create project: {err}" }
+                ErrorAlert { action: "create the project", error: "{err}" }
             },
             _ => rsx! {}
         }
@@ -91,7 +96,8 @@ pub fn New() -> Element {
                 button {
                     r#type: "submit",
                     class: "btn btn-primary",
-                    disabled: is_create_button_disabled,
+                    disabled: is_create_button_disabled() || new_project.pending(),
+                    BusySpinner { busy: new_project.pending() }
                     "Create"
                 }
             }

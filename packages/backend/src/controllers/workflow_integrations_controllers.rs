@@ -204,7 +204,8 @@ impl WorkflowIntegrationsController {
         RequireUser(user): RequireUser,
         body: Bytes,
     ) -> Result<Json<ImportedWorkflowResponse>, Error> {
-        let exported = ExportedWorkflow::from_json(&body)?;
+        let mut exported = ExportedWorkflow::from_json(&body)?;
+        exported.configuration.normalize_contact();
         if exported.name.trim().is_empty() {
             return Err(Error::InvalidPattern("The workflow has no name".into()));
         }
@@ -254,6 +255,9 @@ impl WorkflowIntegrationsController {
         configuration
             .validate_images()
             .map_err(|error| Error::InvalidPattern(error.to_string()))?;
+        configuration
+            .validate_contact()
+            .map_err(Error::InvalidPattern)?;
         configuration
             .validate_parameter_names()
             .map_err(Error::InvalidPattern)?;
@@ -594,10 +598,11 @@ impl WorkflowIntegrationsController {
             user,
             ..
         }: Authorized<WorkflowIntegration, Editor>,
-        Json(payload): Json<UpdateWorkflowIntegrationRequest>,
+        Json(mut payload): Json<UpdateWorkflowIntegrationRequest>,
     ) -> Result<Json<WorkflowIntegrationResponse>, Error> {
         use macworp_core::workflow_configuration::source::Source;
         check_description_length(&payload.description)?;
+        payload.configuration.normalize_contact();
         Self::validate_configuration(&payload.configuration)?;
         // Switching a workflow to a local source is creating a local workflow
         let becomes_local = matches!(payload.configuration.source(), Source::Local(_))

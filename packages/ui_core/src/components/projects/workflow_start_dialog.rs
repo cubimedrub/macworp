@@ -317,6 +317,16 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
                                 if !integration.inner().description_html.is_empty() {
                                     MarkdownHtml { html: integration.inner().description_html.clone() }
                                 }
+                                if let Some(email) = integration.inner().configuration.contact_email() {
+                                    p {
+                                        class: "small text-muted",
+                                        "Questions about this workflow: "
+                                        if let Some(name) = integration.inner().configuration.contact_name() {
+                                            "{name}, "
+                                        }
+                                        a { href: "mailto:{email}", "{email}" }
+                                    }
+                                }
                                 for section in parameter_arrangement::sections(integration.dynamic_parameters(), |parameter| matches!(*parameter.read(), Parameter::Group(_))) {
                                     {
                                         let header = match &*integration.dynamic_parameters()[section.start].read() {

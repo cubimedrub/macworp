@@ -224,5 +224,11 @@ One wording and look: every failed action shows a red alert "Failed to <what you
 4. Edit the file: set `format_version` to 2, add a key `"owner": 1`, or put `../../x` as script: each import is refused with a message and nothing is added to the list. A file over 256 KiB is refused.
 5. Cancel the desktop save dialog: no error is shown.
 
+## Workflow contact (web and desktop)
+1. In the workflow editor type a contact name with spaces ("Dr. Jane Doe"): every space stays while typing. Enter an e-mail, save: both stay after a reload, without leading or trailing spaces. Clear both and save: the fields are empty again.
+2. Save with the address `Name <a@b.de>` or `nope`: the save is refused ("The e-mail address is not valid").
+3. Open the start dialog of the workflow (as another user it is shared with): "Questions about this workflow: <name>, <address>" with a mail link that opens the mail program.
+4. Export and import the workflow: the contact is kept.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

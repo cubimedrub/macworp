@@ -11,6 +11,7 @@ Everything a workflow author needs to know to integrate a workflow into MAcWorP.
 5. [Plotly result files](#plotly-result-files)
 6. [Several plots in one folder](#several-plots-in-one-folder)
 7. [Exporting and importing a workflow](#exporting-and-importing-a-workflow)
+8. [Contact for questions](#contact-for-questions)
 7. [Errors and logs](#errors-and-logs) (*to be written*)
 8. [Images that already exist on the worker (no image pull)](#images-that-already-exist-on-the-worker-no-image-pull)
 
@@ -204,4 +205,8 @@ You are responsible for the image on every worker that may run the workflow:
 What is **not** in the file: id, owner, shares, runs, the folder of a local workflow (the importer picks it; the script path inside the folder stays) and `Path` parameter defaults that are absolute or leave the project. Pin remote workflows to a tag or commit before exporting, an unpinned branch exports as it is.
 
 Import treats the file as untrusted: at most 256 KiB, `format_version` must be `1`, unknown keys at the top level and in `configuration` are rejected, and the same checks as in the editor apply (parameter and engine option names, image rules, script paths inside the workflow, engine and source combination). A local source is only accepted from users who may create local workflows. Nothing in the file is run or fetched while importing.
+
+## Contact for questions
+
+Enter a contact name (person or institute, optional) and an e-mail address in the editor. Users see them in the start dialog with a mail link, so they know whom to ask. MAcWorP never sends mail to the address. It is personal data shown to everyone who can see the workflow and part of the exported file: prefer a functional address of your group or institute. The address must be one plain address (`name@domain.tld`, no display name, ASCII domain). Exports and imports keep both fields.
 

@@ -40,6 +40,8 @@ const CONFIGURATION_KEYS: &[&str] = &[
     "images",
     "no_image_pull",
     "host_images",
+    "contact_email",
+    "contact_name",
 ];
 
 /// Why a file could not be read as an exported workflow.

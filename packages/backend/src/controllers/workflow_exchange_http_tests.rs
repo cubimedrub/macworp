@@ -246,3 +246,62 @@ async fn anonymous_export_is_refused() {
         "{status}"
     );
 }
+
+/// The contact survives export and import, and a bad address is refused both when saving a
+/// workflow and when importing one.
+#[tokio::test]
+async fn contact_is_kept_and_validated() {
+    let app = TestApp::new().await;
+    let user = app.user("user").await;
+    let with_contact = export_file(|v| {
+        v["configuration"]["contact_email"] = json!("help@lab.example.org");
+        v["configuration"]["contact_name"] = json!("Lab Group");
+    });
+    let (status, body) = app
+        .send_bytes(&user, Method::POST, IMPORT, with_contact)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["workflow"]["configuration"]["contact_email"],
+        "help@lab.example.org"
+    );
+    let id = body["workflow"]["id"].as_i64().unwrap();
+    let (_, _, exported) = app
+        .get_raw(Some(&user), &format!("/workflow-integrations/export/{id}"))
+        .await;
+    let exported: Value = serde_json::from_slice(&exported).unwrap();
+    assert_eq!(exported["configuration"]["contact_name"], "Lab Group");
+
+    let bad = export_file(|v| v["configuration"]["contact_email"] = json!("Name <a@b.de>"));
+    let (status, _) = app.send_bytes(&user, Method::POST, IMPORT, bad).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let mut configuration: WorkflowConfiguration =
+        serde_json::from_value(body["workflow"]["configuration"].clone()).unwrap();
+    *configuration.contact_email_mut() = Some("nope".into());
+    let (status, _) = app
+        .post(
+            &user,
+            &format!("/workflow-integrations/update/{id}"),
+            Some(json!({"name": "w", "description": "", "configuration": configuration})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Surrounding spaces typed in the editor are not stored
+    *configuration.contact_email_mut() = Some(" help@lab.example.org ".into());
+    *configuration.contact_name_mut() = Some(" Lab Group ".into());
+    let (status, saved) = app
+        .post(
+            &user,
+            &format!("/workflow-integrations/update/{id}"),
+            Some(json!({"name": "w", "description": "", "configuration": configuration})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["configuration"]["contact_name"], "Lab Group");
+    assert_eq!(
+        saved["configuration"]["contact_email"],
+        "help@lab.example.org"
+    );
+}

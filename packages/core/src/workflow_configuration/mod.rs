@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+/// Contact (e-mail and name) responsible for a workflow
+pub mod contact;
 /// Enum for workflow engines, e.g. Nextflow, Snakemake, CWL, Container
 pub mod engine;
 /// Allowlist of the engine parameters a workflow may set, with value rules
@@ -54,6 +56,14 @@ pub struct WorkflowConfiguration {
     /// cache.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     host_images: Vec<String>,
+    /// E-mail address of the person or institute to ask about the workflow, see [`contact`].
+    /// Shown with a `mailto:` link, never used to send mail. Absent in configurations stored
+    /// before this field existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    contact_email: Option<String>,
+    /// Name of the person or institute behind [`Self::contact_email`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    contact_name: Option<String>,
 }
 
 /// Longest accepted engine version (container image tags are limited to 128 characters).
@@ -205,6 +215,52 @@ impl WorkflowConfiguration {
         &mut self.host_images
     }
 
+    /// The contact address, see [`contact::validate_email`].
+    pub fn contact_email(&self) -> Option<&str> {
+        self.contact_email.as_deref()
+    }
+
+    /// Mutable access to the contact address, see [`Self::contact_email`].
+    pub fn contact_email_mut(&mut self) -> &mut Option<String> {
+        &mut self.contact_email
+    }
+
+    /// The name of the contact, see [`contact::validate_name`].
+    pub fn contact_name(&self) -> Option<&str> {
+        self.contact_name.as_deref()
+    }
+
+    /// Mutable access to the contact name, see [`Self::contact_name`].
+    pub fn contact_name_mut(&mut self) -> &mut Option<String> {
+        &mut self.contact_name
+    }
+
+    /// Checks the contact: a valid address if one is set ([`contact::validate_email`]) and a
+    /// name without control characters ([`contact::validate_name`]). A name without an address
+    /// is allowed.
+    pub fn validate_contact(&self) -> Result<(), String> {
+        if let Some(email) = &self.contact_email {
+            contact::validate_email(email)?;
+        }
+        if let Some(name) = &self.contact_name {
+            contact::validate_name(name)?;
+        }
+        Ok(())
+    }
+
+    /// Trims the contact address and name; one that is blank afterwards is removed. The editor
+    /// keeps what is typed (spaces included) and the backend calls this before it validates and
+    /// stores a configuration.
+    pub fn normalize_contact(&mut self) {
+        for field in [&mut self.contact_email, &mut self.contact_name] {
+            *field = field
+                .as_deref()
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_string);
+        }
+    }
+
     /// Mutable access to the cleanup switch, see [`Self::cleanup_on_success`].
     pub fn cleanup_on_success_mut(&mut self) -> &mut bool {
         &mut self.cleanup_on_success
@@ -330,6 +386,8 @@ impl Default for WorkflowConfiguration {
             images: Vec::new(),
             no_image_pull: false,
             host_images: Vec::new(),
+            contact_email: None,
+            contact_name: None,
         }
     }
 }

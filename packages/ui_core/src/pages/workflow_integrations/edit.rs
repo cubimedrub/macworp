@@ -812,6 +812,48 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         value: workflow_integration.read().inner().description.clone(),
                         on_change: move |text: String| workflow_integration.write().inner_mut().description = text,
                     }
+                    div {
+                        class: "row g-3 mb-3",
+                        div {
+                            class: "col-md-6",
+                            label { class: "form-label", r#for: "workflow-integration-contact-name", "Contact name (person or institute)" }
+                            input {
+                                r#type: "text",
+                                id: "workflow-integration-contact-name",
+                                class: "form-control",
+                                autocomplete: "off",
+                                value: "{workflow_integration.read().inner().configuration.contact_name().unwrap_or_default()}",
+                                oninput: move |event| {
+                                    let value = event.value();
+                                    // Keep what is typed, spaces included: the backend trims on save
+                                    *workflow_integration.write().inner_mut().configuration.contact_name_mut() =
+                                        (!value.is_empty()).then_some(value);
+                                },
+                            }
+                        }
+                        div {
+                            class: "col-md-6",
+                            label { class: "form-label", r#for: "workflow-integration-contact-email", "Contact e-mail" }
+                            input {
+                                r#type: "email",
+                                id: "workflow-integration-contact-email",
+                                class: "form-control",
+                                autocomplete: "off",
+                                placeholder: "name@institute.org",
+                                value: "{workflow_integration.read().inner().configuration.contact_email().unwrap_or_default()}",
+                                oninput: move |event| {
+                                    let value = event.value();
+                                    // Keep what is typed, spaces included: the backend trims on save
+                                    *workflow_integration.write().inner_mut().configuration.contact_email_mut() =
+                                        (!value.is_empty()).then_some(value);
+                                },
+                            }
+                        }
+                        div {
+                            class: "form-text",
+                            "Optional. Shown to everyone who can see the workflow, with a mail link, so that they know whom to ask. MAcWorP never sends mail to it. It is personal data: use a functional address of your group or institute if you can."
+                        }
+                    }
                 }
                 h2 {
                     "Configuration"

@@ -1,5 +1,7 @@
 use dioxus::prelude::*;
 
+use crate::components::modal::{Modal, ModalSize};
+
 #[derive(Clone, PartialEq, Props)]
 pub struct ConfirmationDialogProps {
     pub title: String,
@@ -15,7 +17,9 @@ pub struct ConfirmationDialogProps {
     pub cancel_callback: Callback<(), ()>,
 }
 
-/// Confimration dialog for securing deltion etc.
+/// Confirmation dialog for securing deletions etc. Small [`Modal`]: Escape, the × button and a
+/// click on the dimmed area cancel, the focus starts on "Cancel" and Enter does not confirm, so
+/// a delete needs a deliberate click on the danger button.
 ///
 /// # Arguments
 /// * `title` - The title of the dialog
@@ -24,76 +28,35 @@ pub struct ConfirmationDialogProps {
 /// * `confirmation_button_label` - The label of the confirmation button
 /// * `confirmation_callback` - The callback to call when the confirmation button is clicked
 /// * `is_open` - A signal that indicates whether the dialog is open or not
-/// * `cancel_callback` - The callback to call when the cancel button is clicked
+/// * `cancel_callback` - The callback to call when the dialog is cancelled
 ///
 #[component]
 pub fn ConfirmationDialog(props: ConfirmationDialogProps) -> Element {
-    let modal_class = use_memo(move || {
-        props
-            .is_open
-            .read()
-            .then(|| "modal show")
-            .unwrap_or("modal")
-            .to_string()
-    });
-
-    let modal_style = use_memo(move || {
-        props
-            .is_open
-            .read()
-            .then(|| "display: block;")
-            .unwrap_or("display: none;")
-            .to_string()
-    });
-
     rsx! {
-        div {
-            class: modal_class,
-            tabindex: "-1",
-            style: modal_style,
-            div {
-                class: "modal-dialog",
-                div {
-                    class: "modal-content",
-                    div {
-                        class: "modal-header",
-                        h5 {
-                            class: "modal-title",
-                            "{props.title}"
-                        }
-                        button {
-                            r#type: "button",
-                            class: "btn-close",
-                            aria_label: "Close",
-                            onclick: move |_| props.cancel_callback.call(())
-                        }
-                    }
-                    div {
-                        class: "modal-body",
-                        if !props.body.is_empty() {
-                            p {
-                                "{props.body}"
-                            }
-                        }
-                        {props.children}
-                    }
-                    div {
-                        class: "modal-footer",
-                        button {
-                            r#type: "button",
-                            class: "btn btn-secondary",
-                            onclick: move |_| props.cancel_callback.call(()),
-                            "Close"
-                        }
-                        button {
-                            r#type: "button",
-                            class: "btn btn-primary",
-                            onclick: move |_| props.confirmation_callback.call(()),
-                            "{props.confirmation_button_label}"
-                        }
-                    }
+        Modal {
+            is_open: props.is_open,
+            on_close: props.cancel_callback,
+            size: ModalSize::Sm,
+            title: rsx! { "{props.title}" },
+            footer: rsx! {
+                button {
+                    r#type: "button",
+                    class: "btn btn-secondary",
+                    "data-autofocus": "true",
+                    onclick: move |_| props.cancel_callback.call(()),
+                    "Cancel"
                 }
+                button {
+                    r#type: "button",
+                    class: "btn btn-danger",
+                    onclick: move |_| props.confirmation_callback.call(()),
+                    "{props.confirmation_button_label}"
+                }
+            },
+            if !props.body.is_empty() {
+                p { "{props.body}" }
             }
+            {props.children}
         }
     }
 }

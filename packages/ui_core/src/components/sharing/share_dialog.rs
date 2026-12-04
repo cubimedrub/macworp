@@ -1,4 +1,5 @@
 use crate::components::icon::{Icon, IconName};
+use crate::components::modal::{Modal, ModalSize};
 use dioxus::prelude::*;
 use macworp_core::{
     entities::Role,
@@ -166,21 +167,6 @@ pub fn ShareDialog<S: IsStorage + 'static>(props: ShareDialogProps) -> Element {
         });
     };
 
-    let modal_class = use_memo(move || {
-        if *props.is_open.read() {
-            "modal show"
-        } else {
-            "modal"
-        }
-    });
-    let modal_style = use_memo(move || {
-        if *props.is_open.read() {
-            "display: block;"
-        } else {
-            "display: none;"
-        }
-    });
-
     // The pending selection of the add form, if complete
     let selected_principal = move || match target_kind() {
         TargetKind::User => picked_user
@@ -199,26 +185,19 @@ pub fn ShareDialog<S: IsStorage + 'static>(props: ShareDialogProps) -> Element {
     };
 
     rsx! {
-        div {
-            class: modal_class,
-            tabindex: "-1",
-            style: modal_style,
-            div {
-                class: "modal-dialog modal-lg",
-                div {
-                    class: "modal-content",
-                    div {
-                        class: "modal-header",
-                        h5 { class: "modal-title", "Share" }
-                        button {
-                            r#type: "button",
-                            class: "btn-close",
-                            aria_label: "Close",
-                            onclick: move |_| props.cancel_callback.call(()),
-                        }
-                    }
-                    div {
-                        class: "modal-body",
+        Modal {
+            is_open: props.is_open,
+            on_close: props.cancel_callback,
+            size: ModalSize::Lg,
+            title: rsx! { "Share" },
+            footer: rsx! {
+                button {
+                    r#type: "button",
+                    class: "btn btn-secondary",
+                    onclick: move |_| props.cancel_callback.call(()),
+                    "Close"
+                }
+            },
                         if let Some(message) = error() {
                             div { class: "alert alert-danger", role: "alert", "{message}" }
                         }
@@ -349,18 +328,7 @@ pub fn ShareDialog<S: IsStorage + 'static>(props: ShareDialogProps) -> Element {
                                 "Add"
                             }
                         }
-                    }
-                    div {
-                        class: "modal-footer",
-                        button {
-                            r#type: "button",
-                            class: "btn btn-secondary",
-                            onclick: move |_| props.cancel_callback.call(()),
-                            "Close"
-                        }
-                    }
-                }
-            }
+
         }
     }
 }

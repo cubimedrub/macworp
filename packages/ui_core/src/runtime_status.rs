@@ -1,4 +1,5 @@
 use crate::components::icon::{Icon, IconName};
+use crate::components::modal::{Modal, ModalSize};
 use dioxus::prelude::*;
 use macworp_core::{
     responses::EnginesResponse,
@@ -144,26 +145,19 @@ pub fn RuntimeStatusBar() -> Element {
             }
         }
 
-        div {
-            class: if *details_open.read() { "modal show" } else { "modal" },
-            style: if *details_open.read() { "display: block;" } else { "display: none;" },
-            tabindex: "-1",
-            div {
-                class: "modal-dialog modal-lg",
-                div {
-                    class: "modal-content",
-                    div {
-                        class: "modal-header",
-                        h5 { class: "modal-title", "Container runtime" }
-                        button {
-                            r#type: "button",
-                            class: "btn-close",
-                            aria_label: "Close",
-                            onclick: move |_| details_open.set(false),
-                        }
-                    }
-                    div {
-                        class: "modal-body",
+        Modal {
+            is_open: details_open,
+            on_close: move |_| details_open.set(false),
+            size: ModalSize::Lg,
+            title: rsx! { "Container runtime" },
+            footer: rsx! {
+                button {
+                    r#type: "button",
+                    class: "btn btn-secondary",
+                    onclick: move |_| details_open.set(false),
+                    "Close"
+                }
+            },
                         if !status.unavailable_engines.is_empty() {
                             p {
                                 class: "mb-2",
@@ -190,18 +184,6 @@ pub fn RuntimeStatusBar() -> Element {
                                 }
                             }
                         }
-                    }
-                    div {
-                        class: "modal-footer",
-                        button {
-                            r#type: "button",
-                            class: "btn btn-secondary",
-                            onclick: move |_| details_open.set(false),
-                            "Close"
-                        }
-                    }
-                }
-            }
         }
     }
 }

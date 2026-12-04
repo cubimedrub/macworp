@@ -14,6 +14,7 @@ use thiserror::Error;
 use crate::{
     client::Client,
     components::{
+        modal::{Modal, ModalSize},
         projects::workflow_integrations::{
             GlobParameter, NumericParameter, PathParameter, SampleSheetParameter, TextParameter,
             ValueSelectParameter,
@@ -183,45 +184,14 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
         });
     });
 
-    let modal_class = use_memo(move || {
-        props
-            .is_open
-            .read()
-            .then(|| "modal show")
-            .unwrap_or("modal")
-            .to_string()
-    });
-
-    let modal_style = use_memo(move || {
-        props
-            .is_open
-            .read()
-            .then(|| "display: block;")
-            .unwrap_or("display: none;")
-            .to_string()
-    });
-
     rsx! {
-        div {
-            class: modal_class,
-            tabindex: "-1",
-            style: modal_style,
-            // Escape closes the dialog from anywhere inside it
-            onkeydown: move |event| {
-                if event.key() == Key::Escape {
-                    props.cancel_callback.call(());
-                }
-            },
-            div {
-                class: "modal-dialog modal-dialog-scrollable",
-                // wide enough for sample sheet grids
-                style: "max-width: min(95vw, 1800px);",
-                div {
-                    class: "modal-content",
-                    div {
-                        class: "modal-header",
-                        h5 {
-                            class: "modal-title",
+        Modal {
+            is_open: props.is_open,
+            on_close: props.cancel_callback,
+            size: ModalSize::Lg,
+            wide: true,
+            scrollable: true,
+            title: rsx! {
                             if let Some(run) = props.resume.read().as_ref() {
                                 "Resume run #{run.id}"
                             } else {
@@ -231,16 +201,71 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
                                 ": "
                                 strong { "{integration.inner().name}" }
                             }
+            },
+            footer: rsx! {
+                        if selected.read().is_some() && props.resume.read().is_none() {
+                            button {
+                                r#type: "button",
+                                class: "btn btn-secondary",
+                                onclick: move |_| {
+                                    // Remembered only when the filter in place hides it, so the list can say why
+                                    let hidden_by_filter = selected
+                                        .read()
+                                        .as_ref()
+                                        .filter(|i| !START_FILTER.read().matches(i.inner()))
+                                        .map(|i| i.inner().id);
+                                    previous.set(hidden_by_filter);
+                                    selected.set(None);
+                                },
+                                Icon { name: IconName::ArrowLeft, class: "me-1" }
+                                "Back"
+                            }
                         }
                         button {
                             r#type: "button",
-                            class: "btn-close",
-                            aria_label: "Close",
-                            onclick: move |_| props.cancel_callback.call(())
+                            class: "btn btn-secondary",
+                            onclick: move |_| props.cancel_callback.call(()),
+                            "Cancel"
                         }
-                    }
-                    div {
-                        class: "modal-body",
+                        button {
+                            r#type: "button",
+                            class: "btn btn-primary",
+                            disabled: selected.read().is_none(),
+                            onclick: move |_| {
+                                if let Some(integration) = &*selected.read() {
+                                    let values = integration
+                                        .dynamic_parameters()
+                                        .iter()
+                                        .filter(|parameter| !matches!(&*parameter.read(), Parameter::Group(_)))
+                                        .map(|parameter| {
+                                            let parameter = parameter.read();
+                                            ParameterValue {
+                                                name: parameter.name().to_string(),
+                                                value: value_json(&parameter),
+                                            }
+                                        })
+                                        .collect();
+                                    let engine_switches = integration
+                                        .inner()
+                                        .configuration
+                                        .engine()
+                                        .user_switches()
+                                        .map(|spec| EngineSwitch {
+                                            name: spec.name.to_string(),
+                                            enabled: switches
+                                                .read()
+                                                .get(spec.name)
+                                                .copied()
+                                                .unwrap_or_else(|| is_set(integration, spec.name)),
+                                        })
+                                        .collect();
+                                    props.start_callback.call((integration.inner().id, values, engine_switches));
+                                }
+                            },
+                            Icon { name: IconName::Play, class: "me-1" }
+                            if props.resume.read().is_some() { "Resume" } else { "Start" }
+                        }
+            },
                         if props.resume.read().is_some() {
                             div { class: "alert alert-info",
                                 "The values below are those of the run you resume. Correct them if \
@@ -373,74 +398,7 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
                                 }
                             },
                         }
-                    }
-                    div {
-                        class: "modal-footer",
-                        if selected.read().is_some() && props.resume.read().is_none() {
-                            button {
-                                r#type: "button",
-                                class: "btn btn-secondary",
-                                onclick: move |_| {
-                                    // Remembered only when the filter in place hides it, so the list can say why
-                                    let hidden_by_filter = selected
-                                        .read()
-                                        .as_ref()
-                                        .filter(|i| !START_FILTER.read().matches(i.inner()))
-                                        .map(|i| i.inner().id);
-                                    previous.set(hidden_by_filter);
-                                    selected.set(None);
-                                },
-                                Icon { name: IconName::ArrowLeft, class: "me-1" }
-                                "Back"
-                            }
-                        }
-                        button {
-                            r#type: "button",
-                            class: "btn btn-secondary",
-                            onclick: move |_| props.cancel_callback.call(()),
-                            "Cancel"
-                        }
-                        button {
-                            r#type: "button",
-                            class: "btn btn-primary",
-                            disabled: selected.read().is_none(),
-                            onclick: move |_| {
-                                if let Some(integration) = &*selected.read() {
-                                    let values = integration
-                                        .dynamic_parameters()
-                                        .iter()
-                                        .filter(|parameter| !matches!(&*parameter.read(), Parameter::Group(_)))
-                                        .map(|parameter| {
-                                            let parameter = parameter.read();
-                                            ParameterValue {
-                                                name: parameter.name().to_string(),
-                                                value: value_json(&parameter),
-                                            }
-                                        })
-                                        .collect();
-                                    let engine_switches = integration
-                                        .inner()
-                                        .configuration
-                                        .engine()
-                                        .user_switches()
-                                        .map(|spec| EngineSwitch {
-                                            name: spec.name.to_string(),
-                                            enabled: switches
-                                                .read()
-                                                .get(spec.name)
-                                                .copied()
-                                                .unwrap_or_else(|| is_set(integration, spec.name)),
-                                        })
-                                        .collect();
-                                    props.start_callback.call((integration.inner().id, values, engine_switches));
-                                }
-                            },
-                            Icon { name: IconName::Play, class: "me-1" }
-                            if props.resume.read().is_some() { "Resume" } else { "Start" }
-                        }
-                    }
-                }
-            }
+
         }
     }
 }
@@ -639,6 +597,7 @@ fn WorkflowList(props: WorkflowListProps) -> Element {
         input {
             r#type: "search",
             id: "start-workflow-search",
+            "data-autofocus": "true",
             class: "form-control mb-2",
             placeholder: "Search name or description…",
             aria_label: "Search workflows by name or description",

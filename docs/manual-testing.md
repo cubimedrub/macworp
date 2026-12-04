@@ -154,5 +154,15 @@ Needs at least five workflows of two engines (the demo workflows plus copies), o
 8. Keyboard: with exactly one startable match, Enter in the search field opens it; with several, Enter does nothing. Arrow Down/Up move between the search field and the cards, Enter on a card opens it, Esc closes the dialog from anywhere (also in the parameter view).
 9. Resume a failed run: no list, no search field, the dialog opens on the run's workflow as before.
 
+## Dialogs (web and desktop)
+All dialogs (delete confirmations, Share, Container runtime details, Start/Resume workflow) share the `Modal` component (wireframe `05-dialogs`). Check each of them:
+1. **Esc** closes the dialog from anywhere inside it (focus on a button, in an input, in the list).
+2. A **click on the dimmed area** outside the dialog closes it; a click inside the dialog (also on text or empty space) does not.
+3. **Focus moves in** on open: confirmations start on "Cancel", the start dialog on the search field (list) or the first parameter, Share and Runtime details on their first control.
+4. **Tab and Shift+Tab never leave the dialog** (cycle between its controls; the page behind is not reached).
+5. **Focus returns** to the button that opened the dialog after closing it (Esc, ×, Cancel, backdrop).
+6. Delete confirmations (project, workflow, group, user, account) show a **red Delete button**, "Cancel" on the left, and **Enter on the focused Cancel does not delete**.
+7. Small window (below 768px): the dialog is usable, the body scrolls and the footer stays visible (start dialog).
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

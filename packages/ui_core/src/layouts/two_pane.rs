@@ -199,7 +199,7 @@ pub fn TwoPane<R: IsRouter, S: IsStorage + 'static>() -> Element {
             ConfirmationDialog {
                 is_open: is_delete_account_open,
                 title: "Delete my account".to_string(),
-                confirmation_button_label: "Delete account".to_string(),
+                confirmation_button_label: "Delete my account".to_string(),
                 confirmation_callback: Callback::new(delete_account),
                 cancel_callback: Callback::new(move |_| is_delete_account_open.set(false)),
                 AccountDeletionRules {}

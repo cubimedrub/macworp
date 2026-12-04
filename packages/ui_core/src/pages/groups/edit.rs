@@ -167,11 +167,12 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         }
                         if is_owner {
                             div {
-                                class: "d-flex flex-row",
+                                class: "d-flex flex-row flex-wrap gap-2",
                                 button {
                                     r#type: "submit",
                                     form: "edit-group-form",
-                                    class: "btn btn-sm btn-outline-primary me-2",
+                                    class: "btn btn-sm btn-outline-primary",
+                                    title: "Save group",
                                     disabled: feedback.is_busy(),
                                     BusySpinner { busy: feedback.is_busy() }
                                     if !feedback.is_busy() {
@@ -181,6 +182,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                 }
                                 button {
                                     class: "btn btn-sm btn-outline-danger",
+                                    title: "Delete group",
                                     onclick: move |_| is_delete_dialog_open.set(true),
                                     Icon { name: IconName::Trash, class: "me-1" }
                                     "Delete"

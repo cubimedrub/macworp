@@ -633,13 +633,13 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         }
                     }
                     div {
-                        class: "d-flex flex-row",
+                        class: "d-flex flex-row flex-wrap gap-2",
                         if workflow_integration.read().inner().my_role.is_some_and(|role| role >= Role::Editor) {
                             button {
                                 id: "save-btn",
                                 r#type: "submit",
                                 form: "edit-workflow-form",
-                                class: "btn btn-sm btn-outline-primary me-2",
+                                class: "btn btn-sm btn-outline-primary",
                                 title: "Save workflow integration",
                                 disabled: save_action.pending(),
                                 BusySpinner { busy: save_action.pending() }
@@ -653,7 +653,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                             if sharing {
                                 button {
                                     id: "share-btn",
-                                    class: "btn btn-sm btn-outline-secondary me-2",
+                                    class: "btn btn-sm btn-outline-secondary",
                                     title: "Share workflow integration",
                                     onclick: move |_| is_share_dialog_open.set(true),
                                     Icon { name: IconName::Share, class: "me-1" }

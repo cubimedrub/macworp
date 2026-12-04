@@ -3,7 +3,10 @@ use dioxus::prelude::*;
 use macworp_core::responses::UserResponse;
 
 use crate::{
-    components::Spinner, configuration::Configuration, router::IsRouter, session::Session,
+    components::{EmptyState, Spinner},
+    configuration::Configuration,
+    router::IsRouter,
+    session::Session,
     storage::IsStorage,
 };
 
@@ -33,7 +36,9 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
             Link {
                 class: "btn btn-primary h-fit-content",
                 to: R::user_new_route(),
-                Icon { name: IconName::Plus }
+                title: "Create a new user",
+                Icon { name: IconName::Plus, class: "me-1" }
+                "New user"
             }
         }
         input {
@@ -44,6 +49,9 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
             oninput: move |event| query.set(event.value()),
         }
         match &*users.read() {
+            Some(Ok(users)) if users.is_empty() => rsx! {
+                EmptyState { text: "No users match." }
+            },
             Some(Ok(users)) => rsx! {
                 ul {
                     class: "list-group",

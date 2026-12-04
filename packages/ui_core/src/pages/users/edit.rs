@@ -180,11 +180,12 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                             }
                         }
                         div {
-                            class: "d-flex flex-row",
+                            class: "d-flex flex-row flex-wrap gap-2",
                             button {
                                 r#type: "submit",
                                 form: "edit-user-form",
-                                class: "btn btn-sm btn-outline-primary me-2",
+                                class: "btn btn-sm btn-outline-primary",
+                                title: "Save user",
                                 disabled: feedback.is_busy(),
                                 BusySpinner { busy: feedback.is_busy() }
                                 if !feedback.is_busy() {
@@ -193,7 +194,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                                 "Save"
                             }
                             button {
-                                class: "btn btn-sm btn-outline-secondary me-2",
+                                class: "btn btn-sm btn-outline-secondary",
                                 onclick: move |_| set_disabled(!disabled),
                                 if disabled {
                                     Icon { name: IconName::LockOpen, class: "me-1" }
@@ -205,6 +206,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                             }
                             button {
                                 class: "btn btn-sm btn-outline-danger",
+                                title: "Delete user",
                                 onclick: move |_| is_delete_dialog_open.set(true),
                                 Icon { name: IconName::Trash, class: "me-1" }
                                 "Delete"

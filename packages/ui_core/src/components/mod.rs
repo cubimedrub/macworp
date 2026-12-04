@@ -3,6 +3,8 @@ pub mod account_deletion_rules;
 pub mod confirmation_dialog;
 /// Bootstrap and the RUB design as `<style>` elements
 pub mod design_styles;
+/// Text shown instead of an empty list
+pub mod empty_state;
 /// Failure alert, success note, busy spinner and the per-page action state
 pub mod feedback;
 pub mod file_browser;
@@ -34,6 +36,7 @@ pub mod workflow_integrations;
 pub use account_deletion_rules::AccountDeletionRules;
 pub use confirmation_dialog::ConfirmationDialog;
 pub use design_styles::DesignStyles;
+pub use empty_state::EmptyState;
 pub use feedback::{use_feedback, BusySpinner, ErrorAlert, Feedback, SuccessAlert};
 pub use file_browser::FileBrowser;
 pub use markdown::MarkdownHtml;

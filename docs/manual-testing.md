@@ -192,5 +192,11 @@ One wording and look: every failed action shows a red alert "Failed to <what you
 5. **Share dialog:** a failed grant reads "Failed to share: ...", a failed remove "Failed to remove access: ..."; "Add" is disabled with a spinner while it runs; the messages are gone when the dialog opens again.
 6. **Desktop settings:** "Save limits" shows "Limits saved."; a failed save or cleanup shows the red alert; both buttons are disabled while they run.
 
+## Look: empty states, create buttons, page headers (web and desktop)
+1. **Empty lists:** with no projects, groups, workflow integrations (and a user filter that matches nobody) the page shows a centred text ("No projects yet.", "No groups yet.", "No workflow integrations yet.", "No users match.") instead of an empty frame.
+2. **Create buttons:** the buttons on the four list pages read "+ New project", "+ New group", "+ New user", "+ New workflow integration" (icon and label, tooltip "Create a new ...").
+3. **Page headers:** on the workflow, group and user pages the buttons sit in one row with equal gaps, in the order Save, (Share / Enable-Disable), Delete (red, last); on a narrow window they wrap. Every button has a tooltip ("Save group", "Delete user", ...).
+4. **Same words:** the sidebar button and the confirmation button both say "Delete my account".
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

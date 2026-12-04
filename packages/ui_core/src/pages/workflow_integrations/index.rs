@@ -5,7 +5,7 @@ use thiserror::Error;
 
 use crate::{
     client::Client,
-    components::{OwnerlessBadge, ShowAll, Spinner},
+    components::{EmptyState, OwnerlessBadge, ShowAll, Spinner},
     configuration::Configuration,
     router::IsRouter,
     runtime_status::engine_hint,
@@ -49,6 +49,8 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
                 .map_err(Error::FetchProjects)
         });
 
+    let sharing = SharingEnabled::from_context().is_enabled();
+
     rsx! {
         div {
             class: "d-flex justify-content-between mb-3",
@@ -60,11 +62,16 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
                 Link {
                     class: "btn btn-primary h-fit-content",
                     to: R::workflow_integration_new_route(),
-                    Icon { name: IconName::Plus }
+                    title: "Create a new workflow integration",
+                    Icon { name: IconName::Plus, class: "me-1" }
+                    "New workflow integration"
                 }
             }
         }
         match &*workflow_integrations.read() {
+            Some(Ok(workflow_integrations)) if workflow_integrations.is_empty() => rsx! {
+                EmptyState { text: "No workflow integrations yet." }
+            },
             Some(Ok(workflow_integrations)) => rsx! {
                 ul {
                     class: "list-group",
@@ -73,7 +80,7 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
                             class: "list-group-item",
                             to: R::workflow_integration_route(workflow_integration.id),
                             "{workflow_integration.name}"
-                            if SharingEnabled::from_context().is_enabled() {
+                            if sharing {
                                 if workflow_integration.ownerless {
                                     OwnerlessBadge {}
                                 } else if !workflow_integration.owner_username.is_empty() {

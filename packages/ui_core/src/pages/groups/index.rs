@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use macworp_core::responses::GroupResponse;
 
 use crate::{
-    components::{OwnerlessBadge, ShowAll, Spinner},
+    components::{EmptyState, OwnerlessBadge, ShowAll, Spinner},
     configuration::Configuration,
     router::IsRouter,
     session::Session,
@@ -38,11 +38,16 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
                 Link {
                     class: "btn btn-primary h-fit-content",
                     to: R::group_new_route(),
-                    Icon { name: IconName::Plus }
+                    title: "Create a new group",
+                    Icon { name: IconName::Plus, class: "me-1" }
+                    "New group"
                 }
             }
         }
         match &*groups.read() {
+            Some(Ok(groups)) if groups.is_empty() => rsx! {
+                EmptyState { text: "No groups yet." }
+            },
             Some(Ok(groups)) => rsx! {
                 ul {
                     class: "list-group",

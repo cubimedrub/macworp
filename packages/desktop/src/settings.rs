@@ -13,7 +13,11 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Name of the settings file in the app data directory.
-const FILE_NAME: &str = "settings.json";
+const FILE_NAME: &str = "settings.toml";
+
+/// Name of the settings file of earlier versions (JSON). [`Settings::load`] imports it once into
+/// [`FILE_NAME`] and deletes it.
+const LEGACY_FILE_NAME: &str = "settings.json";
 
 /// Why settings could not be read, written or applied.
 #[derive(Debug, Error)]
@@ -21,9 +25,15 @@ pub enum Error {
     /// Reading or writing the settings file or the chosen folder failed
     #[error("{0}")]
     Io(#[from] std::io::Error),
-    /// The settings file is not valid JSON
+    /// The settings file is not valid TOML
     #[error("Settings file is damaged: {0}")]
-    Format(#[from] serde_json::Error),
+    Format(#[from] toml::de::Error),
+    /// The settings could not be written as TOML
+    #[error("Settings cannot be saved: {0}")]
+    Serialize(#[from] toml::ser::Error),
+    /// The settings file of an earlier version is not valid JSON
+    #[error("Old settings file is damaged: {0}")]
+    LegacyFormat(serde_json::Error),
     /// The chosen path exists but is not a directory
     #[error("`{0}` is not a folder")]
     NotADirectory(PathBuf),
@@ -128,7 +138,7 @@ struct Stores {
     cache: Option<Arc<ApptainerCacheStore>>,
 }
 
-/// What the user chose in the settings page, persisted as JSON in the app data directory. Holds no
+/// What the user chose in the settings page, persisted as TOML in the app data directory. Holds no
 /// secrets.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 struct Stored {
@@ -365,10 +375,7 @@ impl Settings {
             Folder::WorkflowCache => updated.workflow_cache_path = path,
             Folder::ApptainerCache => updated.apptainer_cache_path = path,
         }
-        std::fs::write(
-            self.directory.join(FILE_NAME),
-            serde_json::to_vec_pretty(&updated)?,
-        )?;
+        updated.save(&self.directory)?;
         *stored = updated;
         match folder {
             Folder::Reference => self.reference_directory.set(target),
@@ -436,10 +443,7 @@ impl Settings {
         let mut stored = self.stored.lock().unwrap_or_else(|e| e.into_inner());
         let mut updated = stored.clone();
         updated.storage_limits = Some(limits);
-        std::fs::write(
-            self.directory.join(FILE_NAME),
-            serde_json::to_vec_pretty(&updated)?,
-        )?;
+        updated.save(&self.directory)?;
         *stored = updated;
         let stores = self.stores.lock().unwrap_or_else(|e| e.into_inner());
         Self::apply(&limits, &stores.images, stores.cache.as_ref());
@@ -502,16 +506,39 @@ impl Settings {
         cleaned
     }
 
-    /// Reads the settings file, defaults when it does not exist.
+    /// Reads the settings file, defaults when it does not exist. When only the JSON file of an
+    /// earlier version exists, it is imported once: written as TOML, then deleted.
     ///
     /// # Arguments
     /// * `directory` - The app data directory
     fn read(directory: &Path) -> Result<Stored, Error> {
-        match std::fs::read(directory.join(FILE_NAME)) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        match std::fs::read_to_string(directory.join(FILE_NAME)) {
+            Ok(text) => return Ok(toml::from_str(&text)?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        let legacy = directory.join(LEGACY_FILE_NAME);
+        match std::fs::read(&legacy) {
+            Ok(bytes) => {
+                let stored: Stored = serde_json::from_slice(&bytes).map_err(Error::LegacyFormat)?;
+                stored.save(directory)?;
+                std::fs::remove_file(&legacy)?;
+                Ok(stored)
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Stored::default()),
             Err(error) => Err(error.into()),
         }
+    }
+}
+
+impl Stored {
+    /// Writes the choices as TOML to the settings file.
+    ///
+    /// # Arguments
+    /// * `directory` - The app data directory
+    fn save(&self, directory: &Path) -> Result<(), Error> {
+        std::fs::write(directory.join(FILE_NAME), toml::to_string_pretty(self)?)?;
+        Ok(())
     }
 }
 
@@ -637,6 +664,68 @@ mod tests {
         }
         assert_eq!(settings.storage_limits(), limits);
         assert_eq!(image_store.policy().max_images, Some(5));
+    }
+
+    /// Choices are saved as TOML text, and a damaged file is reported instead of ignored.
+    #[test]
+    fn settings_are_written_as_toml() {
+        let directory = tempfile::tempdir().unwrap();
+        let settings = Settings::load(directory.path(), 3600).unwrap();
+        let chosen = directory.path().join("elsewhere");
+        settings
+            .set_path(Folder::Reference, Some(chosen.clone()))
+            .unwrap();
+        settings
+            .set_storage_limits(StorageLimits {
+                max_images: Some(3),
+                max_image_gib: None,
+                max_cache_gib: Some(4),
+            })
+            .unwrap();
+        let text = std::fs::read_to_string(directory.path().join(FILE_NAME)).unwrap();
+        let table: toml::Table = text.parse().unwrap();
+        assert!(table.contains_key("global_reference_path"));
+        assert_eq!(table["storage_limits"]["max_images"].as_integer(), Some(3));
+        assert!(!directory.path().join(LEGACY_FILE_NAME).exists());
+
+        std::fs::write(directory.path().join(FILE_NAME), "not = [valid").unwrap();
+        assert!(matches!(
+            Settings::load(directory.path(), 3600),
+            Err(Error::Format(_))
+        ));
+    }
+
+    /// The JSON file of an earlier version is imported once into TOML and deleted; a damaged old
+    /// file is reported and kept, and an existing TOML file wins over a leftover JSON file.
+    #[test]
+    fn legacy_json_is_imported_once() {
+        let directory = tempfile::tempdir().unwrap();
+        let chosen = directory.path().join("old-choice");
+        let legacy = directory.path().join(LEGACY_FILE_NAME);
+        let json = serde_json::json!({
+            "global_reference_path": chosen,
+            "storage_limits": {"max_images": 7, "max_image_gib": null, "max_cache_gib": 2},
+        });
+        std::fs::write(&legacy, serde_json::to_vec_pretty(&json).unwrap()).unwrap();
+
+        let settings = Settings::load(directory.path(), 3600).unwrap();
+        assert_eq!(settings.path(Folder::Reference), chosen);
+        assert_eq!(settings.storage_limits().max_images, Some(7));
+        assert_eq!(settings.storage_limits().max_image_gib, None);
+        assert!(!legacy.exists());
+        assert!(directory.path().join(FILE_NAME).is_file());
+        let reloaded = Settings::load(directory.path(), 3600).unwrap();
+        assert_eq!(reloaded.path(Folder::Reference), chosen);
+
+        std::fs::write(&legacy, "{broken").unwrap();
+        // The TOML file exists, so the leftover is not read
+        assert!(Settings::load(directory.path(), 3600).is_ok());
+        std::fs::remove_file(directory.path().join(FILE_NAME)).unwrap();
+        assert!(matches!(
+            Settings::load(directory.path(), 3600),
+            Err(Error::LegacyFormat(_))
+        ));
+        assert!(legacy.exists());
     }
 
     /// On an enforcing SELinux host the container label of a chosen folder can be switched on

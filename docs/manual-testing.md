@@ -205,5 +205,10 @@ One wording and look: every failed action shows a red alert "Failed to <what you
 4. **Icon-only buttons** (parameter move up/down/remove, group header buttons, option remove, sample sheet pick/duplicate/remove row) have a tooltip and a screen reader name (VoiceOver/NVDA: "Move up, button"); keyboard Tab reaches them and Space/Enter presses them; none of them submits the page.
 5. **Alerts** are announced: a failed action or a load error is read out by a screen reader without moving the focus.
 
+## Desktop settings file migration
+1. Quit the desktop app. In its app data directory delete `settings.toml` and create `settings.json` with `{"global_reference_path": "/tmp/mw-ref"}` (a folder you have).
+2. Start the app: Settings shows `/tmp/mw-ref` as the global reference folder; `settings.toml` now exists and `settings.json` is gone.
+3. Change a storage limit, restart: the value stays and the file is TOML.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

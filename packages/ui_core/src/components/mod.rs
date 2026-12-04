@@ -10,6 +10,8 @@ pub mod feedback;
 pub mod file_browser;
 /// Icons by meaning, drawn by the Lucide set
 pub mod icon;
+/// Icon-only button with a required label
+pub mod icon_button;
 /// Backend-rendered, sanitized Markdown (workflow descriptions)
 pub mod markdown;
 /// The dialog shell: Escape, backdrop click, focus in, trap and return
@@ -39,6 +41,7 @@ pub use design_styles::DesignStyles;
 pub use empty_state::EmptyState;
 pub use feedback::{use_feedback, BusySpinner, ErrorAlert, Feedback, SuccessAlert};
 pub use file_browser::FileBrowser;
+pub use icon_button::IconButton;
 pub use markdown::MarkdownHtml;
 pub use modal::{Modal, ModalSize};
 pub use ownerless_badge::OwnerlessBadge;

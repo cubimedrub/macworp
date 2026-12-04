@@ -1,4 +1,5 @@
 use crate::components::icon::{Icon, IconName};
+use crate::components::IconButton;
 use dioxus::prelude::*;
 use macworp_core::workflow_configuration::parameters::{
     parameter::IsParameterWithValue, value_select::SelectOption, Parameter,
@@ -87,11 +88,11 @@ pub fn ValueSelectParameter<P: IsParameterElement + 'static>(
                             }
                         }
                     }
-                    button {
+                    IconButton {
+                        icon: IconName::Trash,
+                        label: "Remove option",
                         class: "btn btn-outline-danger",
-                        r#type: "button",
-                        title: "Remove option",
-                        onclick: move |evt| {
+                        onclick: move |evt: MouseEvent| {
                             evt.prevent_default();
                             if let Parameter::ValueSelect(select) = &mut *props.parameter.write() {
                                 let removed = select.options_mut().remove(option_idx);
@@ -103,7 +104,6 @@ pub fn ValueSelectParameter<P: IsParameterElement + 'static>(
                                 }
                             }
                         },
-                        Icon { name: IconName::Trash }
                     }
                 }
             }
@@ -185,6 +185,7 @@ pub fn ValueSelectParameter<P: IsParameterElement + 'static>(
         _ => rsx! {
             div {
                 class: "alert alert-danger",
+                role: "alert",
                 "Unsupported parameter type"
             }
         },

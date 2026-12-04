@@ -1,4 +1,5 @@
 use crate::components::icon::{Icon, IconName};
+use crate::components::IconButton;
 use dioxus::prelude::*;
 use macworp_core::workflow_configuration::parameters::Parameter;
 use strum::IntoEnumIterator;
@@ -96,27 +97,25 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                 if is_collapsed {
                                     span { class: "badge text-bg-secondary me-2", "{count} parameter(s)" }
                                 }
-                                button {
+                                IconButton {
+                                    icon: IconName::ArrowUp,
+                                    label: "Move group up",
                                     class: "btn btn-outline-secondary btn-sm me-1",
-                                    r#type: "button",
-                                    title: "Move group up",
                                     disabled: section.start == 0,
-                                    onclick: move |event| {
+                                    onclick: move |event: MouseEvent| {
                                         event.prevent_default();
                                         props.on_move.call(ParameterMove::Step(section.start, Direction::Up));
                                     },
-                                    Icon { name: IconName::ArrowUp }
                                 }
-                                button {
+                                IconButton {
+                                    icon: IconName::ArrowDown,
+                                    label: "Move group down",
                                     class: "btn btn-outline-secondary btn-sm me-1",
-                                    r#type: "button",
-                                    title: "Move group down",
                                     disabled: section.end > last,
-                                    onclick: move |event| {
+                                    onclick: move |event: MouseEvent| {
                                         event.prevent_default();
                                         props.on_move.call(ParameterMove::Step(section.start, Direction::Down));
                                     },
-                                    Icon { name: IconName::ArrowDown }
                                 }
                                 button {
                                     class: "btn btn-outline-secondary btn-sm me-1",
@@ -129,15 +128,14 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                     Icon { name: IconName::Swap, class: "me-1" }
                                     "{other_list}"
                                 }
-                                button {
+                                IconButton {
+                                    icon: IconName::Trash,
+                                    label: "Remove the group header (its parameters are kept)",
                                     class: "btn btn-outline-danger btn-sm",
-                                    r#type: "button",
-                                    title: "Remove the group header (its parameters are kept)",
-                                    onclick: move |event| {
+                                    onclick: move |event: MouseEvent| {
                                         event.prevent_default();
                                         props.on_remove.call(section.start);
                                     },
-                                    Icon { name: IconName::Trash }
                                 }
                             }
                         }
@@ -178,27 +176,25 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                                                 Icon { name: IconName::Grip }
                                                             }
                                                             span { class: "me-auto" }
-                                                            button {
+                                                            IconButton {
+                                                                icon: IconName::ArrowUp,
+                                                                label: "Move up",
                                                                 class: "btn btn-outline-secondary btn-sm me-1",
-                                                                r#type: "button",
-                                                                title: "Move up",
                                                                 disabled: parameter_idx == 0,
-                                                                onclick: move |event| {
+                                                                onclick: move |event: MouseEvent| {
                                                                     event.prevent_default();
                                                                     props.on_move.call(ParameterMove::Step(parameter_idx, Direction::Up));
                                                                 },
-                                                                Icon { name: IconName::ArrowUp }
                                                             }
-                                                            button {
+                                                            IconButton {
+                                                                icon: IconName::ArrowDown,
+                                                                label: "Move down",
                                                                 class: "btn btn-outline-secondary btn-sm me-1",
-                                                                r#type: "button",
-                                                                title: "Move down",
                                                                 disabled: parameter_idx == last,
-                                                                onclick: move |event| {
+                                                                onclick: move |event: MouseEvent| {
                                                                     event.prevent_default();
                                                                     props.on_move.call(ParameterMove::Step(parameter_idx, Direction::Down));
                                                                 },
-                                                                Icon { name: IconName::ArrowDown }
                                                             }
                                                             button {
                                                                 class: "btn btn-outline-secondary btn-sm",
@@ -240,15 +236,14 @@ pub fn ParameterList<P: IsParameter + 'static, S: IsStorage + 'static>(
                                                                     GroupParameter<P> { parameter, parameter_idx }
                                                                 },
                                                             }
-                                                            button {
+                                                            IconButton {
+                                                                icon: IconName::Trash,
+                                                                label: "Remove parameter",
                                                                 class: "btn btn-outline-danger btn-sm ms-2",
-                                                                r#type: "button",
-                                                                title: "Remove parameter",
-                                                                onclick: move |event| {
+                                                                onclick: move |event: MouseEvent| {
                                                                     event.prevent_default();
                                                                     props.on_remove.call(parameter_idx);
                                                                 },
-                                                                Icon { name: IconName::Trash }
                                                             }
                                                         }
                                                     }

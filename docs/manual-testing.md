@@ -198,5 +198,12 @@ One wording and look: every failed action shows a red alert "Failed to <what you
 3. **Page headers:** on the workflow, group and user pages the buttons sit in one row with equal gaps, in the order Save, (Share / Enable-Disable), Delete (red, last); on a narrow window they wrap. Every button has a tooltip ("Save group", "Delete user", ...).
 4. **Same words:** the sidebar button and the confirmation button both say "Delete my account".
 
+## Roles and accessibility (web and desktop)
+1. **Viewer on a workflow integration** (share a workflow to a second user as Viewer): the page shows "You can view this workflow integration but not change it.", there is no Save button, and every field below the header (name, description, engine, parameters and their add/move/remove buttons) is disabled.
+2. **Role badge:** with sharing on, the project and workflow headers show "role: Owner|Editor|Viewer" next to the name; the desktop (no sharing) shows none.
+3. **Group member (not owner):** the group page says "You are a member of this group. Only its owner can change it."; name and description are read-only, there is no Save, Delete or member search.
+4. **Icon-only buttons** (parameter move up/down/remove, group header buttons, option remove, sample sheet pick/duplicate/remove row) have a tooltip and a screen reader name (VoiceOver/NVDA: "Move up, button"); keyboard Tab reaches them and Space/Enter presses them; none of them submits the page.
+5. **Alerts** are announced: a failed action or a load error is read out by a screen reader without moving the focus.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

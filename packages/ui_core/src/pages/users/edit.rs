@@ -295,7 +295,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                 }
             },
             Some(Err(err)) => rsx! {
-                div { class: "alert alert-danger", ondoubleclick: move |_| user.restart(), "{err}" }
+                div { class: "alert alert-danger", role: "alert", ondoubleclick: move |_| user.restart(), "{err}" }
             },
             None => rsx! { Spinner {} },
         }

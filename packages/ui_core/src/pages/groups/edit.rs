@@ -191,6 +191,13 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         }
                     }
                     p { class: "text-muted", "Owner: {owner_username}" }
+                    if !is_owner {
+                        div {
+                            class: "alert alert-info",
+                            role: "status",
+                            "You are a member of this group. Only its owner can change it."
+                        }
+                    }
                     form {
                         id: "edit-group-form",
                         onsubmit: move |event| {
@@ -264,7 +271,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                 }
             },
             Some(Err(err)) => rsx! {
-                div { class: "alert alert-danger", ondoubleclick: move |_| group.restart(), "{err}" }
+                div { class: "alert alert-danger", role: "alert", ondoubleclick: move |_| group.restart(), "{err}" }
             },
             None => rsx! { Spinner {} },
         }

@@ -161,6 +161,7 @@ pub fn NumericParameter<P: IsParameterElement + 'static, T: NumericKind>(
         None => rsx! {
             div {
                 class: "alert alert-danger",
+                role: "alert",
                 "Unsupported parameter type"
             }
         },

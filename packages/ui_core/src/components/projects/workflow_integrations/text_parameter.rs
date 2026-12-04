@@ -60,6 +60,7 @@ pub fn TextParameter<P: IsParameterElement + 'static>(mut props: TextProps) -> E
         _ => rsx! {
             div {
                 class: "alert alert-danger",
+                role: "alert",
                 "Unsupported parameter type"
             }
         },

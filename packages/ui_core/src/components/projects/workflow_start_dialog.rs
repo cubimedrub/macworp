@@ -300,6 +300,7 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
                                     Some(Err(err)) => rsx! {
                                         div {
                                             class: "alert alert-danger",
+                                            role: "alert",
                                             ondoubleclick: move |_| workflow_integrations.restart(),
                                             "{err}"
                                         }

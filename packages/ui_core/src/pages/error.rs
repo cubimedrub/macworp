@@ -12,6 +12,7 @@ pub fn Error<R: Routable>(props: ErrorProps) -> Element {
     rsx! {
         div {
             class: "alert alert-danger",
+            role: "alert",
             "{props.message}"
         }
     }

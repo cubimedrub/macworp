@@ -91,6 +91,7 @@ pub fn ValueSelectParameter<P: IsParameterElement + 'static>(
         _ => rsx! {
             div {
                 class: "alert alert-danger",
+                role: "alert",
                 "Unsupported parameter type"
             }
         },

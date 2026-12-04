@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use crate::components::icon::{Icon, IconName};
+use crate::components::IconButton;
 use dioxus::prelude::*;
 use macworp_core::{
     sample_sheet::{CellKind, Column, ColumnKind, Format, ListingChecker, SampleFiles, Sheet},
@@ -365,15 +366,14 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                     }
                 },
             }
-            button {
+            IconButton {
+                icon: IconName::FolderOpen,
+                label: "Select the sample sheet from the project files",
                 class: "btn btn-outline-secondary",
-                r#type: "button",
-                title: "Select the sample sheet from the project files",
-                onclick: move |_| {
+                onclick: move |_: MouseEvent| {
                     let next = if *picking.read() == Some(Picking::SheetFile) { None } else { Some(Picking::SheetFile) };
                     picking.set(next);
                 },
-                Icon { name: IconName::FolderOpen }
             }
             button {
                 class: "btn btn-outline-secondary",
@@ -622,16 +622,15 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                                                                     modify(Box::new(move |sheet: &mut Sheet| sheet.set_cell(row_index, column_index, value)));
                                                                 },
                                                             }
-                                                            button {
+                                                            IconButton {
+                                                                icon: IconName::FolderOpen,
+                                                                label: "Pick from project files",
                                                                 class: "btn btn-outline-secondary",
-                                                                r#type: "button",
-                                                                title: "Pick from project files",
-                                                                onclick: move |_| {
+                                                                onclick: move |_: MouseEvent| {
                                                                     let target = Picking::Cell(row_index, column_index);
                                                                     let next = if *picking.read() == Some(target) { None } else { Some(target) };
                                                                     picking.set(next);
                                                                 },
-                                                                Icon { name: IconName::FolderOpen }
                                                             }
                                                         }
                                                     },
@@ -654,22 +653,20 @@ pub fn SampleSheetParameter<P: IsParameterElement + 'static, S: IsStorage + 'sta
                                 }
                                 td {
                                     class: "text-nowrap",
-                                    button {
+                                    IconButton {
+                                        icon: IconName::Clone,
+                                        label: "Duplicate row",
                                         class: "btn btn-sm btn-link",
-                                        r#type: "button",
-                                        title: "Duplicate row",
                                         onclick: move |_| modify(Box::new(move |sheet: &mut Sheet| sheet.duplicate_row(row_index))),
-                                        Icon { name: IconName::Clone }
                                     }
-                                    button {
+                                    IconButton {
+                                        icon: IconName::Trash,
+                                        label: "Remove row",
                                         class: "btn btn-sm btn-link text-danger",
-                                        r#type: "button",
-                                        title: "Remove row",
-                                        onclick: move |_| {
+                                        onclick: move |_: MouseEvent| {
                                             picking.set(None);
                                             modify(Box::new(move |sheet: &mut Sheet| sheet.remove_row(row_index)));
                                         },
-                                        Icon { name: IconName::Trash }
                                     }
                                 }
                             }

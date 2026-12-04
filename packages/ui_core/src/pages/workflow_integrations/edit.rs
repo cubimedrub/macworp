@@ -631,6 +631,11 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         if workflow_integration.read().inner().ownerless {
                             OwnerlessBadge {}
                         }
+                        if sharing {
+                            if let Some(role) = workflow_integration.read().inner().my_role {
+                                span { class: "badge text-bg-secondary ms-2 fs-6", title: "Your role for this workflow integration", "role: {role:?}" }
+                            }
+                        }
                     }
                     div {
                         class: "d-flex flex-row flex-wrap gap-2",
@@ -713,6 +718,18 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         }
                     },
                 }
+                if !workflow_integration.read().inner().my_role.is_some_and(|role| role >= Role::Editor) {
+                    div {
+                        class: "alert alert-info",
+                        role: "status",
+                        "You can view this workflow integration but not change it."
+                    }
+                }
+                // Everything below is disabled as a whole for a Viewer (a disabled fieldset
+                // disables every control inside it)
+                fieldset {
+                    class: "border-0 p-0 m-0 min-w-0",
+                    disabled: !workflow_integration.read().inner().my_role.is_some_and(|role| role >= Role::Editor),
                 // Name and description form one form: Enter in the name saves, like the Save button
                 form {
                     id: "edit-workflow-form",
@@ -826,6 +843,7 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                 if let Some(hint) = engine_hint(workflow_integration.read().inner().configuration.engine()) {
                     div {
                         class: "alert alert-warning",
+                        role: "alert",
                         "{hint}. Runs of this workflow are rejected."
                     }
                 }
@@ -1275,10 +1293,12 @@ pub fn Edit<S: IsStorage + 'static, R: IsRouter + 'static>(props: EditProps) -> 
                         workflow_integration.write().fixed_parameters_mut().push(Signal::new(parameter));
                     },
                 }
+                }
             },
             Some(Err(err)) => rsx!(
                 div {
                     class: "alert alert-danger",
+                    role: "alert",
                     "{err}"
                 }
             ),

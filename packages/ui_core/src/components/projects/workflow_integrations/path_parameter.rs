@@ -34,6 +34,7 @@ pub fn PathParameter<P: IsParameterElement + 'static, S: IsStorage + 'static>(
         return rsx! {
             div {
                 class: "alert alert-danger",
+                role: "alert",
                 "Unsupported parameter type"
             }
         };

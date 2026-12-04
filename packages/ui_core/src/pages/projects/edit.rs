@@ -359,6 +359,11 @@ pub fn Edit<T: IsProjectEdit + 'static>(props: EditProps) -> Element {
                             if project.read().ownerless {
                                 OwnerlessBadge {}
                             }
+                            if sharing && !props.reference {
+                                if let Some(role) = project.read().my_role {
+                                    span { class: "badge text-bg-secondary ms-2 fs-6", title: "Your role for this project", "role: {role:?}" }
+                                }
+                            }
                         }
                         div {
                             class: "d-flex flex-row flex-wrap align-items-start justify-content-end gap-2",
@@ -525,6 +530,7 @@ pub fn Edit<T: IsProjectEdit + 'static>(props: EditProps) -> Element {
                 Some(Err(err)) => rsx!(
                     div {
                         class: "alert alert-danger",
+                        role: "alert",
                         "{err}"
                     }
                 ),

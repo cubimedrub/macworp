@@ -197,7 +197,10 @@ def write_images(stats, composition, out):
         title="Composition per protein", template="plotly_white", width=560, height=480
     )
     heat.update_yaxes(autorange="reversed", type="category")
-    picture(heat, "png").save(out / "composition.bmp")
+    heat_picture = picture(heat, "png")
+    heat_picture.save(out / "composition.bmp")
+    heat_picture.save(out / "composition.jpg", quality=90)
+    heat_picture.save(out / "composition.webp", quality=90)
 
     mean = composition[AMINO_ACIDS].mean()
     frames = [
@@ -394,8 +397,46 @@ def write_composition_plotly(composition, out):
     fig.write_json(out / f"composition{plotly_suffix()}")
 
 
+def write_plotly_versions(stats, out):
+    """Writes one plain bar chart under the file names of Plotly.js 2 (`.plotly.json`) and
+    Plotly.js 3 (`.plotly3.json`), so the viewers of those majors are covered whatever plotly
+    version the image has. The figure uses only lists and a bar trace, which every Plotly.js
+    major reads; the suffix alone selects the viewer.
+
+    Arguments:
+        stats: table of protein statistics (columns `id`, `length`).
+        out: output directory.
+    """
+    fig = go.Figure(
+        go.Bar(
+            x=stats["id"].tolist(),
+            y=stats["length"].tolist(),
+            marker_color=BLUE,
+        )
+    )
+    fig.update_layout(title="Protein length", yaxis_title="residues")
+    fig.write_json(out / "length_v2.plotly.json")
+    fig.write_json(out / "length_v3.plotly3.json")
+
+
 def write_sidecars(out):
     labels = {
+        "composition.jpg": (
+            "Composition heat map",
+            "Rows: proteins, columns: amino acids (JPEG)",
+        ),
+        "composition.webp": (
+            "Composition heat map",
+            "Rows: proteins, columns: amino acids (WebP)",
+        ),
+        "length_v2.plotly.json": (
+            "Protein length, Plotly.js 2",
+            "Shown by the Plotly 2 viewer (.plotly.json)",
+        ),
+        "length_v3.plotly3.json": (
+            "Protein length, Plotly.js 3",
+            "Shown by the Plotly 3 viewer (.plotly3.json)",
+        ),
         "length_histogram.png": ("Length histogram", "Proteins per length range (PNG)"),
         "composition.bmp": (
             "Composition heat map",
@@ -496,6 +537,7 @@ def main():
     write_documents(stats, out)
     write_plotly(stats, peptides, out)
     write_composition_plotly(composition, out)
+    write_plotly_versions(stats, out)
     write_sidecars(out)
     print(f"{len(stats)} proteins analysed, results in {out}")
     return 0

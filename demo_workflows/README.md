@@ -8,7 +8,7 @@ One analysis in three engines (Nextflow, Snakemake, CWL) that share this folder.
 | `Snakefile`, `workflow/schemas/config.schema.yaml` | Snakemake: one rule with `container: docker://macworp-demo/protein-stats:1`; validates its config against the schema |
 | `main.cwl` | CWL: `CommandLineTool` with `DockerRequirement`; the output folder is called `results` below the output directory |
 | `Dockerfile` | Tool image, built by the worker, see below |
-| `pysrc/` | `protein_stats.py` and the pinned `requirements.txt`: pyteomics reads the FASTA and computes mass and pI, pandas holds every table and writes CSV/TSV/XLSX/ODS, plotly draws every plot (interactive JSON, and PNG/SVG/PDF through kaleido, which needs the Chromium in the image; GIF and BMP are converted from PNG with Pillow) |
+| `pysrc/` | `protein_stats.py` and the pinned `requirements.txt`: pyteomics reads the FASTA and computes mass and pI, pandas holds every table and writes CSV/TSV/XLSX/ODS, plotly draws every plot (interactive JSON, and PNG/SVG/PDF through kaleido, which needs the Chromium in the image; GIF, BMP, JPEG and WebP are converted from PNG with Pillow) |
 | `data/proteins.fasta` | 12 reviewed proteins from UniProtKB/Swiss-Prot (insulin, GFP, lysozyme, haemoglobin, p53, ...), [CC BY 4.0](https://www.uniprot.org/help/license) |
 
 A single-image (`Container`) variant is not part of the demos: that engine runs a ready image and has no build step.
@@ -42,14 +42,13 @@ A `make` or `docker build` by hand does not replace the mapping: the name `macwo
 | text | `summary.txt` |
 | table | `protein_stats.csv`, `protein_stats.tsv`, `peptides.csv` (several hundred rows: paging and sorting) |
 | spreadsheet | `composition.xlsx`, `composition.ods` (sheets `Stats`, `Composition`, `Peptides`) |
-| image | `length_histogram.png`, `composition.bmp`, `composition.gif` (animated) |
+| image | `length_histogram.png`, `composition.bmp`, `composition.jpg`, `composition.webp`, `composition.gif` (animated) |
 | SVG | `composition.svg`, `gravy.interactive.svg` (hover tooltip, reports whether the sandbox blocks `parent`) |
 | HTML | `report.html` (sortable table, counter in `localStorage`) |
 | PDF | `report.pdf` |
-| Plotly | `composition`, `gravy`, `peptides_vs_length`, with the suffix of the installed plotly's Plotly.js major (`.plotly4.json` for plotly 7.x), so only that viewer version is covered; check the others with hand-made files (manual test 13) |
+| Plotly | `composition`, `gravy`, `peptides_vs_length`, with the suffix of the installed plotly's Plotly.js major (`.plotly4.json` for plotly 7.x), plus `length_v2.plotly.json` (Plotly.js 2) and `length_v3.plotly3.json` (Plotly.js 3), so the 2, 3 and installed-major viewers are all covered |
 | multi viewer | folder `digest/` (peptide mass histogram per protein) + sidecar `digest.mmdata` |
 
-Not produced: JPEG and WebP (they take the same image path as PNG).
 
 ## Edit the script
 

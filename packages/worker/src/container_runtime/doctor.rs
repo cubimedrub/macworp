@@ -489,11 +489,10 @@ pub async fn doctor_with(candidates: Vec<Arc<dyn ContainerRuntime>>) -> DoctorRe
         .await;
     let selinux = report.selinux_check(crate::executors::selinux_enforcing());
     let builds = report.build_check();
-    report.checks.extend(
-        [engines, apparmor, progress, selinux, builds]
-            .into_iter()
-            .flatten(),
-    );
+    report
+        .checks
+        .extend([engines, apparmor, selinux, builds].into_iter().flatten());
+    report.checks.extend(progress);
     report
 }
 
@@ -506,11 +505,14 @@ fn host_restricts_userns() -> Option<bool> {
 }
 
 impl DoctorReport {
-    /// The Docker runtime that runs Snakemake, `None` if another runtime does (the AppArmor
-    /// profile only concerns Docker).
+    /// The usable Docker runtime, which can run Snakemake whenever a workflow needs or chooses
+    /// it (Podman is preferred where it runs Snakemake too, but a run is free to pick Docker),
+    /// `None` without Docker (the AppArmor profile only concerns Docker).
     fn docker_for_snakemake(&self) -> Option<&UsableRuntime> {
-        self.runtime_for(&Engine::Snakemake)
-            .filter(|usable| usable.info.kind == RuntimeKind::Docker)
+        self.runtimes
+            .iter()
+            .find(|usable| usable.info.kind == RuntimeKind::Docker)
+            .filter(|usable| usable.runtime.supports_engine(&Engine::Snakemake))
     }
 
     /// AppArmor check for Snakemake on Docker: warns when the host restricts user namespaces and
@@ -547,7 +549,7 @@ impl DoctorReport {
             name: "apparmor".to_string(),
             status: CheckStatus::Warn,
             message: format!(
-                "this host restricts unprivileged user namespaces and Snakemake runs on docker: load docker/apparmor-macworp-snakemake (`sudo apparmor_parser -r -W docker/apparmor-macworp-snakemake`) and set {}=macworp-snakemake, or Snakemake container rules fail",
+                "this host restricts unprivileged user namespaces and Snakemake can run on docker: load docker/apparmor-macworp-snakemake (`sudo apparmor_parser -r -W docker/apparmor-macworp-snakemake`) and set {}=macworp-snakemake, or Snakemake container rules fail",
                 crate::executors::snakemake::APPARMOR_PROFILE_VARIABLE
             ),
         })
@@ -604,17 +606,32 @@ impl DoctorReport {
     /// Snakemake report through it; when a firewall drops the connection (Windows asks once per
     /// program and blocks until answered, firewalld and similar on Linux) the engine blocks on
     /// its first report and the run hangs without output. A receiver is started for the check
-    /// and a throwaway container connects to it. `None` when no usable runtime runs such an engine.
+    /// and a throwaway container connects to it, once per usable runtime since each reaches the
+    /// host its own way. Empty when no usable runtime runs such an engine.
     ///
     /// # Arguments
     /// * `image` - engine image the probe container starts from, needs `bash`
-    async fn progress_check(&self, image: &str) -> Option<Check> {
-        let usable = self
+    async fn progress_check(&self, image: &str) -> Vec<Check> {
+        let mut checks = Vec::new();
+        for usable in self
             .runtimes
             .iter()
-            .find(|usable| usable.runtime.supports_engine(&Engine::Nextflow))?;
+            .filter(|usable| usable.runtime.supports_engine(&Engine::Nextflow))
+        {
+            checks.extend(Self::progress_check_of(usable, image).await);
+        }
+        checks
+    }
+
+    /// [`Self::progress_check`] for one runtime, `None` if it runs no engine that reports
+    /// progress.
+    ///
+    /// # Arguments
+    /// * `usable` - the runtime whose containers connect to the receiver
+    /// * `image` - engine image the probe container starts from, needs `bash`
+    async fn progress_check_of(usable: &UsableRuntime, image: &str) -> Option<Check> {
         let access = HostAccess::for_runtime(usable.info.kind)?;
-        let name = "progress-receiver".to_string();
+        let name = format!("progress-receiver ({})", usable.info.kind);
         let receiver = match ProgressReceiver::start(access.clone()).await {
             Ok(receiver) => receiver,
             Err(error) => {
@@ -1077,16 +1094,13 @@ mod tests {
         assert!(!warns(&docker, Some(true), Some("macworp-snakemake")).await);
         assert!(!warns(&docker, Some(false), None).await);
         assert!(!warns(&docker, None, None).await);
-        // Podman runs Snakemake on Linux hosts, so Docker is not the Snakemake runtime there
+        // Docker stays a Snakemake runtime next to Podman: a run may choose it
         let both = doctor_with(vec![
             Mock::ok(RuntimeKind::Podman, "5.2.1", true),
             Mock::ok(RuntimeKind::Docker, "27.1.1", true),
         ])
         .await;
-        assert_eq!(
-            warns(&both, Some(true), None).await,
-            !RuntimeKind::podman_runs_snakemake()
-        );
+        assert!(warns(&both, Some(true), None).await);
     }
 
     /// The progress receiver check follows the probe container: connected, image missing,
@@ -1109,7 +1123,7 @@ mod tests {
                 probe: probe.map_err(String::from),
             })])
             .await;
-            report.progress_check("img").await.unwrap()
+            report.progress_check("img").await.remove(0)
         };
         assert_eq!(check(Ok(())).await.status, CheckStatus::Ok);
         for stderr in [
@@ -1125,7 +1139,7 @@ mod tests {
         assert!(blocked.message.contains("firewall"));
         // wslc runs no engines that report progress
         let wslc = doctor_with(vec![Mock::ok(RuntimeKind::Wslc, "1", true)]).await;
-        assert!(wslc.progress_check("img").await.is_none());
+        assert!(wslc.progress_check("img").await.is_empty());
     }
 
     /// A configured profile is probed with a container: loaded, not loaded, image missing.

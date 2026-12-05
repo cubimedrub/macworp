@@ -327,6 +327,42 @@ mod tests {
             .unwrap()
     }
 
+    /// One receiver serves runs on different runtimes: each run's endpoint carries the host name
+    /// and run arguments of its own runtime, on the same port.
+    #[tokio::test]
+    async fn endpoint_follows_the_runtime_of_the_run() {
+        let receiver = start().await;
+        let podman = receiver
+            .register(
+                1,
+                &Engine::Nextflow,
+                HostAccess::for_runtime(RuntimeKind::Podman).as_ref(),
+            )
+            .unwrap();
+        let docker = receiver
+            .register(
+                2,
+                &Engine::Nextflow,
+                HostAccess::for_runtime(RuntimeKind::Docker).as_ref(),
+            )
+            .unwrap();
+        let port = receiver.port();
+        assert!(
+            podman
+                .endpoint
+                .base_url
+                .starts_with(&format!("http://host.containers.internal:{port}/"))
+        );
+        assert!(podman.endpoint.run_args.is_empty());
+        assert!(
+            docker
+                .endpoint
+                .base_url
+                .starts_with(&format!("http://host.docker.internal:{port}/"))
+        );
+        assert_eq!(docker.endpoint.run_args[0], "--add-host");
+    }
+
     #[tokio::test]
     async fn nextflow_events_become_updates() {
         let receiver = start().await;

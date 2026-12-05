@@ -92,7 +92,7 @@ pub struct Worker {
     /// The folders the container VM sees (macOS); a run whose folders are outside fails to
     /// start with a clear message instead of an engine mount error. `None` where the VM sees
     /// everything.
-    shared_folders: Option<Arc<SharedFolders>>,
+    shared_folders: HashMap<RuntimeKind, Arc<SharedFolders>>,
     /// Keeps the computer awake while a run executes (desktop); `None` leaves sleep alone
     sleep_prevention: Option<Arc<SleepPrevention>>,
     /// Tells whether SELinux enforces and the full label of a folder; replaceable for tests
@@ -124,7 +124,7 @@ impl Worker {
             image_builders: Vec::new(),
             image_stores: Vec::new(),
             apptainer_cache_store: None,
-            shared_folders: None,
+            shared_folders: HashMap::new(),
             sleep_prevention: None,
             selinux_probe: Arc::new(|folder| {
                 (
@@ -196,8 +196,12 @@ impl Worker {
     /// Lets the worker refuse runs whose folders the container VM cannot see.
     ///
     /// # Arguments
-    /// * `shared_folders` - what the VM of the runtime shares, see [`SharedFolders::detect`]
-    pub fn with_shared_folders(mut self, shared_folders: Option<Arc<SharedFolders>>) -> Self {
+    /// * `shared_folders` - what the VM of each runtime shares, see [`SharedFolders::detect_all`];
+    ///   a runtime without an entry sees everything
+    pub fn with_shared_folders(
+        mut self,
+        shared_folders: HashMap<RuntimeKind, Arc<SharedFolders>>,
+    ) -> Self {
         self.shared_folders = shared_folders;
         self
     }
@@ -299,7 +303,7 @@ impl Worker {
             }
         };
 
-        if let Some(outcome) = self.unshared_folders_outcome(&job) {
+        if let Some(outcome) = self.unshared_folders_outcome(&job, executor.runtime_kind()) {
             return outcome;
         }
 
@@ -482,8 +486,9 @@ impl Worker {
     ///
     /// # Arguments
     /// * `job` - the claimed run
-    fn unshared_folders_outcome(&self, job: &Job) -> Option<Outcome> {
-        let shared = self.shared_folders.as_ref()?;
+    /// * `runtime` - the runtime the run uses, `None` if the executor has none
+    fn unshared_folders_outcome(&self, job: &Job, runtime: Option<RuntimeKind>) -> Option<Outcome> {
+        let shared = self.shared_folders.get(&runtime?)?;
         let folders = [
             Some(&job.project_dir),
             job.reference_dir.as_ref(),
@@ -1306,34 +1311,37 @@ mod tests {
         ));
     }
 
-    /// A run whose project folder the VM does not see fails to start with the fix, one inside reaches the engine.
+    /// The shared folders are those of the runtime the run uses: a project the Docker VM does
+    /// not see fails to start on Docker with the fix, the same folder runs on Podman, whose VM
+    /// sees it, and a folder inside the shared ones reaches the engine on Docker.
     #[tokio::test]
     async fn run_outside_the_shared_folders_fails_to_start() {
         let shared = Arc::new(
             SharedFolders::from_docker_desktop(r#"{"FilesharingDirectories":["/shared"]}"#)
                 .unwrap(),
         );
-        for (project, runs) in [("/shared/p", true), ("/opt/p", false)] {
+        let folders = HashMap::from([(RuntimeKind::Docker, shared)]);
+        for (project, runtimes, runs) in [
+            ("/opt/p", vec![], true),
+            ("/opt/p", vec!["docker"], false),
+            ("/shared/p", vec!["docker"], true),
+        ] {
             let source = Arc::new(FakeSource::default());
-            let mut job = job("Nextflow");
+            let (worker, ran) = two_runtime_worker(&source);
+            let mut job = job_for_runtimes(&runtimes);
             job.project_dir = project.into();
             source.jobs.lock().unwrap().push(job);
-            worker(&source, false)
-                .with_shared_folders(Some(shared.clone()))
+            worker
+                .with_shared_folders(folders.clone())
                 .run_next()
                 .await
                 .unwrap();
             let finished = source.finished.lock().unwrap();
             if runs {
-                // The fake engine ran (and failed on its own terms)
-                assert!(matches!(
-                    &finished[0].1,
-                    Outcome::Failed {
-                        reason: Some(FailureReason::ExitCode),
-                        ..
-                    }
-                ));
+                assert_eq!(finished[0].1, Outcome::Succeeded, "{project} {runtimes:?}");
+                assert_eq!(ran.lock().unwrap().len(), 1);
             } else {
+                assert!(ran.lock().unwrap().is_empty());
                 assert!(matches!(
                     &finished[0].1,
                     Outcome::Failed { reason: Some(FailureReason::StartFailed), error: Some(e), .. }

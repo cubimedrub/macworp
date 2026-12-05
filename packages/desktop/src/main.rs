@@ -607,17 +607,20 @@ async fn start_worker(
         runtimes,
         selection,
     } = runtime_set;
-    let shared_folders = match (
-        runtimes.first(),
-        directories::UserDirs::new().map(|dirs| dirs.home_dir().to_path_buf()),
-    ) {
-        (Some(runtime), Some(home)) => match runtime.info().await {
-            Ok(info) => macworp_worker::container_runtime::SharedFolders::detect(&info, &home)
+    // Each runtime's VM shares its own folders
+    let shared_folders = match directories::UserDirs::new() {
+        Some(dirs) => {
+            let mut infos = Vec::new();
+            for runtime in &runtimes {
+                if let Ok(info) = runtime.info().await {
+                    infos.push(info);
+                }
+            }
+            let infos: Vec<&_> = infos.iter().collect();
+            macworp_worker::container_runtime::SharedFolders::detect_all(&infos, dirs.home_dir())
                 .await
-                .map(Arc::new),
-            Err(_) => None,
-        },
-        _ => None,
+        }
+        None => Default::default(),
     };
     let executors = standard_executors(&runtimes).await;
     let worker = Worker::new(

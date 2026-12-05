@@ -144,24 +144,26 @@ impl DoctorReport {
 
     /// Adds the `shared-folders` check: on macOS the containers run in a VM that sees only some
     /// folders, a folder of MAcWorP outside them fails at the first run with a confusing mount
-    /// error. Nothing is added where the VM sees everything or no usable runtime reports
-    /// its shared folders.
+    /// error. One check per usable runtime that reports its shared folders; nothing is added
+    /// where the VM sees everything.
     ///
     /// # Arguments
     /// * `folders` - what MAcWorP keeps on disk, name for the message and path
     pub async fn check_shared_folders(&mut self, folders: &[(String, std::path::PathBuf)]) {
-        let Some(usable) = self.runtimes.first() else {
-            return;
-        };
         let Some(home) = directories::UserDirs::new().map(|dirs| dirs.home_dir().to_path_buf())
         else {
             return;
         };
-        let Some(shared) = SharedFolders::detect(&usable.info, &home).await else {
-            return;
-        };
-        let check = Self::shared_folders_check(&shared, folders);
-        self.checks.push(check);
+        let infos: Vec<&RuntimeInfo> = self.runtimes.iter().map(|usable| &usable.info).collect();
+        let found = SharedFolders::detect_all(&infos, &home).await;
+        // In preference order, one check per runtime that reports its shared folders
+        let checks: Vec<Check> = self
+            .runtimes
+            .iter()
+            .filter_map(|usable| found.get(&usable.info.kind))
+            .map(|shared| Self::shared_folders_check(shared, folders))
+            .collect();
+        self.checks.extend(checks);
     }
 
     /// The `shared-folders` check for known shared folders.

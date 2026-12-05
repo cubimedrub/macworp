@@ -95,6 +95,25 @@ impl SharedFolders {
         }
     }
 
+    /// The shared folders of every runtime that has some, by kind. A runtime whose VM sees
+    /// everything (Linux, Windows) or whose settings cannot be read has no entry.
+    ///
+    /// # Arguments
+    /// * `infos` - what each usable runtime reported about itself
+    /// * `home` - the user's home directory
+    pub async fn detect_all(
+        infos: &[&RuntimeInfo],
+        home: &Path,
+    ) -> std::collections::HashMap<RuntimeKind, std::sync::Arc<Self>> {
+        let mut found = std::collections::HashMap::new();
+        for info in infos {
+            if let Some(shared) = Self::detect(info, home).await {
+                found.insert(info.kind, std::sync::Arc::new(shared));
+            }
+        }
+        found
+    }
+
     /// Whether the VM sees `path`. Symlinks are resolved first (`/tmp` is `/private/tmp`, `/var`
     /// is `/private/var`); a path that does not exist yet counts as its nearest existing parent.
     ///

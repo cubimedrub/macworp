@@ -15,6 +15,7 @@ Everything a workflow author needs to know to integrate a workflow into MAcWorP.
 9. [Copying a workflow](#copying-a-workflow)
 7. [Errors and logs](#errors-and-logs) (*to be written*)
 8. [Images that already exist on the worker (no image pull)](#images-that-already-exist-on-the-worker-no-image-pull)
+10. [Container runtimes](#container-runtimes)
 
 ## Workflow description (Markdown)
 
@@ -189,6 +190,16 @@ You are responsible for the image on every worker that may run the workflow:
 * Nothing guarantees the same image between runs; use `name@sha256:...` to pin it.
 * Workers do not report which images they hold, so a run can be claimed by a worker without the image. Use it on the desktop or with a single worker for now.
 * Snakemake's Apptainer cannot see the runtime's images: list the names under **Images on the worker** and MAcWorP copies them into the image cache before the run.
+
+## Container runtimes
+
+A worker may have Docker, Podman or both. By default MAcWorP runs a workflow on the first runtime that can run its engine, Podman before Docker. Under **Container runtimes** in the editor you can restrict the workflow to the runtimes it works with, for example a Nextflow workflow that needs Docker-only options, or one that needs rootless Podman.
+
+* **Nothing selected** (default): any runtime the engine supports, Podman first. Two runs of the workflow may then use different runtimes; select one to keep runs comparable.
+* **Runtimes you cannot select:** one the engine cannot run at all is disabled (`wslc` runs only plain `Container` workflows). Snakemake runs on Podman only on some Linux hosts, so it is marked "only on some hosts": choose Docker if it must work everywhere.
+* **Availability:** the editor marks which runtimes the connected workers offer. You may select a runtime that is not offered where you edit, the workflow may run elsewhere; saving works, but a run is refused at start if no worker has one of the selected runtimes ("this workflow needs docker; available for Nextflow: podman").
+* **Which runtime ran:** the run log starts with a line naming the chosen runtime, why, and the skipped ones; the run panel shows it too.
+* The list is part of an exported workflow.
 
 ## Exporting and importing a workflow
 

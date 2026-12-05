@@ -235,5 +235,18 @@ One wording and look: every failed action shows a red alert "Failed to <what you
 2. Change the copy and save; the original is unchanged. Delete the copy; the original stays.
 3. Web, local workflow: the copy shows the placeholder location and has no files: upload the zip again. Desktop: the copy points to the same folder.
 
+## Container runtime per run (host with Docker and Podman, web and desktop)
+Rules under test: the runtime is chosen per run from the workflow's list, the engine and what is usable; Podman wins by default; a forced runtime is the only candidate; a stopped runtime is skipped and logged; a run nobody can serve is refused.
+Setup: a host with Docker and Podman both running (Linux without SELinux enforcing, or macOS with Docker Desktop and a podman machine), engine images built (`make engine-images-default`), `MACWORP_CONTAINER_RUNTIME` unset.
+1. Nextflow workflow, no runtime selected: run it. The log's first line says `Container runtime: podman (first usable runtime ...); skipped docker: a preferred runtime was chosen`, the run panel shows `podman`.
+2. Select only **docker** in the editor and save: run again, the line says docker and `skipped podman: excluded by the workflow`, the panel shows `docker`.
+3. Snakemake workflow, nothing selected, on macOS: it runs on `docker` (log: `podman: engine unsupported`). On Linux without SELinux it runs on `podman`.
+4. Editor: with the connected worker offering only Docker, select Podman: a warning names it, saving works. `wslc` is disabled for Nextflow. The start dialog of a restricted workflow says "Runs only on ...".
+5. Stop the podman machine (or `systemctl --user stop podman.socket`), start a no-runtime Nextflow run: it runs on docker and the log says `podman: stopped`; the app does not start Podman.
+6. Server only: stop the Docker worker so only a Podman worker is online, start the docker-only workflow: the start is refused with "this workflow needs docker; available for Nextflow: podman" (409), no run is queued.
+7. Start the worker with `--container-runtime docker`: a no-runtime run uses docker and the log says it was forced; a podman-only workflow is refused naming podman.
+8. Settings (desktop, macOS): the memory section names the runtime it changes; with both runtimes only that one restarts.
+9. Record host and date in `container-runtimes.md` "Runtime choice per run".
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

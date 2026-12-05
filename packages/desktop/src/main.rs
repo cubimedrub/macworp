@@ -301,8 +301,11 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
     }
     // The usable runtimes reach the embedded worker through this channel: when the user starts
     // a stopped engine from the app, the worker starts then
-    let (runtimes_sender, runtimes_receiver) =
-        tokio::sync::watch::channel(container_runtime_report.into_runtimes().ok());
+    let (runtimes_sender, runtimes_receiver) = tokio::sync::watch::channel(
+        container_runtime_report
+            .into_runtime_set(runtime_status::preference())
+            .ok(),
+    );
     // The backend serves the status, starting the engine and the memory change to the UI
     // under `/runtime`, and rejects runs of the engines the last check found unavailable
     let runtime_control = Arc::new(runtime_status::DesktopRuntime::new(
@@ -414,7 +417,7 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
                 let runtimes = loop {
                     let current = runtimes_receiver.borrow_and_update().clone();
                     if let Some(runtimes) = current {
-                        if runtime_kinds(&runtimes) != running_kinds {
+                        if runtime_kinds(&runtimes.runtimes) != running_kinds {
                             break runtimes;
                         }
                     }
@@ -434,7 +437,7 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
                         handle.await.ok();
                     }
                 }
-                running_kinds = runtime_kinds(&runtimes);
+                running_kinds = runtime_kinds(&runtimes.runtimes);
                 match start_worker(
                     &database_url,
                     max_log_bytes,
@@ -569,7 +572,7 @@ type WorkerHandle = (watch::Sender<bool>, tokio::task::JoinHandle<()>);
 /// # Arguments
 /// * `database_url` - the backend database the worker claims runs from
 /// * `max_log_bytes` - log size kept per run
-/// * `runtimes` - usable container runtimes
+/// * `runtime_set` - usable container runtimes and the per-run choice among them
 /// * `reference_directory` - live handle of the global reference data folder
 /// * `apptainer_cache` - live handle of the Snakemake image cache folder
 /// * `cwl_cache` - folder of the CWL step cache
@@ -583,7 +586,7 @@ type WorkerHandle = (watch::Sender<bool>, tokio::task::JoinHandle<()>);
 async fn start_worker(
     database_url: &str,
     max_log_bytes: u64,
-    runtimes: Vec<Arc<dyn ContainerRuntime>>,
+    runtime_set: macworp_worker::container_runtime::RuntimeSet,
     reference_directory: macworp_backend::reference_directory::ReferenceDirectory,
     apptainer_cache: macworp_backend::reference_directory::ReferenceDirectory,
     cwl_cache: std::path::PathBuf,
@@ -600,6 +603,10 @@ async fn start_worker(
         Err(e) => tracing::warn!("Unable to clean up interrupted runs: {e}"),
     }
 
+    let macworp_worker::container_runtime::RuntimeSet {
+        runtimes,
+        selection,
+    } = runtime_set;
     let shared_folders = match (
         runtimes.first(),
         directories::UserDirs::new().map(|dirs| dirs.home_dir().to_path_buf()),
@@ -627,10 +634,7 @@ async fn start_worker(
         executors,
         WorkerOptions::default(),
     )
-    .with_runtime_selection(macworp_worker::container_runtime::RuntimeSelection::from_usable(
-        &runtimes,
-        runtime_status::preference().forced(),
-    ))
+    .with_runtime_selection(selection)
     .with_image_builders(
         runtimes
             .iter()

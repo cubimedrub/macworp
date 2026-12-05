@@ -465,7 +465,13 @@ impl TestApp {
         let (stop, worker) = crate::start_worker(
             &database_url,
             max_log_bytes,
-            vec![runtime],
+            macworp_worker::container_runtime::RuntimeSet {
+                selection: macworp_worker::container_runtime::RuntimeSelection::from_usable(
+                    std::slice::from_ref(&runtime),
+                    None,
+                ),
+                runtimes: vec![runtime],
+            },
             worker_reference.clone(),
             macworp_backend::reference_directory::ReferenceDirectory::new(apptainer_cache.clone()),
             cwl_cache.clone(),

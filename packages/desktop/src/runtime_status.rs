@@ -7,8 +7,8 @@ use macworp_core::runtime_status::{
 };
 use macworp_core::workflow_configuration::engine::Engine;
 use macworp_worker::container_runtime::{
-    doctor, Candidate, CandidateState, Check, CheckStatus, ContainerRuntime, DoctorReport,
-    EngineStart, MemoryAdjustment, MemoryRange, RuntimeInfo, RuntimeKind, RuntimePreference,
+    doctor, Candidate, CandidateState, Check, CheckStatus, DoctorReport, EngineStart,
+    MemoryAdjustment, MemoryRange, RuntimeInfo, RuntimeKind, RuntimePreference, RuntimeSet,
 };
 use macworp_worker::sleep_prevention::SleepPrevention;
 use tokio::sync::watch;
@@ -166,14 +166,6 @@ pub async fn status_of(report: &DoctorReport) -> RuntimeStatus {
     status
 }
 
-/// Kinds of the runtimes, to compare two sets.
-///
-/// # Arguments
-/// * `runtimes` - usable container runtimes
-fn kinds_of(runtimes: &[Arc<dyn ContainerRuntime>]) -> Vec<RuntimeKind> {
-    runtimes.iter().map(|runtime| runtime.kind()).collect()
-}
-
 /// What MAcWorP keeps on disk and the container VM must see: name for messages and path. Asked
 /// again at every check, the user can move the folders in the settings.
 pub type Folders = Arc<dyn Fn() -> Vec<(String, std::path::PathBuf)> + Send + Sync>;
@@ -185,7 +177,7 @@ pub struct DesktopRuntime {
     status: std::sync::Mutex<RuntimeStatus>,
     /// The usable runtimes, `None` while none answers. The embedded worker waits on it: when a
     /// runtime appears (the user started the engine) it starts working.
-    runtimes: watch::Sender<Option<Vec<Arc<dyn ContainerRuntime>>>>,
+    runtimes: watch::Sender<Option<RuntimeSet>>,
     /// The folders the VM must see
     folders: Folders,
     /// Keeps the computer awake while runs execute; shared with the embedded worker
@@ -201,7 +193,7 @@ impl DesktopRuntime {
     /// * `folders` - the folders the VM must see, checked with every check
     pub fn new(
         status: RuntimeStatus,
-        runtimes: watch::Sender<Option<Vec<Arc<dyn ContainerRuntime>>>>,
+        runtimes: watch::Sender<Option<RuntimeSet>>,
         folders: Folders,
     ) -> Self {
         Self {
@@ -224,7 +216,9 @@ impl DesktopRuntime {
         if runtimes.is_some() {
             // The embedded worker is replaced when the set of usable runtimes changes
             self.runtimes.send_if_modified(|current| {
-                if current.as_ref().map(|c| kinds_of(c)) == runtimes.as_ref().map(|r| kinds_of(r)) {
+                if current.as_ref().map(RuntimeSet::kinds)
+                    == runtimes.as_ref().map(RuntimeSet::kinds)
+                {
                     false
                 } else {
                     *current = runtimes;
@@ -328,8 +322,8 @@ impl RuntimeControl for DesktopRuntime {
 /// * `folders` - the folders the VM must see
 ///
 /// # Returns
-/// The status for the UI and the usable runtimes, `None` if there is none.
-pub async fn check(folders: &Folders) -> (RuntimeStatus, Option<Vec<Arc<dyn ContainerRuntime>>>) {
+/// The status for the UI and the usable runtimes with their selection, `None` if there is none.
+pub async fn check(folders: &Folders) -> (RuntimeStatus, Option<RuntimeSet>) {
     let mut report = doctor(preference()).await;
     report.check_shared_folders(&folders()).await;
     if report.is_ok() {
@@ -338,7 +332,7 @@ pub async fn check(folders: &Folders) -> (RuntimeStatus, Option<Vec<Arc<dyn Cont
         tracing::warn!("No usable container runtime, workflows cannot run:\n{report}");
     }
     let status = status_of(&report).await;
-    (status, report.into_runtimes().ok())
+    (status, report.into_runtime_set(preference()).ok())
 }
 
 /// [`check`] for callers that only need the status.

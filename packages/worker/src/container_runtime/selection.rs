@@ -99,6 +99,24 @@ pub struct Refusal {
     pub skipped: Vec<(RuntimeKind, SkipReason)>,
 }
 
+/// The usable runtimes of a worker together with the rule that picks one per run, as the
+/// doctor found them. Handed to the worker as one unit so the selection knows the candidates
+/// that were stopped or missing.
+#[derive(Debug, Clone)]
+pub struct RuntimeSet {
+    /// Usable runtimes in preference order
+    pub runtimes: Vec<std::sync::Arc<dyn super::ContainerRuntime>>,
+    /// The per-run choice over every probed candidate
+    pub selection: RuntimeSelection,
+}
+
+impl RuntimeSet {
+    /// The runtime kinds in order, to tell whether two sets differ.
+    pub fn kinds(&self) -> Vec<RuntimeKind> {
+        self.runtimes.iter().map(|runtime| runtime.kind()).collect()
+    }
+}
+
 /// The container runtimes of one worker and the rule that picks one per run.
 #[derive(Debug, Clone)]
 pub struct RuntimeSelection {

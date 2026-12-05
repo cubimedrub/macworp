@@ -305,6 +305,22 @@ impl DoctorReport {
             .collect()
     }
 
+    /// The usable runtimes with the per-run selection, or the report as error if none is usable.
+    ///
+    /// # Arguments
+    /// * `preference` - the worker setting; a forced runtime is the only candidate
+    pub fn into_runtime_set(
+        self,
+        preference: RuntimePreference,
+    ) -> Result<super::RuntimeSet, Error> {
+        let selection = self.selection(preference);
+        let runtimes = self.into_runtimes()?;
+        Ok(super::RuntimeSet {
+            runtimes,
+            selection,
+        })
+    }
+
     /// The usable runtimes in preference order, or the report as error if there is none.
     pub fn into_runtimes(self) -> Result<Vec<Arc<dyn ContainerRuntime>>, Error> {
         if self.is_ok() {

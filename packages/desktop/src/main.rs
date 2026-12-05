@@ -627,6 +627,10 @@ async fn start_worker(
         executors,
         WorkerOptions::default(),
     )
+    .with_runtime_selection(macworp_worker::container_runtime::RuntimeSelection::from_usable(
+        &runtimes,
+        runtime_status::preference().forced(),
+    ))
     .with_image_builders(
         runtimes
             .iter()

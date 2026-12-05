@@ -40,6 +40,16 @@ impl RuntimePreference {
         }
     }
 
+    /// The runtime this preference forces, `None` for [`Self::Auto`].
+    pub fn forced(self) -> Option<RuntimeKind> {
+        match self {
+            Self::Auto => None,
+            Self::Podman => Some(RuntimeKind::Podman),
+            Self::Docker => Some(RuntimeKind::Docker),
+            Self::Wslc => Some(RuntimeKind::Wslc),
+        }
+    }
+
     fn candidates(self) -> Vec<Arc<dyn ContainerRuntime>> {
         self.kinds()
             .into_iter()
@@ -271,6 +281,14 @@ impl DoctorReport {
     /// At least one runtime is usable. Warnings do not fail.
     pub fn is_ok(&self) -> bool {
         !self.runtimes.is_empty()
+    }
+
+    /// The per-run runtime choice over everything this probe found.
+    ///
+    /// # Arguments
+    /// * `preference` - the worker setting; a forced runtime is the only candidate
+    pub fn selection(&self, preference: RuntimePreference) -> super::RuntimeSelection {
+        super::RuntimeSelection::new(self.candidates.clone(), preference.forced())
     }
 
     /// The usable runtime that runs `engine`: the first in preference order that supports it.

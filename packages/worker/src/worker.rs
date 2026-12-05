@@ -19,7 +19,7 @@ use tokio::{
 
 use crate::{
     apptainer_cache_store::ApptainerCacheStore,
-    container_runtime::{RuntimeKind, SharedFolders},
+    container_runtime::{Choice, RuntimeKind, RuntimeSelection, SharedFolders},
     executors::{Executor, Job, LogLine, Outcome},
     image_builder::{ImageBuilder, ImageHold},
     image_store::ImageStore,
@@ -77,7 +77,10 @@ impl Default for WorkerOptions {
 /// Claims jobs from a [`JobSource`] and runs them one at a time with the executor of their engine.
 pub struct Worker {
     source: Arc<dyn JobSource>,
-    executors: HashMap<Engine, Arc<dyn Executor>>,
+    /// Executors per engine, one for each runtime that can run it, most preferred first
+    executors: HashMap<Engine, Vec<Arc<dyn Executor>>>,
+    /// Picks the runtime of a run; without it the first executor of the engine runs it
+    runtime_selection: Option<RuntimeSelection>,
     options: WorkerOptions,
     progress: Option<Arc<ProgressReceiver>>,
     /// Builders of the images of workflows, one per usable container runtime
@@ -107,7 +110,15 @@ impl Worker {
     ) -> Self {
         Self {
             source,
-            executors: executors.into_iter().map(|e| (e.engine(), e)).collect(),
+            executors: executors
+                .into_iter()
+                .fold(HashMap::new(), |mut map, executor| {
+                    map.entry(executor.engine())
+                        .or_insert_with(Vec::new)
+                        .push(executor);
+                    map
+                }),
+            runtime_selection: None,
             options,
             progress: None,
             image_builders: Vec::new(),
@@ -122,6 +133,16 @@ impl Worker {
                 )
             }),
         }
+    }
+
+    /// Lets the worker pick the container runtime per run from the workflow's
+    /// `container_runtimes`, the engine and what the host offers.
+    ///
+    /// # Arguments
+    /// * `selection` - the runtimes the doctor found and the force setting
+    pub fn with_runtime_selection(mut self, selection: RuntimeSelection) -> Self {
+        self.runtime_selection = Some(selection);
+        self
     }
 
     /// Replaces how the worker asks for the SELinux state and a folder's label.
@@ -240,14 +261,42 @@ impl Worker {
         }
     }
 
+    /// The executor for a job: the one on the runtime the selection picks, or the engine's
+    /// first executor if the worker has no selection. Errors are texts for the run.
+    ///
+    /// # Arguments
+    /// * `job` - the claimed job, its configuration names engine and allowed runtimes
+    fn executor_for(&self, job: &Job) -> Result<(Arc<dyn Executor>, Option<Choice>), String> {
+        let engine = job.configuration.engine();
+        let executors = self
+            .executors
+            .get(engine)
+            .filter(|executors| !executors.is_empty())
+            .ok_or_else(|| format!("This worker has no executor for {engine}"))?;
+        let Some(selection) = &self.runtime_selection else {
+            return Ok((executors[0].clone(), None));
+        };
+        let choice = selection
+            .choose(engine, job.configuration.container_runtimes())
+            .map_err(|refusal| refusal.to_string())?;
+        let executor = executors
+            .iter()
+            .find(|executor| executor.runtime_kind() == Some(choice.chosen))
+            .ok_or_else(|| format!("This worker has no {engine} executor for {}", choice.chosen))?;
+        Ok((executor.clone(), Some(choice)))
+    }
+
     async fn execute(&self, mut job: Job) -> Outcome {
         let engine = job.configuration.engine().clone();
-        let Some(executor) = self.executors.get(&engine) else {
-            return Outcome::Failed {
-                exit_code: None,
-                error: Some(format!("This worker has no executor for {engine}")),
-                reason: Some(FailureReason::StartFailed),
-            };
+        let (executor, choice) = match self.executor_for(&job) {
+            Ok(found) => found,
+            Err(error) => {
+                return Outcome::Failed {
+                    exit_code: None,
+                    error: Some(error),
+                    reason: Some(FailureReason::StartFailed),
+                };
+            }
         };
 
         if let Some(outcome) = self.unshared_folders_outcome(&job) {
@@ -307,6 +356,17 @@ impl Worker {
             cancel_tx.clone(),
             self.options.cancel_poll_interval,
         ));
+
+        // Which runtime the run uses and why, in the run log the user sees
+        if let Some(choice) = &choice {
+            tracing::info!("Run {}: {}", job.run_id, choice.log_line());
+            let _ = log_tx
+                .send(LogLine {
+                    stream: LogStream::Engine,
+                    line: choice.log_line(),
+                })
+                .await;
+        }
 
         // Engines that start containers themselves need a folder labelled for containers on an
         // SELinux host; tell the user before the run fails with a confusing mount error
@@ -1312,5 +1372,121 @@ mod tests {
             });
             assert_eq!(logged, warns, "{engine} enforcing={enforcing} {label}");
         }
+    }
+
+    /// Executor tagged with a runtime that records which runtimes ran a job.
+    struct KindExecutor {
+        /// The runtime it claims to run on
+        kind: RuntimeKind,
+        /// Runtimes of the runs so far
+        ran: Arc<Mutex<Vec<RuntimeKind>>>,
+    }
+
+    impl Executor for KindExecutor {
+        fn engine(&self) -> Engine {
+            Engine::Nextflow
+        }
+        fn runtime_kind(&self) -> Option<RuntimeKind> {
+            Some(self.kind)
+        }
+        fn run<'a>(
+            &'a self,
+            _: &'a Job,
+            _: mpsc::Sender<LogLine>,
+            _: watch::Receiver<bool>,
+        ) -> BoxFuture<'a, Outcome> {
+            Box::pin(async move {
+                self.ran.lock().unwrap().push(self.kind);
+                Outcome::Succeeded
+            })
+        }
+    }
+
+    /// A usable runtime candidate.
+    fn usable_candidate(kind: RuntimeKind) -> crate::container_runtime::Candidate {
+        crate::container_runtime::Candidate {
+            kind,
+            state: crate::container_runtime::CandidateState::Usable {
+                version: "1".into(),
+            },
+        }
+    }
+
+    /// Worker with a Nextflow executor on podman and on docker and the selection over both.
+    fn two_runtime_worker(source: &Arc<FakeSource>) -> (Worker, Arc<Mutex<Vec<RuntimeKind>>>) {
+        let ran = Arc::new(Mutex::new(Vec::new()));
+        let executors: Vec<Arc<dyn Executor>> = [RuntimeKind::Podman, RuntimeKind::Docker]
+            .into_iter()
+            .map(|kind| {
+                Arc::new(KindExecutor {
+                    kind,
+                    ran: ran.clone(),
+                }) as Arc<dyn Executor>
+            })
+            .collect();
+        let selection = RuntimeSelection::new(
+            vec![
+                usable_candidate(RuntimeKind::Podman),
+                usable_candidate(RuntimeKind::Docker),
+            ],
+            None,
+        );
+        (
+            Worker::new(source.clone(), executors, fast()).with_runtime_selection(selection),
+            ran,
+        )
+    }
+
+    /// The job of `job("Nextflow")` restricted to the given runtime names.
+    fn job_for_runtimes(runtimes: &[&str]) -> Job {
+        let mut job = job("Nextflow");
+        let mut value = serde_json::to_value(&job.configuration).unwrap();
+        value["container_runtimes"] = serde_json::json!(runtimes);
+        job.configuration = serde_json::from_value(value).unwrap();
+        job
+    }
+
+    /// Without a list the run goes to podman, with `["docker"]` to docker; the run log names the
+    /// runtime and the skipped candidate.
+    #[tokio::test]
+    async fn run_uses_the_runtime_the_workflow_allows() {
+        let source = Arc::new(FakeSource::default());
+        let (worker, ran) = two_runtime_worker(&source);
+        source.jobs.lock().unwrap().push(job_for_runtimes(&[]));
+        worker.run_next().await.unwrap();
+        source
+            .jobs
+            .lock()
+            .unwrap()
+            .push(job_for_runtimes(&["docker"]));
+        worker.run_next().await.unwrap();
+        assert_eq!(
+            *ran.lock().unwrap(),
+            [RuntimeKind::Podman, RuntimeKind::Docker]
+        );
+        assert!(logged(&source, "Container runtime: podman"));
+        assert!(logged(&source, "Container runtime: docker"));
+        assert!(logged(&source, "podman: excluded by the workflow"));
+    }
+
+    /// A workflow naming a runtime the worker lacks is failed at start with a message naming it,
+    /// and no executor runs.
+    #[tokio::test]
+    async fn run_is_refused_when_no_runtime_fits() {
+        let source = Arc::new(FakeSource::default());
+        let (worker, ran) = two_runtime_worker(&source);
+        source
+            .jobs
+            .lock()
+            .unwrap()
+            .push(job_for_runtimes(&["wslc"]));
+        worker.run_next().await.unwrap();
+        assert!(ran.lock().unwrap().is_empty());
+        let finished = source.finished.lock().unwrap();
+        assert!(matches!(
+            &finished[0].1,
+            Outcome::Failed { exit_code: None, error: Some(e), reason: Some(FailureReason::StartFailed) }
+                if e.contains("needs wslc")
+        ));
     }
 }

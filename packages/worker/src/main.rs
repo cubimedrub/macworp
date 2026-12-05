@@ -67,19 +67,24 @@ async fn main() -> std::process::ExitCode {
                 std::process::ExitCode::FAILURE
             }
         }
-        Command::Run => match report.into_runtimes() {
-            Ok(runtimes) => match run_remote(&cli.configuration, &cli.remote, runtimes).await {
-                Ok(()) => std::process::ExitCode::SUCCESS,
+        Command::Run => {
+            let selection = report.selection(cli.configuration.container_runtime);
+            match report.into_runtimes() {
+                Ok(runtimes) => {
+                    match run_remote(&cli.configuration, &cli.remote, runtimes, selection).await {
+                        Ok(()) => std::process::ExitCode::SUCCESS,
+                        Err(error) => {
+                            eprintln!("{error}");
+                            std::process::ExitCode::FAILURE
+                        }
+                    }
+                }
                 Err(error) => {
-                    eprintln!("{error}");
+                    eprintln!("No usable container runtime:\n{error}");
                     std::process::ExitCode::FAILURE
                 }
-            },
-            Err(error) => {
-                eprintln!("No usable container runtime:\n{error}");
-                std::process::ExitCode::FAILURE
             }
-        },
+        }
     }
 }
 
@@ -88,12 +93,13 @@ async fn main() -> std::process::ExitCode {
 /// # Arguments
 /// * `configuration` - worker settings (image removal limits)
 /// * `remote` - backend connection and worker settings
-/// * `runtimes` - usable container runtimes, most preferred first; each engine runs on the
-///   first one that supports it
+/// * `runtimes` - usable container runtimes, most preferred first
+/// * `selection` - picks the runtime of each run from the workflow, the engine and the host
 async fn run_remote(
     configuration: &WorkerConfiguration,
     remote: &RemoteWorkerConfiguration,
     runtimes: Vec<Arc<dyn ContainerRuntime>>,
+    selection: container_runtime::RuntimeSelection,
 ) -> Result<(), String> {
     let mut kinds = Vec::new();
     let mut versions = Vec::new();
@@ -111,7 +117,12 @@ async fn run_remote(
             "The container runtime(s) {runtime_name} support no engine"
         ));
     }
-    let engines: Vec<Engine> = executors.iter().map(|executor| executor.engine()).collect();
+    let mut engines: Vec<Engine> = Vec::new();
+    for executor in &executors {
+        if !engines.contains(&executor.engine()) {
+            engines.push(executor.engine());
+        }
+    }
     let source = Arc::new(
         HttpJobSource::new(
             remote.backend_url()?,
@@ -164,6 +175,7 @@ async fn run_remote(
     let mut slots = Vec::new();
     for _ in 0..remote.capacity {
         let mut worker = Worker::new(source.clone(), executors.clone(), options.clone())
+            .with_runtime_selection(selection.clone())
             .with_image_builders(builders.clone())
             .with_image_stores(image_stores.clone())
             .with_apptainer_cache_store(apptainer_cache_store.clone());

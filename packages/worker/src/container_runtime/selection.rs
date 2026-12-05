@@ -117,6 +117,29 @@ impl RuntimeSelection {
         Self { candidates, forced }
     }
 
+    /// A selection over runtimes already known to be usable, for callers that no longer have
+    /// the doctor report (the desktop restarts its worker with the usable list). Candidates
+    /// that were stopped or missing are not known then and do not appear in skip reasons.
+    ///
+    /// # Arguments
+    /// * `runtimes` - usable runtimes in preference order
+    /// * `forced` - the only runtime allowed, `None` for no force
+    pub fn from_usable(
+        runtimes: &[std::sync::Arc<dyn super::ContainerRuntime>],
+        forced: Option<RuntimeKind>,
+    ) -> Self {
+        let candidates = runtimes
+            .iter()
+            .map(|runtime| Candidate {
+                kind: runtime.kind(),
+                state: CandidateState::Usable {
+                    version: String::new(),
+                },
+            })
+            .collect();
+        Self::new(candidates, forced)
+    }
+
     /// Runtimes that answer, in preference order.
     pub fn usable(&self) -> Vec<RuntimeKind> {
         self.candidates

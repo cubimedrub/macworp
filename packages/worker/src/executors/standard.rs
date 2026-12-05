@@ -78,9 +78,11 @@ impl Executor for OnRuntime {
     }
 }
 
-/// The executors of all engines the `runtimes` can run, in order of preference: each engine
-/// runs on the first runtime that supports it. Engines no runtime supports are left out.
-/// Executors start sibling containers through the socket of their runtime when it has one.
+/// The executors of all engines the `runtimes` can run: one per engine and runtime that
+/// supports it, engines in a fixed order and runtimes most preferred first. The worker picks
+/// one per run, see [`crate::container_runtime::RuntimeSelection`]. Engines no runtime supports
+/// are left out. Executors start sibling containers through the socket of their runtime when it
+/// has one.
 ///
 /// # Arguments
 /// * `runtimes` - usable runtimes, most preferred first
@@ -92,66 +94,74 @@ pub async fn standard_executors(runtimes: &[Arc<dyn ContainerRuntime>]) -> Vec<A
         Engine::Cwl,
         Engine::Container,
     ] {
-        let Some(runtime) = runtimes
+        for runtime in runtimes
             .iter()
-            .find(|runtime| runtime.supports_engine(&engine))
-        else {
-            continue;
-        };
-        let binary = runtime.binary().to_path_buf();
-        // Nextflow and Toil talk to the runtime socket, Snakemake runs its tool containers with Apptainer
-        let uses_socket = matches!(engine, Engine::Nextflow | Engine::Cwl);
-        let engine_access = if !uses_socket {
-            Vec::new()
-        } else {
-            match runtime.info().await {
-                Ok(info) => info.engine_access_args().unwrap_or_default(),
-                Err(e) => {
-                    tracing::warn!("Unable to query container runtime: {e}");
-                    Vec::new()
-                }
-            }
-        };
-        if uses_socket && engine_access.is_empty() {
-            tracing::warn!(
-                "No {} socket found, {engine} cannot start sibling containers",
-                runtime.kind()
-            );
+            .filter(|runtime| runtime.supports_engine(&engine))
+        {
+            executors.push(executor_on(&engine, runtime).await);
         }
-        let mapping = runtime.kind().path_mapping();
-        let memory = MemoryLimit::default();
-        let inner: Arc<dyn Executor> = match engine {
-            Engine::Nextflow => Arc::new(
-                NextflowExecutor::new(&binary, nextflow::image())
-                    .with_path_mapping(mapping)
-                    .with_memory_limit(memory.clone())
-                    .with_engine_access(engine_access),
-            ),
-            Engine::Cwl => Arc::new(
-                CwlExecutor::new(&binary, cwl::image())
-                    .with_path_mapping(mapping)
-                    .with_runtime_kind(runtime.kind())
-                    .with_memory_limit(memory.clone())
-                    .with_engine_access(engine_access),
-            ),
-            Engine::Snakemake => Arc::new(
-                SnakemakeExecutor::new(&binary, snakemake::image())
-                    .with_path_mapping(mapping)
-                    .with_runtime_kind(runtime.kind())
-                    .with_memory_limit(memory.clone())
-                    .with_apparmor_profile(snakemake::apparmor_profile()),
-            ),
-            _ => Arc::new(ContainerExecutor::new(&binary).with_path_mapping(mapping)),
-        };
-        executors.push(Arc::new(OnRuntime {
-            inner,
-            kind: runtime.kind(),
-            runtime: runtime.clone(),
-            memory: matches!(engine, Engine::Nextflow | Engine::Snakemake | Engine::Cwl)
-                .then_some(memory),
-        }));
     }
     executors
+}
+
+/// The executor of `engine` on `runtime`, wrapped so the worker knows the runtime.
+///
+/// # Arguments
+/// * `engine` - the engine to run, which `runtime` must support
+/// * `runtime` - the runtime its containers start on
+async fn executor_on(engine: &Engine, runtime: &Arc<dyn ContainerRuntime>) -> Arc<dyn Executor> {
+    let binary = runtime.binary().to_path_buf();
+    // Nextflow and Toil talk to the runtime socket, Snakemake runs its tool containers with Apptainer
+    let uses_socket = matches!(engine, Engine::Nextflow | Engine::Cwl);
+    let engine_access = if !uses_socket {
+        Vec::new()
+    } else {
+        match runtime.info().await {
+            Ok(info) => info.engine_access_args().unwrap_or_default(),
+            Err(e) => {
+                tracing::warn!("Unable to query container runtime: {e}");
+                Vec::new()
+            }
+        }
+    };
+    if uses_socket && engine_access.is_empty() {
+        tracing::warn!(
+            "No {} socket found, {engine} cannot start sibling containers",
+            runtime.kind()
+        );
+    }
+    let mapping = runtime.kind().path_mapping();
+    let memory = MemoryLimit::default();
+    let inner: Arc<dyn Executor> = match engine {
+        Engine::Nextflow => Arc::new(
+            NextflowExecutor::new(&binary, nextflow::image())
+                .with_path_mapping(mapping)
+                .with_memory_limit(memory.clone())
+                .with_engine_access(engine_access),
+        ),
+        Engine::Cwl => Arc::new(
+            CwlExecutor::new(&binary, cwl::image())
+                .with_path_mapping(mapping)
+                .with_runtime_kind(runtime.kind())
+                .with_memory_limit(memory.clone())
+                .with_engine_access(engine_access),
+        ),
+        Engine::Snakemake => Arc::new(
+            SnakemakeExecutor::new(&binary, snakemake::image())
+                .with_path_mapping(mapping)
+                .with_runtime_kind(runtime.kind())
+                .with_memory_limit(memory.clone())
+                .with_apparmor_profile(snakemake::apparmor_profile()),
+        ),
+        _ => Arc::new(ContainerExecutor::new(&binary).with_path_mapping(mapping)),
+    };
+    Arc::new(OnRuntime {
+        inner,
+        kind: runtime.kind(),
+        runtime: runtime.clone(),
+        memory: matches!(engine, Engine::Nextflow | Engine::Snakemake | Engine::Cwl)
+            .then_some(memory),
+    })
 }
 
 #[cfg(test)]
@@ -245,23 +255,25 @@ mod tests {
             .collect()
     }
 
-    /// With podman and docker every engine takes the first runtime supporting it: Snakemake goes
-    /// to docker unless podman supports it too (Linux hosts), the rest stays on podman.
+    /// With podman and docker every engine gets an executor on each runtime that supports it,
+    /// podman first: Snakemake only on docker unless podman supports it too (Linux hosts).
     #[tokio::test]
-    async fn engines_use_the_first_runtime_that_supports_them() {
-        let snakemake_runtime = if RuntimeKind::podman_runs_snakemake() {
-            RuntimeKind::Podman
-        } else {
-            RuntimeKind::Docker
-        };
+    async fn every_engine_gets_an_executor_per_supporting_runtime() {
+        let mut expected = vec![
+            (Engine::Nextflow, Some(RuntimeKind::Podman)),
+            (Engine::Nextflow, Some(RuntimeKind::Docker)),
+        ];
+        if RuntimeKind::podman_runs_snakemake() {
+            expected.push((Engine::Snakemake, Some(RuntimeKind::Podman)));
+        }
+        expected.push((Engine::Snakemake, Some(RuntimeKind::Docker)));
+        for engine in [Engine::Cwl, Engine::Container] {
+            expected.push((engine.clone(), Some(RuntimeKind::Podman)));
+            expected.push((engine, Some(RuntimeKind::Docker)));
+        }
         assert_eq!(
             assignment(&[RuntimeKind::Podman, RuntimeKind::Docker]).await,
-            vec![
-                (Engine::Nextflow, Some(RuntimeKind::Podman)),
-                (Engine::Snakemake, Some(snakemake_runtime)),
-                (Engine::Cwl, Some(RuntimeKind::Podman)),
-                (Engine::Container, Some(RuntimeKind::Podman)),
-            ]
+            expected
         );
     }
 

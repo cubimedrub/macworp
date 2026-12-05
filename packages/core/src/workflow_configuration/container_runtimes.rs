@@ -21,6 +21,17 @@ pub enum ContainerRuntimeName {
     Wslc,
 }
 
+/// How well a runtime runs an engine, for the editor and for validation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Support {
+    /// The runtime runs the engine on every host
+    Supported,
+    /// It depends on the host (Podman runs Snakemake on Linux without SELinux enforcing only)
+    HostDependent,
+    /// The runtime cannot run the engine anywhere
+    Unsupported,
+}
+
 impl ContainerRuntimeName {
     /// Name as used on the command line and in logs (`podman`, `docker`, `wslc`).
     pub fn as_str(self) -> &'static str {
@@ -40,9 +51,20 @@ impl ContainerRuntimeName {
     /// # Arguments
     /// * `engine` - the engine of the workflow
     pub fn possible_for(self, engine: &Engine) -> bool {
-        match self {
-            Self::Docker | Self::Podman => true,
-            Self::Wslc => matches!(engine, Engine::Container),
+        self.support_for(engine) != Support::Unsupported
+    }
+
+    /// How well this runtime runs `engine`, independent of the machine (see
+    /// [`Self::possible_for`] for the reasons).
+    ///
+    /// # Arguments
+    /// * `engine` - the engine of the workflow
+    pub fn support_for(self, engine: &Engine) -> Support {
+        match (self, engine) {
+            (Self::Wslc, Engine::Container) => Support::Supported,
+            (Self::Wslc, _) => Support::Unsupported,
+            (Self::Podman, Engine::Snakemake) => Support::HostDependent,
+            (Self::Docker | Self::Podman, _) => Support::Supported,
         }
     }
 }
@@ -162,6 +184,31 @@ mod tests {
         }
         let both = [ContainerRuntimeName::Wslc, ContainerRuntimeName::Docker];
         assert_eq!(validate(&both, &Engine::Cwl), Ok(()));
+    }
+
+    /// Support per runtime and engine, as shown in the editor.
+    #[test]
+    fn support_levels() {
+        assert_eq!(
+            ContainerRuntimeName::Docker.support_for(&Engine::Snakemake),
+            Support::Supported
+        );
+        assert_eq!(
+            ContainerRuntimeName::Podman.support_for(&Engine::Snakemake),
+            Support::HostDependent
+        );
+        assert_eq!(
+            ContainerRuntimeName::Podman.support_for(&Engine::Cwl),
+            Support::Supported
+        );
+        assert_eq!(
+            ContainerRuntimeName::Wslc.support_for(&Engine::Nextflow),
+            Support::Unsupported
+        );
+        assert_eq!(
+            ContainerRuntimeName::Wslc.support_for(&Engine::Container),
+            Support::Supported
+        );
     }
 
     /// A worker serves a run when one runtime it offers for the engine is allowed.

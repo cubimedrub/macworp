@@ -3,7 +3,10 @@ use crate::components::modal::{Modal, ModalSize};
 use dioxus::prelude::*;
 use macworp_core::{
     responses::EnginesResponse,
-    workflow_configuration::engine::{Engine, ExecutionHost},
+    workflow_configuration::{
+        container_runtimes::ContainerRuntimeName,
+        engine::{Engine, ExecutionHost},
+    },
 };
 
 pub use macworp_core::runtime_status::{
@@ -58,6 +61,61 @@ pub fn worker_engine_hint(response: &EnginesResponse, engine: &Engine) -> Option
         Some("No worker online".to_string())
     } else {
         Some(format!("No online worker can run {engine} workflows"))
+    }
+}
+
+/// Line for the start dialog naming the runtimes a workflow is restricted to, `None` when it
+/// runs on any runtime its engine supports.
+///
+/// # Arguments
+/// * `runtimes` - the workflow's `container_runtimes`
+pub fn restricted_runtimes_line(runtimes: &[ContainerRuntimeName]) -> Option<String> {
+    if runtimes.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = runtimes.iter().map(ToString::to_string).collect();
+    Some(format!(
+        "Runs only on {}: the workflow's maintainer restricted it.",
+        names.join(" or ")
+    ))
+}
+
+/// Whether a runtime is offered for an engine by what the UI is connected to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuntimeAvailability {
+    /// The backend did not say (not asked yet, older backend, fixed engine list, nothing online)
+    Unknown,
+    /// A connected worker (the local runtime on the desktop) can start the engine on it
+    Available,
+    /// Workers are known, none offers the engine on this runtime
+    Missing,
+}
+
+impl RuntimeAvailability {
+    /// Looks the runtime up in the backend's report.
+    ///
+    /// # Arguments
+    /// * `response` - engine availability reported by the backend, `None` before the first answer
+    /// * `engine` - engine of the workflow
+    /// * `runtime` - runtime to look for
+    pub fn of(
+        response: Option<&EnginesResponse>,
+        engine: &Engine,
+        runtime: ContainerRuntimeName,
+    ) -> Self {
+        let Some(response) = response.filter(|response| !response.runtimes.is_empty()) else {
+            return Self::Unknown;
+        };
+        let offered = response
+            .runtimes
+            .iter()
+            .filter(|offer| offer.engine == *engine)
+            .any(|offer| offer.runtimes.contains(&runtime));
+        if offered {
+            Self::Available
+        } else {
+            Self::Missing
+        }
     }
 }
 
@@ -318,6 +376,10 @@ pub fn MemorySetting() -> Element {
             "Workflows run in a container engine that has {current} of memory. Workflows with larger tasks are stopped when it runs out. "
             "{fix.impact}"
         }
+        p {
+            class: "text-body-secondary",
+            "This changes the {fix.runtime} engine only: restarting it affects workflows running on {fix.runtime}. Another installed runtime keeps its own memory."
+        }
         if low {
             p { class: "text-warning-emphasis", "That is little: raising it to 4 GB or more is recommended." }
         }
@@ -365,12 +427,67 @@ pub fn MemorySetting() -> Element {
 mod tests {
     use super::*;
 
+    /// The start dialog names a restriction only when there is one.
+    #[test]
+    fn restriction_line_only_when_restricted() {
+        assert_eq!(restricted_runtimes_line(&[]), None);
+        assert_eq!(
+            restricted_runtimes_line(&[ContainerRuntimeName::Docker, ContainerRuntimeName::Podman])
+                .as_deref(),
+            Some("Runs only on docker or podman: the workflow's maintainer restricted it.")
+        );
+    }
+
+    /// Runtime availability follows the report; no report or an empty one is unknown.
+    #[test]
+    fn runtime_availability_from_the_report() {
+        use macworp_core::workflow_configuration::container_runtimes::EngineRuntimes;
+        let report = EnginesResponse {
+            unavailable: vec![],
+            workers_online: 1,
+            runtimes: vec![EngineRuntimes {
+                engine: Engine::Nextflow,
+                runtimes: vec![ContainerRuntimeName::Podman],
+            }],
+        };
+        let of = |engine: &Engine, runtime| RuntimeAvailability::of(Some(&report), engine, runtime);
+        assert_eq!(
+            of(&Engine::Nextflow, ContainerRuntimeName::Podman),
+            RuntimeAvailability::Available
+        );
+        assert_eq!(
+            of(&Engine::Nextflow, ContainerRuntimeName::Docker),
+            RuntimeAvailability::Missing
+        );
+        assert_eq!(
+            of(&Engine::Cwl, ContainerRuntimeName::Podman),
+            RuntimeAvailability::Missing
+        );
+        assert_eq!(
+            RuntimeAvailability::of(None, &Engine::Nextflow, ContainerRuntimeName::Docker),
+            RuntimeAvailability::Unknown
+        );
+        let empty = EnginesResponse {
+            runtimes: vec![],
+            ..report
+        };
+        assert_eq!(
+            RuntimeAvailability::of(
+                Some(&empty),
+                &Engine::Nextflow,
+                ContainerRuntimeName::Docker
+            ),
+            RuntimeAvailability::Unknown
+        );
+    }
+
     /// Hints from the worker availability: none worker, or only others
     #[test]
     fn worker_engine_hints() {
         let none = EnginesResponse {
             unavailable: vec![Engine::Nextflow, Engine::Snakemake],
             workers_online: 0,
+            runtimes: vec![],
         };
         assert_eq!(
             worker_engine_hint(&none, &Engine::Nextflow).as_deref(),
@@ -380,6 +497,7 @@ mod tests {
         let some = EnginesResponse {
             unavailable: vec![Engine::Snakemake],
             workers_online: 2,
+            runtimes: vec![],
         };
         assert_eq!(
             worker_engine_hint(&some, &Engine::Snakemake).as_deref(),

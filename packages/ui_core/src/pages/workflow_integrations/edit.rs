@@ -6,6 +6,7 @@ use macworp_core::{
     entities::Role,
     responses::{PrefetchResponse, WorkflowIntegrationResponse, WorkflowSchemasResponse},
     workflow_configuration::{
+        container_runtimes::{ContainerRuntimeName, Support},
         engine::{Engine, EngineParameter},
         images::{validate_image_name, ImageBuild},
         parameters::Parameter,
@@ -32,6 +33,7 @@ use crate::{
     parameter_arrangement::{self, ParameterMove},
     router::IsRouter,
     runtime_status::{engine_hint, ExecutionEnvironmentNote},
+    runtime_status::{EngineAvailability, RuntimeAvailability},
     sharing::SharingEnabled,
     storage::IsStorage,
     timer::sleep,
@@ -1098,6 +1100,7 @@ fn EditWorkflow<S: IsStorage + 'static, R: IsRouter + 'static>(
                 }
 
                 EngineParameterEditor { workflow_integration }
+                ContainerRuntimesEditor { workflow_integration }
                 NoImagePullEditor { workflow_integration }
                 ImageBuildEditor { workflow_integration, files: build_files, rescans: build_rescans }
 
@@ -1691,6 +1694,111 @@ fn NoImagePullEditor(workflow_integration: Signal<DisassambledWorkflowIntegratio
                 div {
                     class: "form-text",
                     "Needed for Snakemake, whose Apptainer cannot see the runtime's images: these are copied into its image cache before the run. Other engines use the local image by name."
+                }
+            }
+        }
+    }
+}
+
+/// "Container runtimes" section of the editor: which runtimes the workflow works with. Nothing
+/// selected means every runtime the engine supports (Podman preferred). Every runtime is
+/// offered; a runtime the engine cannot run is disabled, one that is not offered by the
+/// connected worker(s) is marked but may be chosen (the maintainer's machine need not be the
+/// one that runs the workflow), with a warning.
+///
+/// # Arguments
+/// * `workflow_integration` - The workflow being edited, its `container_runtimes` are changed in place
+#[component]
+fn ContainerRuntimesEditor(
+    workflow_integration: Signal<DisassambledWorkflowIntegration>,
+) -> Element {
+    let availability = try_use_context::<EngineAvailability>();
+    let (engine, selected) = {
+        let workflow = workflow_integration.read();
+        let configuration = &workflow.inner().configuration;
+        (
+            configuration.engine().clone(),
+            configuration.container_runtimes().to_vec(),
+        )
+    };
+    let report = availability.and_then(|availability| availability.response.read().clone());
+    let missing: Vec<String> = selected
+        .iter()
+        .filter(|runtime| {
+            RuntimeAvailability::of(report.as_ref(), &engine, **runtime)
+                == RuntimeAvailability::Missing
+        })
+        .map(ToString::to_string)
+        .collect();
+    rsx! {
+        div {
+            class: "mb-3",
+            div { class: "form-label", "Container runtimes" }
+            for runtime in ContainerRuntimeName::iter() {
+                {
+                    let support = runtime.support_for(&engine);
+                    let offered = RuntimeAvailability::of(report.as_ref(), &engine, runtime);
+                    let id = format!("workflow-integration-configuration-runtime-{runtime}");
+                    rsx! {
+                        div {
+                            class: "form-check",
+                            input {
+                                class: "form-check-input",
+                                r#type: "checkbox",
+                                id: "{id}",
+                                checked: selected.contains(&runtime),
+                                disabled: support == Support::Unsupported,
+                                onchange: move |event| {
+                                    let mut workflow = workflow_integration.write();
+                                    let runtimes = workflow.inner_mut().configuration.container_runtimes_mut();
+                                    runtimes.retain(|chosen| *chosen != runtime);
+                                    if event.checked() {
+                                        runtimes.push(runtime);
+                                        runtimes.sort();
+                                    }
+                                },
+                            }
+                            label {
+                                class: "form-check-label",
+                                r#for: "{id}",
+                                "{runtime} "
+                                match support {
+                                    Support::Unsupported => rsx! {
+                                        span { class: "badge text-bg-secondary", "cannot run {engine}" }
+                                    },
+                                    Support::HostDependent => rsx! {
+                                        span { class: "badge text-bg-secondary", "only on some hosts" }
+                                    },
+                                    Support::Supported => rsx! {},
+                                }
+                                " "
+                                match offered {
+                                    RuntimeAvailability::Available => rsx! {
+                                        span { class: "badge text-bg-info", "available" }
+                                    },
+                                    RuntimeAvailability::Missing if support != Support::Unsupported => rsx! {
+                                        span { class: "badge text-bg-warning", "not available here" }
+                                    },
+                                    _ => rsx! {},
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            div {
+                class: "form-text",
+                if selected.is_empty() {
+                    "No runtime selected: the workflow runs on any runtime the engine supports, Podman first. Two runs of it may then use different runtimes; select one to keep runs comparable."
+                } else {
+                    "The workflow runs only on the selected runtimes. A run is refused at start if no worker offers one of them."
+                }
+            }
+            if !missing.is_empty() {
+                div {
+                    class: "form-text",
+                    role: "alert",
+                    "Not offered by the connected worker(s): {missing.join(\", \")}. You can still save, runs wait for or are refused without a worker that has it."
                 }
             }
         }

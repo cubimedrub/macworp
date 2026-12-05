@@ -83,6 +83,7 @@ pub async fn memory_fix(report: &DoctorReport) -> Option<MemoryFix> {
     let adjustment = MemoryAdjustment::detect(info.kind).await?;
     let range = MemoryRange::of_this_host()?;
     Some(MemoryFix {
+        runtime: info.kind.to_string(),
         current_mebibytes: info.memory_bytes.map(|bytes| bytes / 1024 / 1024),
         host_mebibytes: MemoryRange::host_mebibytes().unwrap_or(0),
         minimum_mebibytes: range.minimum_mebibytes,

@@ -24,6 +24,9 @@ pub struct StatusCheck {
 /// what the change costs. Built by the platform, the UI only draws it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MemoryFix {
+    /// Runtime the change applies to (`podman`, `docker`): with several installed only this one
+    /// is restarted, the others keep their own memory
+    pub runtime: String,
     /// Memory the VM has now, `None` if unknown
     pub current_mebibytes: Option<u64>,
     /// Memory of the computer
@@ -309,6 +312,7 @@ mod tests {
 
     fn fix() -> MemoryFix {
         MemoryFix {
+            runtime: "podman".to_string(),
             current_mebibytes: Some(2048),
             host_mebibytes: 32 * 1024,
             minimum_mebibytes: 2048,

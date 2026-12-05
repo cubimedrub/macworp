@@ -412,6 +412,11 @@ pub struct EnginesResponse {
     pub unavailable: Vec<crate::workflow_configuration::engine::Engine>,
     /// Workers with a valid announcement
     pub workers_online: usize,
+    /// Each engine with the runtimes the connected worker(s) can start it on, empty when the
+    /// instance cannot tell (older backend, fixed engine list). The editor marks which runtimes
+    /// of a workflow are actually available.
+    #[serde(default)]
+    pub runtimes: Vec<crate::workflow_configuration::container_runtimes::EngineRuntimes>,
 }
 
 /// A pipeline of the public nf-core index

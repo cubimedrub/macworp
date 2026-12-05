@@ -507,6 +507,24 @@ impl State {
             .collect()
     }
 
+    /// What the usable runtimes of this instance can run: the desktop's runtime, else the live
+    /// workers' announcements. `None` when this instance cannot tell (fixed engine list); an
+    /// empty list means no worker is online.
+    pub fn engine_runtimes(&self) -> Option<Vec<EngineRuntimes>> {
+        #[cfg(feature = "integration")]
+        if let Some(control) = &self.runtime_control {
+            return control.engine_runtimes();
+        }
+        if self.config.fixed_unavailable_engines().is_some() {
+            return None;
+        }
+        let ttl = self.workers.ttl(&self.config);
+        Some(
+            self.workers
+                .live_capabilities(std::time::Instant::now(), ttl),
+        )
+    }
+
     /// Why no runtime on this instance can run a workflow that allows only `allowed` runtimes, or
     /// `None` when one can or this instance cannot tell. Only asked once the engine itself is
     /// available, so an empty offer means "unknown", not "nothing runs".
@@ -522,22 +540,7 @@ impl State {
         if allowed.is_empty() {
             return None;
         }
-        #[cfg(feature = "integration")]
-        let offers = match &self.runtime_control {
-            Some(control) => control.engine_runtimes(),
-            None => None,
-        };
-        #[cfg(not(feature = "integration"))]
-        let offers: Option<Vec<EngineRuntimes>> = None;
-        let offers = match offers {
-            Some(offers) => offers,
-            None if self.config.fixed_unavailable_engines().is_some() => return None,
-            None => {
-                let ttl = self.workers.ttl(&self.config);
-                self.workers
-                    .live_capabilities(std::time::Instant::now(), ttl)
-            }
-        };
+        let offers = self.engine_runtimes()?;
         if offers.is_empty() || EngineRuntimes::can_serve(&offers, engine, allowed) {
             return None;
         }

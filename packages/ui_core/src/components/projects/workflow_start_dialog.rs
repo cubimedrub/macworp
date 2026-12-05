@@ -25,7 +25,7 @@ use crate::{
     configuration::Configuration,
     pages::workflow_integrations::edit::DisassambledWorkflowIntegration,
     parameter_arrangement,
-    runtime_status::{engine_hint, ExecutionEnvironmentNote},
+    runtime_status::{engine_hint, restricted_runtimes_line, ExecutionEnvironmentNote},
     sharing::SharingEnabled,
     storage::IsStorage,
     workflow_filter::{engines_present, filter_workflows, START_FILTER},
@@ -313,6 +313,9 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
                             Some(integration) => rsx! {
                                 ExecutionEnvironmentNote {
                                     engine: integration.inner().configuration.engine().clone(),
+                                }
+                                if let Some(line) = restricted_runtimes_line(integration.inner().configuration.container_runtimes()) {
+                                    p { class: "small text-muted", "{line}" }
                                 }
                                 if !integration.inner().description_html.is_empty() {
                                     MarkdownHtml { html: integration.inner().description_html.clone() }

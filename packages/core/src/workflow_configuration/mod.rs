@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 
 /// Contact (e-mail and name) responsible for a workflow
 pub mod contact;
+/// Container runtimes a workflow is restricted to
+pub mod container_runtimes;
 /// Enum for workflow engines, e.g. Nextflow, Snakemake, CWL, Container
 pub mod engine;
 /// Allowlist of the engine parameters a workflow may set, with value rules
@@ -64,6 +66,11 @@ pub struct WorkflowConfiguration {
     /// Name of the person or institute behind [`Self::contact_email`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     contact_name: Option<String>,
+    /// Container runtimes the workflow works with, see [`container_runtimes`]. Empty means
+    /// everything the engine supports. Absent in configurations stored before this field
+    /// existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    container_runtimes: Vec<container_runtimes::ContainerRuntimeName>,
 }
 
 /// Longest accepted engine version (container image tags are limited to 128 characters).
@@ -261,6 +268,21 @@ impl WorkflowConfiguration {
         }
     }
 
+    /// The runtimes the workflow is restricted to, empty for "all the engine supports".
+    pub fn container_runtimes(&self) -> &[container_runtimes::ContainerRuntimeName] {
+        &self.container_runtimes
+    }
+
+    /// Mutable access to the runtime list, see [`Self::container_runtimes`].
+    pub fn container_runtimes_mut(&mut self) -> &mut Vec<container_runtimes::ContainerRuntimeName> {
+        &mut self.container_runtimes
+    }
+
+    /// Checks the runtime list against the engine, see [`container_runtimes::validate`].
+    pub fn validate_container_runtimes(&self) -> Result<(), String> {
+        container_runtimes::validate(&self.container_runtimes, &self.engine)
+    }
+
     /// Mutable access to the cleanup switch, see [`Self::cleanup_on_success`].
     pub fn cleanup_on_success_mut(&mut self) -> &mut bool {
         &mut self.cleanup_on_success
@@ -388,6 +410,7 @@ impl Default for WorkflowConfiguration {
             host_images: Vec::new(),
             contact_email: None,
             contact_name: None,
+            container_runtimes: Vec::new(),
         }
     }
 }

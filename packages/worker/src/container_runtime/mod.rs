@@ -2,6 +2,7 @@ mod adjustment;
 mod doctor;
 mod images;
 mod runtime;
+mod selection;
 mod sharing;
 mod starter;
 
@@ -14,5 +15,6 @@ pub use images::ImageInfo;
 pub use runtime::{
     BoxFuture, CliRuntime, ContainerRuntime, Error as RuntimeError, RuntimeInfo, RuntimeKind,
 };
+pub use selection::{Choice, Refusal, RuntimeSelection, SkipReason};
 pub use sharing::SharedFolders;
 pub use starter::EngineStart;

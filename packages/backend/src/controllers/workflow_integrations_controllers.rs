@@ -331,6 +331,9 @@ impl WorkflowIntegrationsController {
             .validate_contact()
             .map_err(Error::InvalidPattern)?;
         configuration
+            .validate_container_runtimes()
+            .map_err(Error::InvalidPattern)?;
+        configuration
             .validate_parameter_names()
             .map_err(Error::InvalidPattern)?;
         configuration

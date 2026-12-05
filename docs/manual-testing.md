@@ -245,8 +245,9 @@ Setup: a host with Docker and Podman both running (Linux without SELinux enforci
 5. Stop the podman machine (or `systemctl --user stop podman.socket`), start a no-runtime Nextflow run: it runs on docker and the log says `podman: stopped`; the app does not start Podman.
 6. Server only: stop the Docker worker so only a Podman worker is online, start the docker-only workflow: the start is refused with "this workflow needs docker; available for Nextflow: podman" (409), no run is queued.
 7. Start the worker with `--container-runtime docker`: a no-runtime run uses docker and the log says it was forced; a podman-only workflow is refused naming podman.
-8. Settings (desktop, macOS): the memory section names the runtime it changes; with both runtimes only that one restarts.
-9. Record host and date in `container-runtimes.md` "Runtime choice per run".
+8. Settings (desktop, macOS): the memory section has an **Engine** dropdown listing Podman and Docker; the slider, the text and the button name the selected one. Change Docker only: only Docker Desktop restarts, Podman keeps its memory, and the other way round. Switching the dropdown resets the slider to that engine's own value. With one engine the dropdown is disabled.
+9. Hints: with only Podman usable on macOS, hover a Snakemake workflow in the start dialog: the hint says Podman cannot run it outside Linux and, with Docker Desktop stopped, "To run it: start docker" (not installed: "install docker"). On Fedora with SELinux enforcing the reason names SELinux. With no runtime running: "No container runtime available: start podman or install docker".
+10. Record host and date in `container-runtimes.md` "Runtime choice per run".
 
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

@@ -141,9 +141,9 @@ pub struct RuntimeStatusHandle {
     pub starting: Signal<Option<String>>,
     /// Why the engine did not start, `None` otherwise
     pub start_error: Signal<Option<String>>,
-    /// Sets the memory of the container VM (mebibytes) and restarts it; the platform refreshes
-    /// `status` afterwards
-    pub adjust_memory: Callback<u64>,
+    /// Sets the memory of the VM of the named runtime (`MemoryFix::runtime`, mebibytes) and
+    /// restarts it; the platform refreshes `status` afterwards
+    pub adjust_memory: Callback<(String, u64)>,
     /// An adjustment is running: the engine is restarting, this takes a while
     pub adjusting: Signal<bool>,
     /// Why the last adjustment did not work, `None` otherwise
@@ -224,7 +224,7 @@ pub fn RuntimeStatusBar() -> Element {
                             }
                         }
                         RuntimeList {}
-                        if status.memory_fix.is_some() && status.checks.iter().any(|c| c.name == "memory" && c.level == StatusLevel::Warn) {
+                        if !status.memory_fixes.is_empty() && status.checks.iter().any(|c| c.name == "memory" && c.level == StatusLevel::Warn) {
                             p {
                                 class: "alert alert-warning",
                                 "Workflows with larger tasks need more memory than the container engine has. You can raise it under Settings."
@@ -341,20 +341,41 @@ fn state_tag(state: &RuntimeState) -> &'static str {
     }
 }
 
-/// Settings section that lets the user change the memory of the container VM with a slider
-/// (podman machine, Docker Desktop, WSL2). Renders nothing without a [`RuntimeStatusHandle`] or
-/// when the platform cannot change the memory. Nothing changes before the user presses the button.
+/// Settings section that lets the user change the memory of a container VM with a slider
+/// (podman machine, Docker Desktop, WSL2). A dropdown lists the engines whose memory can be
+/// changed; the change applies to the selected one only and restarts it. Renders nothing
+/// without a [`RuntimeStatusHandle`] or when the platform cannot change any memory. Nothing
+/// changes before the user presses the button.
 #[component]
 pub fn MemorySetting() -> Element {
     // Hooks first: the offer comes and goes with the status, the hooks must not
-    let mut chosen = use_signal(|| None::<u64>);
+    let mut selected = use_signal(|| None::<String>);
+    let mut chosen = use_signal(|| None::<(String, u64)>);
     let Some(handle) = try_use_context::<RuntimeStatusHandle>() else {
         return rsx! {};
     };
-    let Some(fix) = handle.status.read().memory_fix.clone() else {
+    let fixes = handle.status.read().memory_fixes.clone();
+    let Some(first) = fixes.first() else {
         return rsx! {};
     };
-    let value = chosen.read().unwrap_or_else(|| fix.initial_mebibytes());
+    // The engine in the dropdown; one that disappeared (stopped meanwhile) falls back to the first
+    let runtime = selected
+        .read()
+        .clone()
+        .filter(|name| fixes.iter().any(|fix| fix.runtime == *name))
+        .unwrap_or_else(|| first.runtime.clone());
+    let fix = fixes
+        .iter()
+        .find(|fix| fix.runtime == runtime)
+        .unwrap_or(first)
+        .clone();
+    // A slider value belongs to the engine it was set for
+    let value = chosen
+        .read()
+        .as_ref()
+        .filter(|(name, _)| *name == runtime)
+        .map(|(_, mebibytes)| *mebibytes)
+        .unwrap_or_else(|| fix.initial_mebibytes());
     let summary = fix.summary(value);
     let busy = *handle.adjusting.read();
     let unchanged = fix.is_unchanged(value);
@@ -370,15 +391,35 @@ pub fn MemorySetting() -> Element {
     let low = fix
         .current_mebibytes
         .is_some_and(|current| fix.is_small(current));
+    let slider_runtime = runtime.clone();
+    let button_runtime = runtime.clone();
     rsx! {
         h2 { class: "h4 mt-4", "Container engine memory" }
-        p {
-            "Workflows run in a container engine that has {current} of memory. Workflows with larger tasks are stopped when it runs out. "
-            "{fix.impact}"
+        div {
+            class: "mb-3",
+            label { class: "form-label", r#for: "memory-engine", "Engine" }
+            select {
+                class: "form-select w-auto",
+                id: "memory-engine",
+                disabled: busy || fixes.len() < 2,
+                onchange: move |event| selected.set(Some(event.value())),
+                for entry in fixes.iter() {
+                    option {
+                        key: "{entry.runtime}",
+                        value: "{entry.runtime}",
+                        selected: entry.runtime == runtime,
+                        "{entry.runtime}"
+                    }
+                }
+            }
+            div {
+                class: "form-text",
+                "The change applies to the selected engine only. Restarting it stops workflows running on it; another installed engine keeps its own memory."
+            }
         }
         p {
-            class: "text-body-secondary",
-            "This changes the {fix.runtime} engine only: restarting it affects workflows running on {fix.runtime}. Another installed runtime keeps its own memory."
+            "The {runtime} engine has {current} of memory. Workflows with larger tasks are stopped when it runs out. "
+            "{fix.impact}"
         }
         if low {
             p { class: "text-warning-emphasis", "That is little: raising it to 4 GB or more is recommended." }
@@ -391,10 +432,10 @@ pub fn MemorySetting() -> Element {
             step: "{fix.step_mebibytes}",
             value: "{value}",
             disabled: busy,
-            aria_label: "Memory for workflows",
+            aria_label: "Memory for workflows on {runtime}",
             oninput: move |event| {
                 if let Ok(mebibytes) = event.value().parse::<u64>() {
-                    chosen.set(Some(mebibytes));
+                    chosen.set(Some((slider_runtime.clone(), mebibytes)));
                 }
             },
         }
@@ -412,12 +453,12 @@ pub fn MemorySetting() -> Element {
             r#type: "button",
             class: "btn btn-warning",
             disabled: busy || unchanged,
-            onclick: move |_| handle.adjust_memory.call(value),
+            onclick: move |_| handle.adjust_memory.call((button_runtime.clone(), value)),
             if busy {
                 span { class: "spinner-border spinner-border-sm me-2", role: "status" }
                 "Restarting the container engine..."
             } else {
-                "Restart engine with {value as f64 / 1024.0:.1} GB"
+                "Restart {runtime} with {value as f64 / 1024.0:.1} GB"
             }
         }
     }

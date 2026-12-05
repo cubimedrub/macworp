@@ -78,6 +78,28 @@ impl RuntimeKind {
 }
 
 impl RuntimeKind {
+    /// Why this runtime cannot run `engine` on this host, `None` if it can ([`Self::supports_engine`]
+    /// is true exactly then). Short text for the UI hints that continues the sentence
+    /// "<runtime> ..." ("cannot run it while SELinux is enforcing").
+    ///
+    /// # Arguments
+    /// * `engine` - the engine of the workflow
+    pub fn unsupported_reason(self, engine: &Engine) -> Option<&'static str> {
+        if self.supports_engine(engine) {
+            return None;
+        }
+        Some(match (self, engine) {
+            (Self::Wslc, _) => "runs only plain container workflows",
+            (Self::Podman, Engine::Snakemake) if !cfg!(target_os = "linux") => {
+                "cannot run it outside Linux (Apptainer cannot mount /proc in the podman machine)"
+            }
+            (Self::Podman, Engine::Snakemake) => {
+                "cannot run it while SELinux is enforcing (Apptainer cannot write security.selinux attributes)"
+            }
+            _ => "cannot run this engine",
+        })
+    }
+
     /// Whether rootless Podman can run Snakemake on this host. Apptainer inside the engine
     /// container needs user namespaces and `/proc` mounts: that works on Linux hosts, not in the
     /// VM of a macOS Podman machine (`/proc` cannot be mounted), and not where SELinux enforces:
@@ -475,6 +497,21 @@ pub(crate) fn parse_wslc_version(output: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A reason exists exactly when the runtime does not support the engine.
+    #[test]
+    fn reason_matches_support() {
+        use strum::IntoEnumIterator;
+        for kind in [RuntimeKind::Podman, RuntimeKind::Docker, RuntimeKind::Wslc] {
+            for engine in Engine::iter() {
+                assert_eq!(
+                    kind.unsupported_reason(&engine).is_some(),
+                    !kind.supports_engine(&engine),
+                    "{kind} {engine}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn parses_rootless_podman() {

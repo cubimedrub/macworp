@@ -789,7 +789,7 @@ fn App() -> Element {
             starting.set(None);
         });
     });
-    let adjust_memory = use_callback(move |mebibytes: u64| {
+    let adjust_memory = use_callback(move |(runtime, mebibytes): (String, u64)| {
         spawn(async move {
             adjusting.set(true);
             adjust_error.set(None);
@@ -797,7 +797,7 @@ fn App() -> Element {
                 Ok(session) => session
                     .client
                     .runtime()
-                    .adjust_memory(&session.jwt, mebibytes)
+                    .adjust_memory(&session.jwt, &runtime, mebibytes)
                     .await
                     .map_err(|error| error.to_string()),
                 Err(error) => Err(error),

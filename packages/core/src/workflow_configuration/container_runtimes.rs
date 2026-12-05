@@ -33,6 +33,14 @@ pub enum Support {
 }
 
 impl ContainerRuntimeName {
+    /// The runtime with this program name (`podman`, `docker`, `wslc`), `None` for others.
+    ///
+    /// # Arguments
+    /// * `name` - program name as listed in `RuntimeEntry::name`
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::iter().find(|runtime| runtime.as_str() == name)
+    }
+
     /// Name as used on the command line and in logs (`podman`, `docker`, `wslc`).
     pub fn as_str(self) -> &'static str {
         match self {

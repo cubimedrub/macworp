@@ -85,7 +85,7 @@ impl RuntimeController {
         let control = Self::control(&state)?;
         Self::refuse_while_runs_are_active(&state).await?;
         control
-            .adjust_memory(request.mebibytes)
+            .adjust_memory(request.runtime, request.mebibytes)
             .await
             .map(Json)
             .map_err(|message| (StatusCode::BAD_GATEWAY, message))

@@ -26,8 +26,8 @@ const SLEEP: &str = "/runtime/sleep";
 /// A runtime that remembers what it was asked to do.
 #[derive(Default)]
 struct FakeRuntime {
-    /// Memory values passed to `adjust_memory`
-    adjusted: Mutex<Vec<u64>>,
+    /// Runtime and memory passed to `adjust_memory`
+    adjusted: Mutex<Vec<(String, u64)>>,
     /// Number of `refresh` calls
     refreshed: Mutex<u32>,
     /// Error `adjust_memory` and `start` answer with
@@ -53,8 +53,9 @@ impl FakeRuntime {
                 message: String::new(),
             }],
             unavailable_engines: vec![],
-            memory_fix: None,
+            memory_fixes: vec![],
             runtimes: vec![],
+            engine_limits: vec![],
         }
     }
 }
@@ -88,9 +89,13 @@ impl RuntimeControl for FakeRuntime {
         })
     }
 
-    fn adjust_memory(&self, mebibytes: u64) -> BoxFuture<'_, Result<RuntimeStatus, String>> {
+    fn adjust_memory(
+        &self,
+        runtime: String,
+        mebibytes: u64,
+    ) -> BoxFuture<'_, Result<RuntimeStatus, String>> {
         Box::pin(async move {
-            self.adjusted.lock().unwrap().push(mebibytes);
+            self.adjusted.lock().unwrap().push((runtime, mebibytes));
             match self.failure {
                 Some(message) => Err(message.to_string()),
                 None => Ok(Self::status_named("adjusted")),
@@ -135,11 +140,18 @@ async fn memory_is_changed_without_active_runs() {
     let app = TestApp::new_with_runtime_control(fake.clone()).await;
     let alice = app.user("alice").await;
     let (status, body) = app
-        .post(&alice, MEMORY, Some(json!({"mebibytes": 8192})))
+        .post(
+            &alice,
+            MEMORY,
+            Some(json!({"runtime": "docker", "mebibytes": 8192})),
+        )
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["checks"][0]["name"], json!("adjusted"));
-    assert_eq!(*fake.adjusted.lock().unwrap(), [8192]);
+    assert_eq!(
+        *fake.adjusted.lock().unwrap(),
+        [("docker".to_string(), 8192)]
+    );
 }
 
 /// A queued or running run keeps the engine from being restarted (409), nothing is called.
@@ -152,7 +164,11 @@ async fn memory_is_refused_while_a_run_is_active() {
     let workflow = app.workflow(&alice, "w").await;
     app.run(&project, &workflow).await;
     let (status, _) = app
-        .post(&alice, MEMORY, Some(json!({"mebibytes": 8192})))
+        .post(
+            &alice,
+            MEMORY,
+            Some(json!({"runtime": "docker", "mebibytes": 8192})),
+        )
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert!(fake.adjusted.lock().unwrap().is_empty());
@@ -168,7 +184,11 @@ async fn failed_change_is_reported() {
     let app = TestApp::new_with_runtime_control(fake).await;
     let alice = app.user("alice").await;
     let (status, _) = app
-        .post(&alice, MEMORY, Some(json!({"mebibytes": 8192})))
+        .post(
+            &alice,
+            MEMORY,
+            Some(json!({"runtime": "docker", "mebibytes": 8192})),
+        )
         .await;
     assert_eq!(status, StatusCode::BAD_GATEWAY);
 }

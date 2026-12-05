@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::workflow_configuration::engine::Engine;
+use crate::workflow_configuration::{container_runtimes::ContainerRuntimeName, engine::Engine};
 
 /// Outcome of a single container runtime check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,6 +192,17 @@ pub struct StartEngineRequest {
     pub runtime: String,
 }
 
+/// Why a usable runtime cannot run an engine on this host.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EngineLimit {
+    /// The engine that cannot run
+    pub engine: Engine,
+    /// Program name of the usable runtime that cannot run it
+    pub runtime: String,
+    /// Why, in plain words ("SELinux is enforcing, Apptainer cannot ...")
+    pub reason: String,
+}
+
 /// Snapshot of the container runtime check of the machine the backend runs on (desktop).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RuntimeStatus {
@@ -205,29 +216,68 @@ pub struct RuntimeStatus {
     pub checks: Vec<StatusCheck>,
     /// Engines the runtime cannot run (all of them without a runtime)
     pub unavailable_engines: Vec<Engine>,
-    /// The memory of the container VM can be changed (Settings): its limits, `None` if the
-    /// platform cannot change it
-    pub memory_fix: Option<MemoryFix>,
+    /// The memory of a container VM can be changed (Settings): one entry per usable runtime
+    /// whose memory can be changed, in preference order, empty if the platform cannot change any
+    pub memory_fixes: Vec<MemoryFix>,
     /// Every runtime the check looked for, usable or not, in preference order
     pub runtimes: Vec<RuntimeEntry>,
+    /// Why usable runtimes cannot run the engines in `unavailable_engines`, for the hints
+    #[serde(default)]
+    pub engine_limits: Vec<EngineLimit>,
 }
 
 impl RuntimeStatus {
-    /// Why `engine` cannot run, `None` if it can.
+    /// Why `engine` cannot run and what would fix it, `None` if it can run. Built from what the
+    /// check found: the usable runtimes and why each cannot run the engine, and the runtimes
+    /// that could run it but are stopped, missing or not answering.
+    ///
+    /// # Arguments
+    /// * `engine` - the engine of the workflow
     pub fn engine_hint(&self, engine: &Engine) -> Option<String> {
         if !self.unavailable_engines.contains(engine) {
             return None;
         }
+        let remedies: Vec<String> = self
+            .runtimes
+            .iter()
+            .filter(|entry| entry.state != RuntimeState::Usable)
+            .filter(|entry| {
+                ContainerRuntimeName::from_name(&entry.name)
+                    .is_some_and(|runtime| runtime.possible_for(engine))
+            })
+            .map(|entry| match entry.state {
+                RuntimeState::Stopped => format!("start {}", entry.name),
+                RuntimeState::NotInstalled => format!("install {}", entry.name),
+                _ => format!("fix {}", entry.name),
+            })
+            .collect();
+        let remedy = remedies.join(" or ");
         let Some(kind) = &self.kind else {
-            return Some("No container runtime available".to_string());
+            return Some(if remedy.is_empty() {
+                "No container runtime available".to_string()
+            } else {
+                format!("No container runtime available: {remedy}")
+            });
         };
-        let runtime = match &self.version {
-            Some(version) => format!("{kind} {version}"),
-            None => kind.clone(),
+        let reasons: Vec<String> = self
+            .engine_limits
+            .iter()
+            .filter(|limit| limit.engine == *engine)
+            .map(|limit| format!("{} {}", limit.runtime, limit.reason))
+            .collect();
+        let because = if reasons.is_empty() {
+            let runtime = match &self.version {
+                Some(version) => format!("{kind} {version}"),
+                None => kind.clone(),
+            };
+            format!("{runtime} cannot run it")
+        } else {
+            reasons.join("; ")
         };
-        Some(match engine {
-            Engine::Snakemake => format!("{engine} needs Docker; {runtime} cannot run it"),
-            _ => format!("{runtime} cannot run {engine} workflows"),
+        Some(if remedy.is_empty() {
+            format!("{engine} cannot run here: {because}")
+        } else {
+            format!("{engine} cannot run here: {because}. To run it: {remedy}")
         })
     }
 
@@ -288,6 +338,8 @@ mod sleep_tests {
 /// Body of the request to change the memory of the container VM.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdjustMemoryRequest {
+    /// Runtime whose VM is changed, `MemoryFix::runtime` of an entry in `memory_fixes`
+    pub runtime: String,
     /// New memory in mebibytes, within the limits of [`MemoryFix`]
     pub mebibytes: u64,
 }
@@ -305,8 +357,9 @@ mod tests {
             ok,
             checks: vec![],
             unavailable_engines: vec![],
-            memory_fix: None,
+            memory_fixes: vec![],
             runtimes: vec![],
+            engine_limits: vec![],
         }
     }
 
@@ -401,26 +454,91 @@ mod tests {
         assert_eq!(s.label(), "podman 5.1.0 · rootless · limited");
     }
 
+    /// An entry of the runtime list in the given state.
+    fn entry(name: &str, state: RuntimeState) -> RuntimeEntry {
+        RuntimeEntry {
+            name: name.to_string(),
+            state,
+            detail: String::new(),
+            start_offer: None,
+        }
+    }
+
+    /// Without a limit the hint falls back to naming the runtime; engines that can run have none.
     #[test]
-    fn engine_hints() {
+    fn engine_hint_without_details() {
         let mut s = status(Some("podman"), Some(true), true);
-        s.unavailable_engines = vec![Engine::Snakemake, Engine::Cwl];
+        s.unavailable_engines = vec![Engine::Cwl];
         assert_eq!(s.engine_hint(&Engine::Nextflow), None);
         assert_eq!(
-            s.engine_hint(&Engine::Snakemake).as_deref(),
-            Some("Snakemake needs Docker; podman 5.1.0 cannot run it")
-        );
-        assert_eq!(
             s.engine_hint(&Engine::Cwl).as_deref(),
-            Some("podman 5.1.0 cannot run CWL workflows")
+            Some("CWL cannot run here: podman 5.1.0 cannot run it")
         );
-        let none = RuntimeStatus {
-            unavailable_engines: vec![Engine::Container],
+    }
+
+    /// The hint gives the reason of each usable runtime and offers the runtimes that could run
+    /// the engine: stopped ones to start, missing ones to install.
+    #[test]
+    fn engine_hint_names_reason_and_remedy() {
+        let mut s = status(Some("podman"), Some(true), true);
+        s.unavailable_engines = vec![Engine::Snakemake];
+        s.runtimes = vec![
+            entry("podman", RuntimeState::Usable),
+            entry("docker", RuntimeState::Stopped),
+        ];
+        s.engine_limits = vec![EngineLimit {
+            engine: Engine::Snakemake,
+            runtime: "podman".into(),
+            reason: "cannot run it while SELinux is enforcing".into(),
+        }];
+        assert_eq!(
+            s.engine_hint(&Engine::Snakemake).as_deref(),
+            Some(
+                "Snakemake cannot run here: podman cannot run it while SELinux is enforcing. To run it: start docker"
+            )
+        );
+        s.runtimes[1] = entry("docker", RuntimeState::NotInstalled);
+        assert!(
+            s.engine_hint(&Engine::Snakemake)
+                .unwrap()
+                .ends_with("To run it: install docker")
+        );
+        // A usable Docker is no remedy, and wslc cannot run Snakemake anyway
+        s.runtimes = vec![
+            entry("podman", RuntimeState::Usable),
+            entry("wslc", RuntimeState::NotInstalled),
+        ];
+        assert!(
+            !s.engine_hint(&Engine::Snakemake)
+                .unwrap()
+                .contains("To run it")
+        );
+    }
+
+    /// With no usable runtime the hint says which to start or install, Docker or Podman for
+    /// every engine, wslc only for plain containers.
+    #[test]
+    fn engine_hint_without_a_runtime() {
+        let mut none = RuntimeStatus {
+            unavailable_engines: Engine::all(),
             ..status(None, None, false)
         };
         assert_eq!(
             none.engine_hint(&Engine::Container).as_deref(),
             Some("No container runtime available")
+        );
+        none.runtimes = vec![
+            entry("podman", RuntimeState::Stopped),
+            entry("docker", RuntimeState::NotInstalled),
+            entry("wslc", RuntimeState::NotInstalled),
+        ];
+        assert_eq!(
+            none.engine_hint(&Engine::Nextflow).as_deref(),
+            Some("No container runtime available: start podman or install docker")
+        );
+        assert_eq!(
+            none.engine_hint(&Engine::Container).as_deref(),
+            Some("No container runtime available: start podman or install docker or install wslc")
         );
     }
 }

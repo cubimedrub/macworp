@@ -258,12 +258,21 @@ impl<'a> RuntimeClient<'a> {
     ///
     /// # Arguments
     /// * `jwt` - token of the logged in user
+    /// * `runtime` - the runtime whose VM changes (`MemoryFix::runtime`)
     /// * `mebibytes` - the new memory
-    pub async fn adjust_memory(&self, jwt: &str, mebibytes: u64) -> Result<RuntimeStatus, Error> {
+    pub async fn adjust_memory(
+        &self,
+        jwt: &str,
+        runtime: &str,
+        mebibytes: u64,
+    ) -> Result<RuntimeStatus, Error> {
         self.post_plain(
             RuntimeRouting::MEMORY_PATH,
             jwt,
-            Some(AdjustMemoryRequest { mebibytes }),
+            Some(AdjustMemoryRequest {
+                runtime: runtime.to_string(),
+                mebibytes,
+            }),
         )
         .await
     }

@@ -2,8 +2,8 @@ use std::sync::{Arc, OnceLock};
 
 use macworp_backend::runtime_control::{BoxFuture, RuntimeControl, StartError};
 use macworp_core::runtime_status::{
-    MemoryFix, RuntimeEntry, RuntimeState, RuntimeStatus, SleepStatus, StartOffer, StatusCheck,
-    StatusLevel,
+    EngineLimit, MemoryFix, RuntimeEntry, RuntimeState, RuntimeStatus, SleepStatus, StartOffer,
+    StatusCheck, StatusLevel,
 };
 use macworp_core::workflow_configuration::engine::Engine;
 use macworp_worker::container_runtime::{
@@ -73,13 +73,45 @@ pub fn preference() -> RuntimePreference {
     PREFERENCE.get().copied().unwrap_or_default()
 }
 
-/// What the Settings page needs to let the user change the memory of the container VM, `None`
-/// where that is not possible (Linux, wslc, no machine found).
+/// What the Settings page needs to let the user change the memory of the container VM of every
+/// usable runtime that allows it (not Linux, not wslc, no machine found), in preference order.
 ///
 /// # Arguments
 /// * `report` - the doctor report the status is built from
-pub async fn memory_fix(report: &DoctorReport) -> Option<MemoryFix> {
-    let info = &report.runtimes.first()?.info;
+pub async fn memory_fixes(report: &DoctorReport) -> Vec<MemoryFix> {
+    let mut fixes = Vec::new();
+    for usable in &report.runtimes {
+        fixes.extend(memory_fix_of(&usable.info).await);
+    }
+    fixes
+}
+
+/// Why each usable runtime cannot run the engines no usable runtime can run, for the hints.
+///
+/// # Arguments
+/// * `report` - the doctor report the status is built from
+pub fn engine_limits(report: &DoctorReport) -> Vec<EngineLimit> {
+    report
+        .unavailable_engines()
+        .into_iter()
+        .flat_map(|engine| {
+            report.runtimes.iter().filter_map(move |usable| {
+                let kind = usable.info.kind;
+                kind.unsupported_reason(&engine).map(|reason| EngineLimit {
+                    engine: engine.clone(),
+                    runtime: kind.to_string(),
+                    reason: reason.to_string(),
+                })
+            })
+        })
+        .collect()
+}
+
+/// The memory offer for one runtime, `None` if its memory cannot be changed from here.
+///
+/// # Arguments
+/// * `info` - what the runtime reported about itself
+async fn memory_fix_of(info: &RuntimeInfo) -> Option<MemoryFix> {
     let adjustment = MemoryAdjustment::detect(info.kind).await?;
     let range = MemoryRange::of_this_host()?;
     Some(MemoryFix {
@@ -153,7 +185,8 @@ pub fn runtime_entries(
 /// * `report` - what the doctor found
 pub async fn status_of(report: &DoctorReport) -> RuntimeStatus {
     let mut status = to_status(report);
-    status.memory_fix = memory_fix(report).await;
+    status.memory_fixes = memory_fixes(report).await;
+    status.engine_limits = engine_limits(report);
     let starts = if report
         .candidates
         .iter()
@@ -263,14 +296,20 @@ impl DesktopRuntime {
     /// Raises the memory of the container VM and restarts it, then checks again.
     ///
     /// # Arguments
+    /// * `runtime` - program name of the runtime to change, as listed in `memory_fixes`
     /// * `mebibytes` - the memory the user chose
-    async fn change_memory(&self, mebibytes: u64) -> Result<RuntimeStatus, String> {
+    async fn change_memory(
+        &self,
+        runtime: String,
+        mebibytes: u64,
+    ) -> Result<RuntimeStatus, String> {
         let report = doctor(preference()).await;
         let kind = report
             .runtimes
-            .first()
+            .iter()
             .map(|usable| usable.info.kind)
-            .ok_or("No container runtime found")?;
+            .find(|kind| kind.to_string() == runtime)
+            .ok_or_else(|| format!("{runtime} is not available"))?;
         let adjustment = MemoryAdjustment::detect(kind)
             .await
             .ok_or("The memory of this container engine cannot be changed from here")?;
@@ -330,8 +369,12 @@ impl RuntimeControl for DesktopRuntime {
         Box::pin(self.start_engine(runtime))
     }
 
-    fn adjust_memory(&self, mebibytes: u64) -> BoxFuture<'_, Result<RuntimeStatus, String>> {
-        Box::pin(self.change_memory(mebibytes))
+    fn adjust_memory(
+        &self,
+        runtime: String,
+        mebibytes: u64,
+    ) -> BoxFuture<'_, Result<RuntimeStatus, String>> {
+        Box::pin(self.change_memory(runtime, mebibytes))
     }
 
     fn sleep_status(&self) -> SleepStatus {
@@ -388,8 +431,9 @@ fn from_parts(
             })
             .collect(),
         unavailable_engines,
-        memory_fix: None,
+        memory_fixes: vec![],
         runtimes: Vec::new(),
+        engine_limits: Vec::new(),
     }
 }
 
@@ -489,9 +533,15 @@ mod tests {
             .unwrap();
         let folders: Folders = Arc::new(Vec::new);
         let (status, runtimes) = super::check(&folders).await;
+        let name = status
+            .memory_fixes
+            .first()
+            .expect("no runtime with adjustable memory")
+            .runtime
+            .clone();
         let runtime = DesktopRuntime::new(status, watch::channel(runtimes).0, folders);
-        let status = runtime.adjust_memory(mebibytes).await.unwrap();
-        println!("{:?}", status.memory_fix);
+        let status = runtime.adjust_memory(name, mebibytes).await.unwrap();
+        println!("{:?}", status.memory_fixes);
     }
 
     /// Starts the real stopped engine the way the "Start" button does and prints the new

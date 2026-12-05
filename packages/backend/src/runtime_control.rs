@@ -50,8 +50,13 @@ pub trait RuntimeControl: Send + Sync {
     /// afterwards. The caller makes sure no run is active.
     ///
     /// # Arguments
+    /// * `runtime` - program name of the runtime to change, `MemoryFix::runtime`
     /// * `mebibytes` - the new memory
-    fn adjust_memory(&self, mebibytes: u64) -> BoxFuture<'_, Result<RuntimeStatus, String>>;
+    fn adjust_memory(
+        &self,
+        runtime: String,
+        mebibytes: u64,
+    ) -> BoxFuture<'_, Result<RuntimeStatus, String>>;
 
     /// Whether the computer is kept awake for the running workflows right now.
     fn sleep_status(&self) -> SleepStatus;

@@ -32,4 +32,4 @@ pub use job::{Job, LogLine, Outcome};
 pub use memory_limit::MemoryLimit;
 pub use parameter_file::ParameterFile;
 pub use process::{LaunchSpec, run_process};
-pub use standard::standard_executors;
+pub use standard::{capabilities, standard_executors};

@@ -19,7 +19,7 @@ use macworp_core::{
         StorageProbe, WorkerAnnounceResponse, WorkerClaimResponse, WorkerHeartbeatResponse,
     },
     routing::{IsRouting, WorkerRouting},
-    workflow_configuration::engine::Engine,
+    workflow_configuration::{container_runtimes::EngineRuntimes, engine::Engine},
 };
 use reqwest::{Client, RequestBuilder, StatusCode};
 
@@ -47,8 +47,9 @@ pub struct HttpJobSource {
     password: String,
     /// Name reported to the backend, identifies this worker process in leases
     worker_name: String,
-    /// Engines this worker can run, sent with every claim so only matching runs are leased
-    engines: Vec<Engine>,
+    /// What this worker can run (engines with their runtimes), sent with every claim so only
+    /// matching runs are leased
+    capabilities: Vec<EngineRuntimes>,
     /// Where this machine has the backend's storage mounted; paths in claims and the storage
     /// marker are relative to it
     storage_path: PathBuf,
@@ -68,14 +69,15 @@ impl HttpJobSource {
     /// * `username` - worker credential
     /// * `password` - worker credential
     /// * `worker_name` - name identifying this worker process in leases
-    /// * `engines` - engines this worker can run; the backend leases it only runs of these
+    /// * `capabilities` - engines this worker can run with the runtimes it starts them on; the
+    ///   backend leases it only runs it can serve
     pub fn new(
         base_url: &str,
         storage_path: PathBuf,
         username: String,
         password: String,
         worker_name: String,
-        engines: Vec<Engine>,
+        capabilities: Vec<EngineRuntimes>,
     ) -> Result<Self, Error> {
         let client = Client::builder()
             .timeout(REQUEST_TIMEOUT)
@@ -88,10 +90,24 @@ impl HttpJobSource {
             username,
             password,
             worker_name,
-            engines,
+            capabilities,
             storage_ok: AtomicBool::new(true),
             tokens: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// The engines named in `capabilities`, each once (the `engines` field older backends read).
+    ///
+    /// # Arguments
+    /// * `capabilities` - engines with their runtimes
+    fn engines_of(capabilities: &[EngineRuntimes]) -> Vec<Engine> {
+        let mut engines = Vec::new();
+        for offer in capabilities {
+            if !engines.contains(&offer.engine) {
+                engines.push(offer.engine.clone());
+            }
+        }
+        engines
     }
 
     /// Full URL of a worker endpoint, `{run_id}` in `path` is replaced
@@ -155,15 +171,15 @@ impl HttpJobSource {
     /// # Arguments
     /// * `runtime` - container runtime binary name, e.g. `podman`
     /// * `runtime_version` - its version if known
-    /// * `engines` - engines this worker can run
+    /// * `capabilities` - engines this worker can run with their runtimes
     pub async fn announce(
         &self,
         runtime: &str,
         runtime_version: Option<&str>,
-        engines: &[Engine],
+        capabilities: &[EngineRuntimes],
     ) -> Result<u32, Error> {
-        let announced_engines: &[Engine] = if self.storage_ok.load(Ordering::Relaxed) {
-            engines
+        let announced: &[EngineRuntimes] = if self.storage_ok.load(Ordering::Relaxed) {
+            capabilities
         } else {
             &[]
         };
@@ -175,7 +191,8 @@ impl HttpJobSource {
                 worker_name: self.worker_name.clone(),
                 runtime: runtime.to_string(),
                 runtime_version: runtime_version.map(str::to_string),
-                engines: announced_engines.to_vec(),
+                engines: Self::engines_of(announced),
+                engine_runtimes: announced.to_vec(),
             })
             .send()
             .await
@@ -235,7 +252,8 @@ impl JobSource for HttpJobSource {
                 .basic_auth(&self.username, Some(&self.password))
                 .json(&WorkerClaimRequest {
                     worker_name: self.worker_name.clone(),
-                    engines: self.engines.clone(),
+                    engines: Self::engines_of(&self.capabilities),
+                    engine_runtimes: self.capabilities.clone(),
                 })
                 .send()
                 .await
@@ -487,7 +505,7 @@ mod tests {
             "w".into(),
             "pw".into(),
             "n".into(),
-            vec![Engine::Nextflow],
+            EngineRuntimes::any_runtime(&[Engine::Nextflow]),
         )
         .unwrap();
         let job = source.claim().await.unwrap().unwrap();
@@ -509,7 +527,7 @@ mod tests {
             "w".into(),
             "pw".into(),
             "n".into(),
-            vec![Engine::Nextflow],
+            EngineRuntimes::any_runtime(&[Engine::Nextflow]),
         )
         .unwrap();
         let job = source.claim().await.unwrap().unwrap();
@@ -547,7 +565,7 @@ mod tests {
             "w".into(),
             "pw".into(),
             "n".into(),
-            vec![Engine::Nextflow],
+            EngineRuntimes::any_runtime(&[Engine::Nextflow]),
         )
         .unwrap();
         source.claim().await.unwrap().unwrap();
@@ -589,11 +607,15 @@ mod tests {
             "w".into(),
             "pw".into(),
             "n".into(),
-            vec![Engine::Nextflow],
+            EngineRuntimes::any_runtime(&[Engine::Nextflow]),
         )
         .unwrap();
         let ttl = source
-            .announce("podman", Some("5.0"), &[Engine::Nextflow])
+            .announce(
+                "podman",
+                Some("5.0"),
+                &EngineRuntimes::any_runtime(&[Engine::Nextflow]),
+            )
             .await
             .unwrap();
         assert_eq!(ttl, 45);
@@ -641,10 +663,10 @@ mod tests {
             "w".into(),
             "pw".into(),
             "n".into(),
-            vec![Engine::Nextflow],
+            EngineRuntimes::any_runtime(&[Engine::Nextflow]),
         )
         .unwrap();
-        let engines = [Engine::Nextflow];
+        let engines = EngineRuntimes::any_runtime(&[Engine::Nextflow]);
 
         // Marker missing: announced (the first time optimistically), then withdrawn
         source.announce("podman", None, &engines).await.unwrap();
@@ -666,6 +688,9 @@ mod tests {
         source.announce("podman", None, &engines).await.unwrap();
         assert!(source.storage_ok.load(Ordering::Relaxed));
         source.announce("podman", None, &engines).await.unwrap();
-        assert_eq!(announced.lock().unwrap().last().unwrap(), &engines.to_vec());
+        assert_eq!(
+            announced.lock().unwrap().last().unwrap(),
+            &vec![Engine::Nextflow]
+        );
     }
 }

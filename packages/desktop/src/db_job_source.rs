@@ -27,6 +27,10 @@ pub struct DbJobSource {
     /// it) is resolved against it at every claim, like a remote worker does with its mount.
     /// `None` leaves paths as they are.
     storage_directory: Option<PathBuf>,
+    /// What the embedded worker can run; a run it cannot serve (its workflow needs another
+    /// runtime) stays queued. `None` claims every run.
+    capabilities:
+        Option<Vec<macworp_core::workflow_configuration::container_runtimes::EngineRuntimes>>,
 }
 
 fn source_error(error: impl std::fmt::Display) -> SourceError {
@@ -58,7 +62,21 @@ impl DbJobSource {
             apptainer_cache,
             cwl_cache,
             storage_directory: None,
+            capabilities: None,
         }
+    }
+
+    /// Claims only the runs the worker can serve.
+    ///
+    /// # Arguments
+    /// * `capabilities` - engines with the runtimes the worker starts them on, see
+    ///   `macworp_worker::executors::capabilities`
+    pub fn with_capabilities(
+        mut self,
+        capabilities: Vec<macworp_core::workflow_configuration::container_runtimes::EngineRuntimes>,
+    ) -> Self {
+        self.capabilities = Some(capabilities);
+        self
     }
 
     /// Sets the storage root that relative paths of claimed jobs are resolved against.
@@ -105,7 +123,11 @@ impl JobSource for DbJobSource {
     fn claim(&self) -> BoxFuture<'_, Result<Option<Job>, SourceError>> {
         Box::pin(async move {
             loop {
-                let Some(run) = RunTable::claim_next(&self.db).await.map_err(source_error)? else {
+                let claimed = match &self.capabilities {
+                    Some(capabilities) => RunTable::claim_next_for(&self.db, capabilities).await,
+                    None => RunTable::claim_next(&self.db).await,
+                };
+                let Some(run) = claimed.map_err(source_error)? else {
                     return Ok(None);
                 };
                 match self.project_dir(&run).await? {

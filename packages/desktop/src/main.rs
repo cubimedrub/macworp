@@ -632,7 +632,8 @@ async fn start_worker(
                 apptainer_cache,
                 cwl_cache,
             )
-            .with_storage_directory(storage_directory),
+            .with_storage_directory(storage_directory)
+            .with_capabilities(macworp_worker::executors::capabilities(&executors)),
         ),
         executors,
         WorkerOptions::default(),

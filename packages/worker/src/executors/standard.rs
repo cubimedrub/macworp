@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use macworp_core::workflow_configuration::engine::Engine;
+use macworp_core::workflow_configuration::{container_runtimes::EngineRuntimes, engine::Engine};
 use tokio::sync::{mpsc, watch};
 
 use super::{
@@ -102,6 +102,30 @@ pub async fn standard_executors(runtimes: &[Arc<dyn ContainerRuntime>]) -> Vec<A
         }
     }
     executors
+}
+
+/// What the `executors` can run: each engine with the runtimes that have an executor for it,
+/// in the order of the executors. Executors without a runtime (test doubles) offer nothing.
+/// This is what the worker advertises to the backend so it is only given runs it can serve.
+///
+/// # Arguments
+/// * `executors` - the worker's executors, see [`standard_executors`]
+pub fn capabilities(executors: &[Arc<dyn Executor>]) -> Vec<EngineRuntimes> {
+    let mut offers: Vec<EngineRuntimes> = Vec::new();
+    for executor in executors {
+        let Some(kind) = executor.runtime_kind() else {
+            continue;
+        };
+        let engine = executor.engine();
+        match offers.iter_mut().find(|offer| offer.engine == engine) {
+            Some(offer) => offer.runtimes.push(kind.into()),
+            None => offers.push(EngineRuntimes {
+                engine,
+                runtimes: vec![kind.into()],
+            }),
+        }
+    }
+    offers
 }
 
 /// The executor of `engine` on `runtime`, wrapped so the worker knows the runtime.
@@ -275,6 +299,34 @@ mod tests {
             assignment(&[RuntimeKind::Podman, RuntimeKind::Docker]).await,
             expected
         );
+    }
+
+    /// The advertised capabilities list each engine with its runtimes, podman first.
+    #[tokio::test]
+    async fn capabilities_list_runtimes_per_engine() {
+        use macworp_core::workflow_configuration::container_runtimes::ContainerRuntimeName;
+        let runtimes: Vec<Arc<dyn ContainerRuntime>> = [RuntimeKind::Podman, RuntimeKind::Docker]
+            .iter()
+            .map(|kind| Arc::new(Fake(*kind)) as Arc<dyn ContainerRuntime>)
+            .collect();
+        let offers = capabilities(&standard_executors(&runtimes).await);
+        let nextflow = offers
+            .iter()
+            .find(|o| o.engine == Engine::Nextflow)
+            .unwrap();
+        assert_eq!(
+            nextflow.runtimes,
+            vec![ContainerRuntimeName::Podman, ContainerRuntimeName::Docker]
+        );
+        let snakemake = offers
+            .iter()
+            .find(|o| o.engine == Engine::Snakemake)
+            .unwrap();
+        assert_eq!(
+            snakemake.runtimes.contains(&ContainerRuntimeName::Podman),
+            RuntimeKind::podman_runs_snakemake()
+        );
+        assert!(snakemake.runtimes.contains(&ContainerRuntimeName::Docker));
     }
 
     /// Podman alone has no Snakemake except on Linux hosts, docker alone runs everything.

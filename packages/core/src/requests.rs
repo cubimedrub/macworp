@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::entities::FailureReason;
-use crate::workflow_configuration::{WorkflowConfiguration, engine::Engine};
+use crate::workflow_configuration::{
+    WorkflowConfiguration, container_runtimes::EngineRuntimes, engine::Engine,
+};
 
 /// Request for the login
 ///
@@ -220,6 +222,21 @@ pub struct WorkerClaimRequest {
     pub worker_name: String,
     /// Engines the worker can run; only runs of these engines are leased to it
     pub engines: Vec<Engine>,
+    /// Runtimes the worker offers per engine. A run is leased only if one of them is allowed by
+    /// its workflow. Absent for older workers: every runtime counts as offered then.
+    #[serde(default)]
+    pub engine_runtimes: Vec<EngineRuntimes>,
+}
+
+impl WorkerClaimRequest {
+    /// What the worker offers: `engine_runtimes` when sent, otherwise `engines` with any runtime.
+    pub fn capabilities(&self) -> Vec<EngineRuntimes> {
+        if self.engine_runtimes.is_empty() {
+            EngineRuntimes::any_runtime(&self.engines)
+        } else {
+            self.engine_runtimes.clone()
+        }
+    }
 }
 
 /// Log lines a worker read from the engine
@@ -273,4 +290,18 @@ pub struct WorkerAnnounceRequest {
     pub runtime_version: Option<String>,
     /// Engines the worker can run on that runtime
     pub engines: Vec<Engine>,
+    /// Runtimes the worker offers per engine, see `WorkerClaimRequest::engine_runtimes`
+    #[serde(default)]
+    pub engine_runtimes: Vec<EngineRuntimes>,
+}
+
+impl WorkerAnnounceRequest {
+    /// What the worker offers: `engine_runtimes` when sent, otherwise `engines` with any runtime.
+    pub fn capabilities(&self) -> Vec<EngineRuntimes> {
+        if self.engine_runtimes.is_empty() {
+            EngineRuntimes::any_runtime(&self.engines)
+        } else {
+            self.engine_runtimes.clone()
+        }
+    }
 }

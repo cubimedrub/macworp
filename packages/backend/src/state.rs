@@ -5,7 +5,11 @@ use std::sync::{Arc, Mutex};
 use sea_orm::{Database, DatabaseConnection, EntityTrait};
 
 use macworp_core::responses::PrefetchResponse;
-use macworp_core::workflow_configuration::{WorkflowConfiguration, engine::Engine};
+use macworp_core::workflow_configuration::{
+    WorkflowConfiguration,
+    container_runtimes::{ContainerRuntimeName, EngineRuntimes},
+    engine::Engine,
+};
 
 use crate::{
     authentication::one_time_token::OneTimeTokens,
@@ -501,6 +505,57 @@ impl State {
             .into_iter()
             .filter(|engine| !available.contains(engine))
             .collect()
+    }
+
+    /// Why no runtime on this instance can run a workflow that allows only `allowed` runtimes, or
+    /// `None` when one can or this instance cannot tell. Only asked once the engine itself is
+    /// available, so an empty offer means "unknown", not "nothing runs".
+    ///
+    /// # Arguments
+    /// * `engine` - engine of the workflow
+    /// * `allowed` - the workflow's `container_runtimes`, empty for "any the engine supports"
+    pub fn missing_runtime(
+        &self,
+        engine: &Engine,
+        allowed: &[ContainerRuntimeName],
+    ) -> Option<String> {
+        if allowed.is_empty() {
+            return None;
+        }
+        #[cfg(feature = "integration")]
+        let offers = match &self.runtime_control {
+            Some(control) => control.engine_runtimes(),
+            None => None,
+        };
+        #[cfg(not(feature = "integration"))]
+        let offers: Option<Vec<EngineRuntimes>> = None;
+        let offers = match offers {
+            Some(offers) => offers,
+            None if self.config.fixed_unavailable_engines().is_some() => return None,
+            None => {
+                let ttl = self.workers.ttl(&self.config);
+                self.workers
+                    .live_capabilities(std::time::Instant::now(), ttl)
+            }
+        };
+        if offers.is_empty() || EngineRuntimes::can_serve(&offers, engine, allowed) {
+            return None;
+        }
+        let has: Vec<String> = offers
+            .iter()
+            .filter(|offer| offer.engine == *engine)
+            .flat_map(|offer| offer.runtimes.iter().map(ToString::to_string))
+            .collect();
+        let needs: Vec<String> = allowed.iter().map(ToString::to_string).collect();
+        Some(format!(
+            "this workflow needs {}; available for {engine}: {}",
+            needs.join(" or "),
+            if has.is_empty() {
+                "none".to_string()
+            } else {
+                has.join(", ")
+            }
+        ))
     }
 }
 

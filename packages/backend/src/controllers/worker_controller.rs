@@ -102,7 +102,7 @@ impl<F: IsFilesystem + 'static> WorkerController<F> {
         );
         state
             .workers()
-            .announce(&worker, request.engines, std::time::Instant::now());
+            .announce_with(&worker, request.capabilities(), std::time::Instant::now());
         let storage = F::storage_probe(&state).await.map_err(|e| {
             tracing::error!("Cannot prepare the storage marker: {e}");
             Error::Storage
@@ -123,9 +123,13 @@ impl<F: IsFilesystem + 'static> WorkerController<F> {
         let worker = format!("{username}/{}", request.worker_name);
         let lease_seconds = i64::from(state.config().worker_lease_seconds());
         loop {
-            let Some((run, token)) =
-                RunTable::claim_next_leased(state.db(), &worker, lease_seconds, &request.engines)
-                    .await?
+            let Some((run, token)) = RunTable::claim_next_leased_for(
+                state.db(),
+                &worker,
+                lease_seconds,
+                &request.capabilities(),
+            )
+            .await?
             else {
                 return Ok(StatusCode::NO_CONTENT.into_response());
             };

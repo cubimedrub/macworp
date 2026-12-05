@@ -303,6 +303,28 @@ impl RuntimeControl for DesktopRuntime {
             .clone()
     }
 
+    fn engine_runtimes(
+        &self,
+    ) -> Option<Vec<macworp_core::workflow_configuration::container_runtimes::EngineRuntimes>> {
+        use macworp_core::workflow_configuration::container_runtimes::EngineRuntimes;
+        let current = self.runtimes.borrow();
+        let set = current.as_ref()?;
+        Some(
+            Engine::all()
+                .into_iter()
+                .map(|engine| EngineRuntimes {
+                    runtimes: set
+                        .runtimes
+                        .iter()
+                        .filter(|runtime| runtime.supports_engine(&engine))
+                        .map(|runtime| runtime.kind().into())
+                        .collect(),
+                    engine,
+                })
+                .collect(),
+        )
+    }
+
     fn start(&self, runtime: String) -> BoxFuture<'_, Result<RuntimeStatus, StartError>> {
         Box::pin(self.start_engine(runtime))
     }

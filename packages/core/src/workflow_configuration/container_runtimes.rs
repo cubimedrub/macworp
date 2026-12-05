@@ -1,7 +1,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
-use strum::EnumIter;
+use strum::{EnumIter, IntoEnumIterator};
 
 use super::engine::Engine;
 
@@ -50,6 +50,56 @@ impl ContainerRuntimeName {
 impl fmt::Display for ContainerRuntimeName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+/// The runtimes a worker can run one engine on, as it advertises them. A worker only offers
+/// runtimes that are usable, support the engine and are not excluded by its own setting.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EngineRuntimes {
+    /// The engine
+    pub engine: Engine,
+    /// Runtimes the worker can start this engine on
+    pub runtimes: Vec<ContainerRuntimeName>,
+}
+
+impl EngineRuntimes {
+    /// Capabilities of a worker that names engines only (older workers, tests): every runtime
+    /// counts as available for them, so only the engine filters.
+    ///
+    /// # Arguments
+    /// * `engines` - the engines the worker offers
+    pub fn any_runtime(engines: &[Engine]) -> Vec<Self> {
+        engines
+            .iter()
+            .map(|engine| Self {
+                engine: engine.clone(),
+                runtimes: ContainerRuntimeName::iter().collect(),
+            })
+            .collect()
+    }
+
+    /// Whether a worker with these `capabilities` can run a workflow: it offers the engine on at
+    /// least one runtime the workflow allows.
+    ///
+    /// # Arguments
+    /// * `capabilities` - what the worker advertises
+    /// * `engine` - engine of the workflow
+    /// * `allowed` - the workflow's `container_runtimes`, empty for "any the engine supports"
+    pub fn can_serve(
+        capabilities: &[Self],
+        engine: &Engine,
+        allowed: &[ContainerRuntimeName],
+    ) -> bool {
+        capabilities
+            .iter()
+            .filter(|offer| offer.engine == *engine)
+            .any(|offer| {
+                offer
+                    .runtimes
+                    .iter()
+                    .any(|runtime| allowed.is_empty() || allowed.contains(runtime))
+            })
     }
 }
 
@@ -112,6 +162,28 @@ mod tests {
         }
         let both = [ContainerRuntimeName::Wslc, ContainerRuntimeName::Docker];
         assert_eq!(validate(&both, &Engine::Cwl), Ok(()));
+    }
+
+    /// A worker serves a run when one runtime it offers for the engine is allowed.
+    #[test]
+    fn capabilities_match_engine_and_runtime() {
+        let podman_only = vec![EngineRuntimes {
+            engine: Engine::Nextflow,
+            runtimes: vec![ContainerRuntimeName::Podman],
+        }];
+        let serves = |engine: &Engine, allowed: &[ContainerRuntimeName]| {
+            EngineRuntimes::can_serve(&podman_only, engine, allowed)
+        };
+        assert!(serves(&Engine::Nextflow, &[]));
+        assert!(serves(&Engine::Nextflow, &[ContainerRuntimeName::Podman]));
+        assert!(!serves(&Engine::Nextflow, &[ContainerRuntimeName::Docker]));
+        assert!(!serves(&Engine::Snakemake, &[]));
+        let any = EngineRuntimes::any_runtime(&[Engine::Cwl]);
+        assert!(EngineRuntimes::can_serve(
+            &any,
+            &Engine::Cwl,
+            &[ContainerRuntimeName::Docker]
+        ));
     }
 
     /// Podman for Snakemake is allowed (the host decides at run time).

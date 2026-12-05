@@ -1,7 +1,9 @@
 use macworp_core::{
     entities::{FailureReason, ReferenceFingerprint, RunProvenance, RunStatus},
     responses::RunResponse,
-    workflow_configuration::{WorkflowConfiguration, engine::Engine},
+    workflow_configuration::{
+        WorkflowConfiguration, container_runtimes::EngineRuntimes, engine::Engine,
+    },
 };
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QueryOrder,
@@ -240,6 +242,19 @@ impl Entity {
         Self::claim(db, None, None).await
     }
 
+    /// Like [`Entity::claim_next`], but only runs the claimer can serve: its engine on a runtime
+    /// the workflow allows.
+    ///
+    /// # Arguments
+    /// * `db` - database connection
+    /// * `capabilities` - engines the claimer can run with the runtimes it can start them on
+    pub async fn claim_next_for<C: ConnectionTrait>(
+        db: &C,
+        capabilities: &[EngineRuntimes],
+    ) -> Result<Option<Model>, Error> {
+        Self::claim(db, None, Some(capabilities)).await
+    }
+
     /// Like [`Entity::claim_next`], but for a remote worker: the run is leased to `worker` for
     /// `lease_seconds` (extend it with [`Entity::heartbeat`]) and a fresh per-run token is
     /// returned. Only the token's hash is stored, so the plaintext exists in this return value only.
@@ -258,13 +273,37 @@ impl Entity {
         lease_seconds: i64,
         engines: &[Engine],
     ) -> Result<Option<(Model, String)>, Error> {
+        Self::claim_next_leased_for(
+            db,
+            worker,
+            lease_seconds,
+            &EngineRuntimes::any_runtime(engines),
+        )
+        .await
+    }
+
+    /// Like [`Entity::claim_next_leased`], but a run is only considered if the worker offers its
+    /// engine on a container runtime the workflow allows (`container_runtimes`, empty = any), so
+    /// a Podman-only worker never takes a workflow that needs Docker.
+    ///
+    /// # Arguments
+    /// * `db` - database connection
+    /// * `worker` - identity of the worker taking the run
+    /// * `lease_seconds` - lease duration, extended by heartbeats
+    /// * `capabilities` - engines the worker can run with the runtimes it can start them on
+    pub async fn claim_next_leased_for<C: ConnectionTrait>(
+        db: &C,
+        worker: &str,
+        lease_seconds: i64,
+        capabilities: &[EngineRuntimes],
+    ) -> Result<Option<(Model, String)>, Error> {
         let token = crate::configuration::generate_secret();
         let lease = Lease {
             worker,
             seconds: lease_seconds,
             token_hash: Self::hash_token(&token),
         };
-        Ok(Self::claim(db, Some(lease), Some(engines))
+        Ok(Self::claim(db, Some(lease), Some(capabilities))
             .await?
             .map(|run| (run, token)))
     }
@@ -279,11 +318,11 @@ impl Entity {
     }
 
     /// Shared claim loop of [`Entity::claim_next`] and [`Entity::claim_next_leased`]: takes the
-    /// oldest queued run (of an engine in `engines`, any engine for `None`).
+    /// oldest queued run the claimer can serve (any run for `None`).
     async fn claim<C: ConnectionTrait>(
         db: &C,
         lease: Option<Lease<'_>>,
-        engines: Option<&[Engine]>,
+        capabilities: Option<&[EngineRuntimes]>,
     ) -> Result<Option<Model>, Error> {
         loop {
             // The engine lives in the JSON configuration, so it is filtered here, not in SQL
@@ -295,8 +334,12 @@ impl Entity {
                 .await?;
             let mut lost_race = false;
             for next in queued {
-                if let Some(engines) = engines
-                    && !engines.contains(next.configuration.engine())
+                if let Some(capabilities) = capabilities
+                    && !EngineRuntimes::can_serve(
+                        capabilities,
+                        next.configuration.engine(),
+                        next.configuration.container_runtimes(),
+                    )
                 {
                     continue;
                 }

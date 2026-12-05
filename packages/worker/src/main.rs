@@ -1,7 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use clap::{Parser, Subcommand};
-use macworp_core::workflow_configuration::engine::Engine;
+use macworp_core::workflow_configuration::container_runtimes::EngineRuntimes;
 use macworp_worker::{
     configuration::{RemoteWorkerConfiguration, WorkerConfiguration},
     container_runtime::{self, ContainerRuntime},
@@ -117,12 +117,7 @@ async fn run_remote(
             "The container runtime(s) {runtime_name} support no engine"
         ));
     }
-    let mut engines: Vec<Engine> = Vec::new();
-    for executor in &executors {
-        if !engines.contains(&executor.engine()) {
-            engines.push(executor.engine());
-        }
-    }
+    let capabilities = macworp_worker::executors::capabilities(&executors);
     let source = Arc::new(
         HttpJobSource::new(
             remote.backend_url()?,
@@ -130,7 +125,7 @@ async fn run_remote(
             remote.username.clone(),
             remote.resolve_password()?,
             remote.worker_name(),
-            engines.clone(),
+            capabilities.clone(),
         )
         .map_err(|e| e.to_string())?,
     );
@@ -155,7 +150,7 @@ async fn run_remote(
         source.clone(),
         runtime_name.clone(),
         runtime_version,
-        engines,
+        capabilities,
         stopped.clone(),
     ));
     // One set for all slots: they share the image store, so they share the name locks
@@ -212,19 +207,19 @@ async fn run_remote(
 /// * `source` - connection to the backend
 /// * `runtime` - container runtime binary name
 /// * `runtime_version` - its version if known
-/// * `engines` - engines the worker's executors run
+/// * `capabilities` - engines the worker's executors run with their runtimes
 /// * `stopped` - turns true when the worker shuts down
 async fn announce_loop(
     source: Arc<HttpJobSource>,
     runtime: String,
     runtime_version: Option<String>,
-    engines: Vec<Engine>,
+    capabilities: Vec<EngineRuntimes>,
     mut stopped: watch::Receiver<bool>,
 ) {
     let mut interval = std::time::Duration::from_secs(10);
     loop {
         match source
-            .announce(&runtime, runtime_version.as_deref(), &engines)
+            .announce(&runtime, runtime_version.as_deref(), &capabilities)
             .await
         {
             Ok(ttl_seconds) => {

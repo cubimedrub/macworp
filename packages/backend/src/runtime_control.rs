@@ -6,7 +6,7 @@ use std::{future::Future, pin::Pin};
 
 use macworp_core::{
     runtime_status::{RuntimeStatus, SleepStatus},
-    workflow_configuration::engine::Engine,
+    workflow_configuration::{container_runtimes::EngineRuntimes, engine::Engine},
 };
 
 /// Boxed future, so the control can be used as a trait object.
@@ -32,6 +32,13 @@ pub trait RuntimeControl: Send + Sync {
 
     /// Engines no usable runtime can run, as of the last check: runs of these are rejected.
     fn unavailable_engines(&self) -> Vec<Engine>;
+
+    /// What the usable runtimes can run, as of the last check: each engine with the runtimes
+    /// that can start it. `None` when this implementation cannot tell, runs are then not
+    /// refused for their runtime.
+    fn engine_runtimes(&self) -> Option<Vec<EngineRuntimes>> {
+        None
+    }
 
     /// Starts one stopped container engine and returns the status once it answers.
     ///

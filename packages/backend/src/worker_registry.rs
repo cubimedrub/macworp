@@ -4,13 +4,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use macworp_core::workflow_configuration::engine::Engine;
+use macworp_core::workflow_configuration::{container_runtimes::EngineRuntimes, engine::Engine};
 
 use crate::configuration::Configuration;
 
 /// What a worker announced and when
 struct Entry {
-    engines: Vec<Engine>,
+    /// What the worker offers: engines with the runtimes it can start them on
+    capabilities: Vec<EngineRuntimes>,
     last_seen: Instant,
 }
 
@@ -35,14 +36,39 @@ impl WorkerRegistry {
     /// * `engines` - engines it can run
     /// * `now` - time of the announcement
     pub fn announce(&self, worker: &str, engines: Vec<Engine>, now: Instant) {
+        self.announce_with(worker, EngineRuntimes::any_runtime(&engines), now);
+    }
+
+    /// Like [`Self::announce`], with the runtimes the worker offers per engine.
+    ///
+    /// # Arguments
+    /// * `worker` - identity of the worker process, `username/worker_name`
+    /// * `capabilities` - engines with the runtimes it can start them on
+    /// * `now` - time of the announcement
+    pub fn announce_with(&self, worker: &str, capabilities: Vec<EngineRuntimes>, now: Instant) {
         let mut workers = self.workers.lock().expect("worker registry poisoned");
         workers.insert(
             worker.to_string(),
             Entry {
-                engines,
+                capabilities,
                 last_seen: now,
             },
         );
+    }
+
+    /// What all workers announced less than `ttl` before `now` offer together; also forgets the
+    /// others.
+    ///
+    /// # Arguments
+    /// * `now` - the time to measure from
+    /// * `ttl` - how long an announcement stays valid
+    pub fn live_capabilities(&self, now: Instant, ttl: Duration) -> Vec<EngineRuntimes> {
+        let mut workers = self.workers.lock().expect("worker registry poisoned");
+        workers.retain(|_, entry| now.saturating_duration_since(entry.last_seen) < ttl);
+        workers
+            .values()
+            .flat_map(|entry| entry.capabilities.iter().cloned())
+            .collect()
     }
 
     /// Engines of all workers announced less than `ttl` before `now`; also forgets the others.
@@ -51,7 +77,9 @@ impl WorkerRegistry {
         workers.retain(|_, entry| now.saturating_duration_since(entry.last_seen) < ttl);
         workers
             .values()
-            .flat_map(|entry| entry.engines.iter().cloned())
+            .flat_map(|entry| &entry.capabilities)
+            .filter(|offer| !offer.runtimes.is_empty())
+            .map(|offer| offer.engine.clone())
             .collect()
     }
 
@@ -70,6 +98,26 @@ mod tests {
     use super::*;
 
     const TTL: Duration = Duration::from_secs(30);
+
+    /// Live capabilities keep the runtimes per engine and drop workers that stopped announcing.
+    #[test]
+    fn capabilities_keep_runtimes_and_expire() {
+        use macworp_core::workflow_configuration::container_runtimes::ContainerRuntimeName;
+        let registry = WorkerRegistry::default();
+        let start = Instant::now();
+        let podman_nextflow = vec![EngineRuntimes {
+            engine: Engine::Nextflow,
+            runtimes: vec![ContainerRuntimeName::Podman],
+        }];
+        registry.announce_with("w/a", podman_nextflow.clone(), start);
+        assert_eq!(registry.live_capabilities(start, TTL), podman_nextflow);
+        assert!(
+            registry
+                .live_engines(start, TTL)
+                .contains(&Engine::Nextflow)
+        );
+        assert!(registry.live_capabilities(start + TTL * 2, TTL).is_empty());
+    }
 
     #[test]
     fn union_of_live_workers() {

@@ -60,6 +60,10 @@ pub enum Error {
     /// The container runtime of this instance cannot run the workflow's engine, 409
     #[error("Workflow engine {0} is not available with the detected container runtime")]
     EngineUnavailable(macworp_core::workflow_configuration::engine::Engine),
+    /// No container runtime of this instance is one the workflow allows, 409. Holds the reason
+    /// ("this workflow needs docker; available for Nextflow: podman").
+    #[error("No container runtime available: {0}")]
+    RuntimeUnavailable(String),
     /// The remote workflow source is invalid, or cannot be fetched and is not cached, 400/502
     #[error("Workflow source unavailable: {0}")]
     Source(#[from] crate::workflow_repository_cache::Error),
@@ -128,7 +132,8 @@ impl IntoResponse for Error {
             | Error::AlreadyFinished
             | Error::NotResumable(_)
             | Error::ReferenceSnapshotGone
-            | Error::EngineUnavailable(_) => {
+            | Error::EngineUnavailable(_)
+            | Error::RuntimeUnavailable(_) => {
                 (StatusCode::CONFLICT, self.to_string()).into_response()
             }
             Error::Source(crate::workflow_repository_cache::Error::Fetch { .. }) => {
@@ -285,6 +290,11 @@ impl RunsController {
         let engine = workflow.configuration.engine();
         if state.unavailable_engines().contains(engine) {
             return Err(Error::EngineUnavailable(engine.clone()));
+        }
+        if let Some(reason) =
+            state.missing_runtime(engine, workflow.configuration.container_runtimes())
+        {
+            return Err(Error::RuntimeUnavailable(reason));
         }
 
         let resumed = match payload.resume_from_run {

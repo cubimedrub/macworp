@@ -380,6 +380,66 @@ async fn announced_workers_define_available_engines() {
     assert_eq!(online, 2);
 }
 
+/// A run is refused at start when no worker offers a runtime its workflow allows, naming the
+/// runtime; once a worker with that runtime announces, the refusal is gone.
+#[tokio::test]
+async fn start_is_refused_when_no_worker_has_the_runtime() {
+    use macworp_core::workflow_configuration::container_runtimes::ContainerRuntimeName;
+    use sea_orm::{ActiveModelTrait, IntoActiveModel, Set};
+
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let project = app.project(&alice, "p").await;
+    let workflow = app.workflow(&alice, "w").await;
+    let mut configuration = workflow.configuration.clone();
+    let engine = serde_json::to_value(configuration.engine()).unwrap();
+    configuration
+        .container_runtimes_mut()
+        .push(ContainerRuntimeName::Docker);
+    let mut active = workflow.clone().into_active_model();
+    active.configuration = Set(configuration);
+    active.update(app.state.db()).await.unwrap();
+
+    let announce_runtimes = async |runtimes: Value| {
+        let (status, _) = app
+            .send_as_worker(
+                WORKER_PASSWORD,
+                Method::POST,
+                "/worker/announce",
+                Some(json!({
+                    "worker_name": "w1",
+                    "runtime": "podman",
+                    "runtime_version": null,
+                    "engines": [engine],
+                    "engine_runtimes": [{"engine": engine, "runtimes": runtimes}],
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+    };
+    let start = format!("/runs/start/{}", project.id);
+    let body = json!({"workflow_id": workflow.id, "comment": "", "parameters": []});
+
+    announce_runtimes(json!(["podman"])).await;
+    let (status, response) = app.post(&alice, &start, Some(body)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{response}");
+    // The error body is plain text; the reason is what the state reports
+    let engine_type = workflow.configuration.engine().clone();
+    let reason = app
+        .state
+        .missing_runtime(&engine_type, &[ContainerRuntimeName::Docker])
+        .unwrap();
+    assert!(reason.contains("needs docker"), "{reason}");
+    assert!(reason.contains("podman"), "{reason}");
+
+    announce_runtimes(json!(["podman", "docker"])).await;
+    assert!(
+        app.state
+            .missing_runtime(&engine_type, &[ContainerRuntimeName::Docker])
+            .is_none()
+    );
+}
+
 /// Announce accepts only the worker credential, the engines list only users
 #[tokio::test]
 async fn announce_and_engines_authentication() {
@@ -466,6 +526,54 @@ async fn claim_skips_runs_of_other_engines() {
     assert_eq!(stored.status, RunStatus::Queued);
 
     let (status, body) = claim_with(json!([other, engine])).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["run_id"], run.id);
+}
+
+/// A worker is only leased runs whose workflow allows a runtime the worker offers for the engine:
+/// a Podman-only worker leaves a Docker-only workflow queued for one that has Docker.
+#[tokio::test]
+async fn claim_skips_runs_that_need_another_runtime() {
+    use macworp_core::workflow_configuration::container_runtimes::ContainerRuntimeName;
+    use sea_orm::{ActiveModelTrait, IntoActiveModel, Set};
+
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let project = app.project(&alice, "p").await;
+    let workflow = app.workflow(&alice, "w").await;
+    let run = app.run(&project, &workflow).await;
+    let engine = serde_json::to_value(run.configuration.engine()).unwrap();
+    let mut configuration = run.configuration.clone();
+    configuration
+        .container_runtimes_mut()
+        .push(ContainerRuntimeName::Docker);
+    let mut active = run.clone().into_active_model();
+    active.configuration = Set(configuration);
+    active.update(app.state.db()).await.unwrap();
+
+    let claim_on = |runtimes: Value| {
+        app.send_as_worker(
+            WORKER_PASSWORD,
+            Method::POST,
+            "/worker/claim",
+            Some(json!({
+                "worker_name": "w1",
+                "engines": [engine],
+                "engine_runtimes": [{"engine": engine, "runtimes": runtimes}],
+            })),
+        )
+    };
+
+    let (status, _) = claim_on(json!(["podman"])).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let stored = RunTable::find_by_id(run.id)
+        .one(app.state.db())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.status, RunStatus::Queued);
+
+    let (status, body) = claim_on(json!(["podman", "docker"])).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["run_id"], run.id);
 }

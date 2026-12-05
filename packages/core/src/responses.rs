@@ -243,6 +243,10 @@ pub struct RunResponse {
     /// Repository, reference and commit of a remote workflow, `None` for local workflows
     #[serde(default)]
     pub provenance: Option<RunProvenance>,
+    /// Container runtime the worker ran it on (`podman`, `docker`, `wslc`), `None` until the
+    /// worker started it and for older runs
+    #[serde(default)]
+    pub container_runtime: Option<String>,
     /// State of the global reference data the run read, `None` if it read the live folder
     #[serde(default)]
     pub reference_fingerprint: Option<ReferenceFingerprint>,

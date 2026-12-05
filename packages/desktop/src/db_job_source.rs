@@ -192,6 +192,18 @@ impl JobSource for DbJobSource {
         })
     }
 
+    fn report_runtime(
+        &self,
+        run_id: i64,
+        runtime: String,
+    ) -> BoxFuture<'_, Result<(), SourceError>> {
+        Box::pin(async move {
+            RunTable::set_container_runtime(&self.db, run_id, &runtime)
+                .await
+                .map_err(source_error)
+        })
+    }
+
     fn cancel_requested(&self, run_id: i64) -> BoxFuture<'_, Result<bool, SourceError>> {
         Box::pin(async move {
             RunTable::is_cancel_requested(&self.db, run_id)

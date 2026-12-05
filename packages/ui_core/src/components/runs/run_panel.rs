@@ -379,6 +379,12 @@ fn run_details(
                     code { "{provenance.script.display()}" }
                 }
             }
+            if let Some(runtime) = run.container_runtime.as_ref() {
+                small { class: "text-muted d-block",
+                    "Container runtime: "
+                    code { "{runtime}" }
+                }
+            }
             if let Some(fingerprint) = run.reference_fingerprint.as_ref() {
                 small { class: "text-muted d-block",
                     "Reference data at start: "
@@ -440,6 +446,7 @@ mod tests {
             error: None,
             failure_reason: None,
             provenance: None,
+            container_runtime: None,
             reference_fingerprint: snapshot.then_some(ReferenceFingerprint {
                 file_count: 1,
                 total_bytes: 1,

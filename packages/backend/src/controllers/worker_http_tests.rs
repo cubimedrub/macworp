@@ -90,6 +90,22 @@ async fn claim_heartbeat_logs_progress_finish() {
         .unwrap();
     assert_eq!((stored.tasks_total, stored.tasks_done), (4, 2));
 
+    // The runtime the worker chose is kept with the run
+    let (status, _) = with_token(
+        &app,
+        &token,
+        &format!("/worker/runtime/{id}"),
+        Some(json!({"container_runtime": "podman"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let stored = RunTable::find_by_id(id)
+        .one(app.state.db())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.container_runtime.as_deref(), Some("podman"));
+
     let (status, _) = with_token(
         &app,
         &token,
@@ -104,6 +120,7 @@ async fn claim_heartbeat_logs_progress_finish() {
         .unwrap()
         .unwrap();
     assert_eq!(stored.status, RunStatus::Succeeded);
+    assert_eq!(stored.container_runtime.as_deref(), Some("podman"));
 
     // token is dead once the run is finished
     let (status, _) = with_token(&app, &token, &format!("/worker/heartbeat/{id}"), None).await;

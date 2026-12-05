@@ -11,7 +11,7 @@ use macworp_core::{
     entities::{FailureReason, LogStream, RunStatus},
     requests::{
         WorkerAnnounceRequest, WorkerClaimRequest, WorkerFinishRequest, WorkerLogsRequest,
-        WorkerOutcome, WorkerProgressRequest,
+        WorkerOutcome, WorkerProgressRequest, WorkerRuntimeRequest,
     },
     responses::{WorkerAnnounceResponse, WorkerClaimResponse, WorkerHeartbeatResponse},
     routing::WorkerRouting,
@@ -83,6 +83,7 @@ impl<F: IsFilesystem + 'static> WorkerController<F> {
             .route(WorkerRouting::HEARTBEAT_PATH, post(Self::heartbeat))
             .route(WorkerRouting::LOGS_PATH, post(Self::logs))
             .route(WorkerRouting::PROGRESS_PATH, post(Self::progress))
+            .route(WorkerRouting::RUNTIME_PATH, post(Self::runtime))
             .route(WorkerRouting::FINISH_PATH, post(Self::finish))
     }
 
@@ -228,6 +229,16 @@ impl<F: IsFilesystem + 'static> WorkerController<F> {
             )
             .await?;
         }
+        Ok(StatusCode::NO_CONTENT)
+    }
+
+    /// Stores the container runtime the worker chose for the run
+    async fn runtime(
+        State(state): State<Arc<AppState>>,
+        RequireRunToken(run): RequireRunToken,
+        Json(request): Json<WorkerRuntimeRequest>,
+    ) -> Result<StatusCode, Error> {
+        RunTable::set_container_runtime(state.db(), run.id, &request.container_runtime).await?;
         Ok(StatusCode::NO_CONTENT)
     }
 

@@ -233,6 +233,8 @@ impl WorkerRouting {
     pub const LOGS_PATH: &str = "/logs/{run_id}";
     /// POST: report the task progress of the engine
     pub const PROGRESS_PATH: &str = "/progress/{run_id}";
+    /// POST: report the container runtime the worker chose for the run
+    pub const RUNTIME_PATH: &str = "/runtime/{run_id}";
     /// POST: report how the run ended; the token stops working afterwards
     pub const FINISH_PATH: &str = "/finish/{run_id}";
 }

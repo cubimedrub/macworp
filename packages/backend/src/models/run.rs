@@ -49,6 +49,10 @@ pub struct Model {
     /// Repository and commit of a remote or nf-core workflow, `None` for local workflows
     #[sea_orm(nullable)]
     pub provenance: Option<RunProvenance>,
+    /// Container runtime the worker chose (`podman`, `docker`, `wslc`), reported when it starts
+    /// the run; `None` while queued and for runs from before it was recorded
+    #[sea_orm(nullable)]
+    pub container_runtime: Option<String>,
     /// Name of the snapshot of the global reference data this run reads (see
     /// `reference_snapshots`), `None` when it reads the live reference folder
     #[sea_orm(nullable)]
@@ -181,6 +185,7 @@ impl Model {
             error: self.error,
             failure_reason: self.failure_reason,
             provenance: self.provenance,
+            container_runtime: self.container_runtime,
             reference_fingerprint: self.reference_fingerprint,
             tasks_total: self.tasks_total,
             tasks_done: self.tasks_done,
@@ -487,6 +492,7 @@ impl Entity {
                     .col_expr(Column::LeasedUntil, Expr::value(None::<DateTimeUtc>))
                     .col_expr(Column::WorkerName, Expr::value(None::<String>))
                     .col_expr(Column::WorkerTokenHash, Expr::value(None::<String>))
+                    .col_expr(Column::ContainerRuntime, Expr::value(None::<String>))
                     .exec(db)
                     .await?
                     .rows_affected;
@@ -606,6 +612,34 @@ impl Entity {
             .col_expr(Column::Error, Expr::value(error))
             .col_expr(Column::FailureReason, Expr::value(failure_reason))
             .col_expr(Column::FinishedAt, Expr::value(chrono::Utc::now()))
+            .filter(Column::Id.eq(id))
+            .filter(Column::Status.is_in([RunStatus::Queued, RunStatus::Running]))
+            .exec(db)
+            .await?
+            .rows_affected;
+        if updated == 1 {
+            return Ok(());
+        }
+        match Entity::find_by_id(id).one(db).await? {
+            Some(_) => Err(Error::AlreadyFinished),
+            None => Err(Error::NotFound),
+        }
+    }
+
+    /// Records the container runtime a worker chose for a running run. Terminal runs keep what
+    /// they had.
+    ///
+    /// # Arguments
+    /// * `db` - database connection
+    /// * `id` - run id
+    /// * `runtime` - runtime name as the worker reports it (`podman`, `docker`, `wslc`)
+    pub async fn set_container_runtime<C: ConnectionTrait>(
+        db: &C,
+        id: i64,
+        runtime: &str,
+    ) -> Result<(), Error> {
+        let updated = Entity::update_many()
+            .col_expr(Column::ContainerRuntime, Expr::value(runtime.to_string()))
             .filter(Column::Id.eq(id))
             .filter(Column::Status.is_in([RunStatus::Queued, RunStatus::Running]))
             .exec(db)
@@ -1296,6 +1330,9 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
+        Entity::set_container_runtime(&db, id, "docker")
+            .await
+            .unwrap();
         // not expired yet: nothing happens
         assert_eq!(
             Entity::requeue_expired(&db, 3).await.unwrap(),
@@ -1318,6 +1355,9 @@ mod tests {
             Entity::heartbeat(&db, id, &old, 60).await,
             Err(Error::InvalidToken)
         ));
+        // The next worker may choose another runtime: the old one is forgotten
+        let requeued = Entity::find_by_id(id).one(&db).await.unwrap().unwrap();
+        assert_eq!(requeued.container_runtime, None);
         let (run, new) = Entity::claim_next_leased(&db, "w2", 60, &Engine::all())
             .await
             .unwrap()

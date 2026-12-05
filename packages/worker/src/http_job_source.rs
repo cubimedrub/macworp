@@ -13,7 +13,7 @@ use macworp_core::{
     paths::{APPTAINER_CACHE_DIRECTORY, CWL_CACHE_DIRECTORY},
     requests::{
         WorkerAnnounceRequest, WorkerClaimRequest, WorkerFinishRequest, WorkerLogsRequest,
-        WorkerOutcome, WorkerProgressRequest,
+        WorkerOutcome, WorkerProgressRequest, WorkerRuntimeRequest,
     },
     responses::{
         StorageProbe, WorkerAnnounceResponse, WorkerClaimResponse, WorkerHeartbeatResponse,
@@ -335,6 +335,22 @@ impl JobSource for HttpJobSource {
             self.send_for_run(run_id, |client| {
                 client
                     .post(self.url(WorkerRouting::PROGRESS_PATH, Some(run_id)))
+                    .json(&body)
+            })
+            .await?
+            .map(|_| ())
+            .ok_or_else(|| Self::lease_lost(run_id))
+        })
+    }
+
+    fn report_runtime(&self, run_id: i64, runtime: String) -> BoxFuture<'_, Result<(), Error>> {
+        Box::pin(async move {
+            let body = WorkerRuntimeRequest {
+                container_runtime: runtime,
+            };
+            self.send_for_run(run_id, |client| {
+                client
+                    .post(self.url(WorkerRouting::RUNTIME_PATH, Some(run_id)))
                     .json(&body)
             })
             .await?

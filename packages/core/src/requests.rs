@@ -259,6 +259,13 @@ pub struct WorkerProgressRequest {
     pub error: Option<String>,
 }
 
+/// The container runtime a worker chose for a run, reported when it starts the run
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkerRuntimeRequest {
+    /// Runtime name (`podman`, `docker`, `wslc`)
+    pub container_runtime: String,
+}
+
 /// How a run ended on the worker
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorkerOutcome {

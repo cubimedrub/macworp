@@ -361,7 +361,18 @@ impl Worker {
             self.options.cancel_poll_interval,
         ));
 
-        // Which runtime the run uses and why, in the run log the user sees
+        // Which runtime the run uses, kept with the run, and why, in the run log the user sees
+        if let Some(kind) = executor.runtime_kind()
+            && let Err(error) = self
+                .source
+                .report_runtime(job.run_id, kind.to_string())
+                .await
+        {
+            tracing::warn!(
+                "Run {}: cannot record the container runtime: {error}",
+                job.run_id
+            );
+        }
         if let Some(choice) = &choice {
             tracing::info!("Run {}: {}", job.run_id, choice.log_line());
             let _ = log_tx
@@ -799,6 +810,8 @@ mod tests {
         progress: Mutex<Vec<(i64, ProgressUpdate)>>,
         /// Number of `finish` calls that still fail before one succeeds
         finish_failures: Mutex<u32>,
+        /// Runtimes reported per run
+        runtimes: Mutex<Vec<(i64, String)>>,
     }
 
     impl JobSource for FakeSource {
@@ -823,6 +836,16 @@ mod tests {
         ) -> BoxFuture<'_, Result<(), SourceError>> {
             Box::pin(async move {
                 self.progress.lock().unwrap().push((run_id, update));
+                Ok(())
+            })
+        }
+        fn report_runtime(
+            &self,
+            run_id: i64,
+            runtime: String,
+        ) -> BoxFuture<'_, Result<(), SourceError>> {
+            Box::pin(async move {
+                self.runtimes.lock().unwrap().push((run_id, runtime));
                 Ok(())
             })
         }
@@ -1475,6 +1498,23 @@ mod tests {
         assert!(logged(&source, "Container runtime: podman"));
         assert!(logged(&source, "Container runtime: docker"));
         assert!(logged(&source, "podman: excluded by the workflow"));
+    }
+
+    /// The runtime of a run is reported to the source when the run starts, so it is kept with the run.
+    #[tokio::test]
+    async fn chosen_runtime_is_reported_to_the_source() {
+        let source = Arc::new(FakeSource::default());
+        let (worker, _) = two_runtime_worker(&source);
+        source
+            .jobs
+            .lock()
+            .unwrap()
+            .push(job_for_runtimes(&["docker"]));
+        worker.run_next().await.unwrap();
+        assert_eq!(
+            *source.runtimes.lock().unwrap(),
+            [(1, "docker".to_string())]
+        );
     }
 
     /// A workflow naming a runtime the worker lacks is failed at start with a message naming it,

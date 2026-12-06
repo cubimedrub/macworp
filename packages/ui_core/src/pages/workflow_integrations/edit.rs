@@ -1722,13 +1722,11 @@ fn ContainerRuntimesEditor(
         )
     };
     let report = availability.and_then(|availability| availability.response.read().clone());
-    let missing: Vec<String> = selected
+    // One offered runtime is enough for a run, so warn only when none of the selected is offered
+    let nothing_offered = RuntimeAvailability::none_offered(report.as_ref(), &engine, &selected);
+    let selected_names: Vec<&str> = selected
         .iter()
-        .filter(|runtime| {
-            RuntimeAvailability::of(report.as_ref(), &engine, **runtime)
-                == RuntimeAvailability::Missing
-        })
-        .map(ToString::to_string)
+        .map(|runtime| runtime.display_name())
         .collect();
     rsx! {
         div {
@@ -1789,16 +1787,16 @@ fn ContainerRuntimesEditor(
             div {
                 class: "form-text",
                 if selected.is_empty() {
-                    "No runtime selected: the workflow runs on any runtime the engine supports, Podman first. Two runs of it may then use different runtimes; select one to keep runs comparable."
+                    "Nothing selected is the same as everything selected: the workflow runs on any runtime the engine supports, Podman first. Two runs of it may then use different runtimes; select one to keep runs comparable."
                 } else {
-                    "The workflow runs only on the selected runtimes. A run is refused at start if no worker offers one of them."
+                    "The workflow runs on any of the selected runtimes, Podman first. A run is refused at start if no worker offers one of them."
                 }
             }
-            if !missing.is_empty() {
+            if nothing_offered {
                 div {
                     class: "form-text",
                     role: "alert",
-                    "Not offered by the connected worker(s): {missing.join(\", \")}. You can still save, runs wait for or are refused without a worker that has it."
+                    "None of the selected runtimes ({selected_names.join(\", \")}) is offered by the connected worker(s). You can still save, but runs are refused without a worker that has one of them."
                 }
             }
         }

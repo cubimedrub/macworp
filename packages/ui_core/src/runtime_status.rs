@@ -119,6 +119,28 @@ impl RuntimeAvailability {
     }
 }
 
+impl RuntimeAvailability {
+    /// Whether a workflow restricted to `selected` has nothing to run on: the backend reported
+    /// what is offered and none of the selected runtimes is among it. One selected runtime that
+    /// is offered is enough, as for a run (`EngineRuntimes::can_serve`); an empty selection
+    /// means every runtime and never counts.
+    ///
+    /// # Arguments
+    /// * `response` - engine availability reported by the backend, `None` before the first answer
+    /// * `engine` - engine of the workflow
+    /// * `selected` - the workflow's `container_runtimes`
+    pub fn none_offered(
+        response: Option<&EnginesResponse>,
+        engine: &Engine,
+        selected: &[ContainerRuntimeName],
+    ) -> bool {
+        !selected.is_empty()
+            && selected
+                .iter()
+                .all(|runtime| Self::of(response, engine, *runtime) == RuntimeAvailability::Missing)
+    }
+}
+
 /// Engine availability of the workers behind a remote backend (web). Provided as context by the
 /// layout when the platform has no [`RuntimeStatusHandle`]; `None` until the first answer.
 #[derive(Clone, Copy)]
@@ -477,6 +499,37 @@ mod tests {
                 .as_deref(),
             Some("Runs only on docker or podman: the workflow's maintainer restricted it.")
         );
+    }
+
+    /// The editor warns only when none of the selected runtimes is offered: one is enough, and
+    /// nothing selected means every runtime.
+    #[test]
+    fn warning_needs_every_selected_runtime_missing() {
+        use macworp_core::workflow_configuration::container_runtimes::EngineRuntimes;
+        let docker_only = EnginesResponse {
+            unavailable: vec![],
+            workers_online: 1,
+            runtimes: vec![EngineRuntimes {
+                engine: Engine::Nextflow,
+                runtimes: vec![ContainerRuntimeName::Docker],
+            }],
+        };
+        let none_offered = |selected: &[ContainerRuntimeName]| {
+            RuntimeAvailability::none_offered(Some(&docker_only), &Engine::Nextflow, selected)
+        };
+        use ContainerRuntimeName::{Docker, Podman};
+        assert!(none_offered(&[Podman]));
+        assert!(!none_offered(&[Docker]));
+        // Both selected, only Docker offered: runs fine, no warning
+        assert!(!none_offered(&[Docker, Podman]));
+        // Nothing selected is every runtime
+        assert!(!none_offered(&[]));
+        // Unknown data never warns
+        assert!(!RuntimeAvailability::none_offered(
+            None,
+            &Engine::Nextflow,
+            &[Podman]
+        ));
     }
 
     /// Runtime availability follows the report; no report or an empty one is unknown.

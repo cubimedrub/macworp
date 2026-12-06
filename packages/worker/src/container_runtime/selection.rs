@@ -1,7 +1,8 @@
 use std::fmt;
 
-use macworp_core::workflow_configuration::{
-    container_runtimes::ContainerRuntimeName, engine::Engine,
+use macworp_core::{
+    runtime_status::{RuntimeProbe, RuntimeState},
+    workflow_configuration::{container_runtimes::ContainerRuntimeName, engine::Engine},
 };
 
 use super::{Candidate, CandidateState, RuntimeKind};
@@ -158,6 +159,23 @@ impl RuntimeSelection {
         Self::new(candidates, forced)
     }
 
+    /// What was found out about every candidate, for the worker's announcement: usable,
+    /// installed but not answering (a worker cannot start engines, so never "stopped"), or not
+    /// installed.
+    pub fn probes(&self) -> Vec<RuntimeProbe> {
+        self.candidates
+            .iter()
+            .map(|candidate| RuntimeProbe {
+                runtime: candidate.kind.into(),
+                state: match candidate.state {
+                    CandidateState::Usable { .. } => RuntimeState::Usable,
+                    CandidateState::NotInstalled { .. } => RuntimeState::NotInstalled,
+                    CandidateState::Unreachable { .. } => RuntimeState::Unreachable,
+                },
+            })
+            .collect()
+    }
+
     /// Runtimes that answer, in preference order.
     pub fn usable(&self) -> Vec<RuntimeKind> {
         self.candidates
@@ -294,6 +312,37 @@ mod tests {
                 searched: None,
             },
         }
+    }
+
+    /// The announcement carries one probe per candidate, a runtime that does not answer is
+    /// "unreachable" and one that is absent "not installed".
+    #[test]
+    fn probes_describe_every_candidate() {
+        let selection = RuntimeSelection::new(
+            vec![
+                stopped(RuntimeKind::Podman),
+                usable(RuntimeKind::Docker),
+                missing(RuntimeKind::Wslc),
+            ],
+            None,
+        );
+        assert_eq!(
+            selection.probes(),
+            [
+                RuntimeProbe {
+                    runtime: ContainerRuntimeName::Podman,
+                    state: RuntimeState::Unreachable
+                },
+                RuntimeProbe {
+                    runtime: ContainerRuntimeName::Docker,
+                    state: RuntimeState::Usable
+                },
+                RuntimeProbe {
+                    runtime: ContainerRuntimeName::Wslc,
+                    state: RuntimeState::NotInstalled
+                },
+            ]
+        );
     }
 
     /// Podman and Docker in the default order.

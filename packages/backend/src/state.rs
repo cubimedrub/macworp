@@ -4,12 +4,12 @@ use std::sync::{Arc, Mutex};
 
 use sea_orm::{Database, DatabaseConnection, EntityTrait};
 
-use macworp_core::responses::PrefetchResponse;
 use macworp_core::workflow_configuration::{
     WorkflowConfiguration,
     container_runtimes::{ContainerRuntimeName, EngineRuntimes},
     engine::Engine,
 };
+use macworp_core::{responses::PrefetchResponse, runtime_status::RuntimeProblem};
 
 use crate::{
     authentication::one_time_token::OneTimeTokens,
@@ -525,6 +525,18 @@ impl State {
         )
     }
 
+    /// Runtimes that are installed but not answering on this instance: the local runtime on the
+    /// desktop, else what the live workers reported. Empty when nothing is wrong or the
+    /// instance cannot tell.
+    pub fn runtime_problems(&self) -> Vec<RuntimeProblem> {
+        #[cfg(feature = "integration")]
+        if let Some(control) = &self.runtime_control {
+            return control.runtime_problems();
+        }
+        let ttl = self.workers.ttl(&self.config);
+        self.workers.live_problems(std::time::Instant::now(), ttl)
+    }
+
     /// Why no runtime on this instance can run a workflow that allows only `allowed` runtimes, as
     /// a sentence for the user, or `None` when one can or this instance cannot tell. Only asked
     /// once the engine itself is available, so an empty offer means "unknown", not "nothing
@@ -542,7 +554,14 @@ impl State {
             return None;
         }
         let offers = self.engine_runtimes()?;
-        EngineRuntimes::shortfall(&offers, engine, allowed)
+        let shortfall = EngineRuntimes::shortfall(&offers, engine, allowed)?;
+        // Say what is wrong with a wanted runtime that is installed but not answering
+        Some(
+            match RuntimeProblem::note(&self.runtime_problems(), allowed) {
+                Some(note) => format!("{shortfall} {note}"),
+                None => shortfall,
+            },
+        )
     }
 }
 

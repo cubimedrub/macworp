@@ -459,6 +459,66 @@ async fn start_is_refused_when_no_worker_has_the_runtime() {
     );
 }
 
+/// A worker that found a runtime installed but not answering says so in its announcement: the
+/// refusal names it and `/utilities/engines` lists the problem with the number of workers.
+#[tokio::test]
+async fn announced_probes_explain_a_missing_runtime() {
+    use macworp_core::workflow_configuration::container_runtimes::ContainerRuntimeName;
+    use sea_orm::{ActiveModelTrait, IntoActiveModel, Set};
+
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let workflow = app.workflow(&alice, "w").await;
+    let mut configuration = workflow.configuration.clone();
+    let engine = serde_json::to_value(configuration.engine()).unwrap();
+    configuration
+        .container_runtimes_mut()
+        .push(ContainerRuntimeName::Podman);
+    let mut active = workflow.clone().into_active_model();
+    active.configuration = Set(configuration.clone());
+    active.update(app.state.db()).await.unwrap();
+
+    // Docker works, Podman is installed but does not answer on this worker
+    let (status, _) = app
+        .send_as_worker(
+            WORKER_PASSWORD,
+            Method::POST,
+            "/worker/announce",
+            Some(json!({
+                "worker_name": "w1",
+                "runtime": "docker",
+                "runtime_version": null,
+                "engines": [engine],
+                "engine_runtimes": [{"engine": engine, "runtimes": ["docker"]}],
+                "runtime_probes": [
+                    {"runtime": "podman", "state": "Unreachable"},
+                    {"runtime": "docker", "state": "Usable"},
+                ],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let reason = app
+        .state
+        .missing_runtime(configuration.engine(), &[ContainerRuntimeName::Podman])
+        .unwrap();
+    assert!(
+        reason.starts_with("This workflow needs Podman."),
+        "{reason}"
+    );
+    assert!(
+        reason.ends_with("Podman is installed but not answering on 1 worker."),
+        "{reason}"
+    );
+    let (status, body) = app.get(&alice, "/utilities/engines").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["runtime_problems"],
+        json!([{"runtime": "podman", "workers": 1}])
+    );
+}
+
 /// Announce accepts only the worker credential, the engines list only users
 #[tokio::test]
 async fn announce_and_engines_authentication() {

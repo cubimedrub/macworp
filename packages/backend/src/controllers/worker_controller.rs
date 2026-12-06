@@ -101,9 +101,12 @@ impl<F: IsFilesystem + 'static> WorkerController<F> {
             request.runtime_version,
             request.engines
         );
-        state
-            .workers()
-            .announce_with(&worker, request.capabilities(), std::time::Instant::now());
+        state.workers().announce_with(
+            &worker,
+            request.capabilities(),
+            request.runtime_probes,
+            std::time::Instant::now(),
+        );
         let storage = F::storage_probe(&state).await.map_err(|e| {
             tracing::error!("Cannot prepare the storage marker: {e}");
             Error::Storage

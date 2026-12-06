@@ -348,6 +348,7 @@ mod tests {
         let response = EnginesResponse {
             unavailable: vec![],
             workers_online: 2,
+            runtime_problems: vec![],
             runtimes: vec![
                 EngineRuntimes {
                     engine: Engine::Nextflow,

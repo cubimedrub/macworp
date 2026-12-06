@@ -421,6 +421,11 @@ pub struct EnginesResponse {
     /// of a workflow are actually available.
     #[serde(default)]
     pub runtimes: Vec<crate::workflow_configuration::container_runtimes::EngineRuntimes>,
+    /// Runtimes that are installed but do not answer on some workers, with the number of
+    /// workers: why a runtime is missing from `runtimes`. Empty when nothing is wrong or the
+    /// instance cannot tell.
+    #[serde(default)]
+    pub runtime_problems: Vec<crate::runtime_status::RuntimeProblem>,
 }
 
 /// A pipeline of the public nf-core index

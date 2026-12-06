@@ -300,6 +300,10 @@ pub struct WorkerAnnounceRequest {
     /// Runtimes the worker offers per engine, see `WorkerClaimRequest::engine_runtimes`
     #[serde(default)]
     pub engine_runtimes: Vec<EngineRuntimes>,
+    /// What the worker found out about each container runtime at start, so the backend can say
+    /// why one is not offered (installed but not answering). Absent for older workers.
+    #[serde(default)]
+    pub runtime_probes: Vec<crate::runtime_status::RuntimeProbe>,
 }
 
 impl WorkerAnnounceRequest {

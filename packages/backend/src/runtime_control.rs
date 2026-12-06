@@ -5,7 +5,7 @@
 use std::{future::Future, pin::Pin};
 
 use macworp_core::{
-    runtime_status::{RuntimeStatus, SleepStatus},
+    runtime_status::{RuntimeProblem, RuntimeStatus, SleepStatus},
     workflow_configuration::{container_runtimes::EngineRuntimes, engine::Engine},
 };
 
@@ -38,6 +38,13 @@ pub trait RuntimeControl: Send + Sync {
     /// refused for their runtime.
     fn engine_runtimes(&self) -> Option<Vec<EngineRuntimes>> {
         None
+    }
+
+    /// Runtimes that are installed but not running or answering on this machine, as of the last
+    /// check (the desktop's counterpart of the workers' probes): what a message about a missing
+    /// runtime adds ("Podman is installed but not answering on 1 worker"). Empty by default.
+    fn runtime_problems(&self) -> Vec<RuntimeProblem> {
+        Vec::new()
     }
 
     /// Starts one stopped container engine and returns the status once it answers.

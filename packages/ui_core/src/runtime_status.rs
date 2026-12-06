@@ -9,6 +9,7 @@ use macworp_core::{
     },
 };
 
+use macworp_core::runtime_status::RuntimeProblem;
 pub use macworp_core::runtime_status::{
     MemoryFix, RuntimeEntry, RuntimeState, RuntimeStatus, SleepStatus, StatusCheck, StatusLevel,
 };
@@ -70,7 +71,8 @@ pub fn workflow_hint(
 }
 
 /// The runtime part of [`workflow_hint`] on a report: `None` without a report, with an empty
-/// one, for an unrestricted workflow, or when a selected runtime is offered.
+/// one, for an unrestricted workflow, or when a selected runtime is offered. A wanted runtime
+/// that is installed but not answering on workers is named after the shortfall.
 ///
 /// # Arguments
 /// * `response` - engine availability reported by the backend
@@ -81,7 +83,15 @@ pub fn runtime_shortfall(
     engine: &Engine,
     container_runtimes: &[ContainerRuntimeName],
 ) -> Option<String> {
-    EngineRuntimes::shortfall(&response?.runtimes, engine, container_runtimes)
+    let response = response?;
+    let shortfall = EngineRuntimes::shortfall(&response.runtimes, engine, container_runtimes)?;
+    // Say what is wrong with a wanted runtime that is installed but not answering
+    Some(
+        match RuntimeProblem::note(&response.runtime_problems, container_runtimes) {
+            Some(note) => format!("{shortfall} {note}"),
+            None => shortfall,
+        },
+    )
 }
 
 /// Why no worker can run `engine`, `None` if one can.
@@ -544,6 +554,7 @@ mod tests {
         let docker_only = EnginesResponse {
             unavailable: vec![],
             workers_online: 1,
+            runtime_problems: vec![],
             runtimes: vec![EngineRuntimes {
                 engine: Engine::Nextflow,
                 runtimes: vec![ContainerRuntimeName::Docker],
@@ -562,6 +573,18 @@ mod tests {
         );
         assert_eq!(hint(Some(&docker_only), &[]), None);
         assert_eq!(hint(None, &[ContainerRuntimeName::Podman]), None);
+        // A wanted runtime that is installed but not answering on a worker is named
+        let with_problem = EnginesResponse {
+            runtime_problems: vec![RuntimeProblem {
+                runtime: ContainerRuntimeName::Podman,
+                workers: 1,
+            }],
+            ..docker_only
+        };
+        assert_eq!(
+            hint(Some(&with_problem), &[ContainerRuntimeName::Podman]).as_deref(),
+            Some("This workflow needs Podman. Available for Nextflow: Docker. Podman is installed but not answering on 1 worker.")
+        );
     }
 
     /// The editor warns only when none of the selected runtimes is offered: one is enough, and
@@ -572,6 +595,7 @@ mod tests {
         let docker_only = EnginesResponse {
             unavailable: vec![],
             workers_online: 1,
+            runtime_problems: vec![],
             runtimes: vec![EngineRuntimes {
                 engine: Engine::Nextflow,
                 runtimes: vec![ContainerRuntimeName::Docker],
@@ -602,6 +626,7 @@ mod tests {
         let report = EnginesResponse {
             unavailable: vec![],
             workers_online: 1,
+            runtime_problems: vec![],
             runtimes: vec![EngineRuntimes {
                 engine: Engine::Nextflow,
                 runtimes: vec![ContainerRuntimeName::Podman],
@@ -644,6 +669,7 @@ mod tests {
         let none = EnginesResponse {
             unavailable: vec![Engine::Nextflow, Engine::Snakemake],
             workers_online: 0,
+            runtime_problems: vec![],
             runtimes: vec![],
         };
         assert_eq!(
@@ -654,6 +680,7 @@ mod tests {
         let some = EnginesResponse {
             unavailable: vec![Engine::Snakemake],
             workers_online: 2,
+            runtime_problems: vec![],
             runtimes: vec![],
         };
         assert_eq!(

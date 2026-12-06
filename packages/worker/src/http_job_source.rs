@@ -19,6 +19,7 @@ use macworp_core::{
         StorageProbe, WorkerAnnounceResponse, WorkerClaimResponse, WorkerHeartbeatResponse,
     },
     routing::{IsRouting, WorkerRouting},
+    runtime_status::RuntimeProbe,
     workflow_configuration::{container_runtimes::EngineRuntimes, engine::Engine},
 };
 use reqwest::{Client, RequestBuilder, StatusCode};
@@ -172,11 +173,13 @@ impl HttpJobSource {
     /// * `runtime` - container runtime binary name, e.g. `podman`
     /// * `runtime_version` - its version if known
     /// * `capabilities` - engines this worker can run with their runtimes
+    /// * `probes` - what the worker found out about each container runtime at start
     pub async fn announce(
         &self,
         runtime: &str,
         runtime_version: Option<&str>,
         capabilities: &[EngineRuntimes],
+        probes: &[RuntimeProbe],
     ) -> Result<u32, Error> {
         let announced: &[EngineRuntimes] = if self.storage_ok.load(Ordering::Relaxed) {
             capabilities
@@ -193,6 +196,7 @@ impl HttpJobSource {
                 runtime_version: runtime_version.map(str::to_string),
                 engines: Self::engines_of(announced),
                 engine_runtimes: announced.to_vec(),
+                runtime_probes: probes.to_vec(),
             })
             .send()
             .await
@@ -434,6 +438,10 @@ mod tests {
     };
 
     use super::*;
+    use macworp_core::{
+        runtime_status::RuntimeState,
+        workflow_configuration::container_runtimes::ContainerRuntimeName,
+    };
 
     /// Engine lists the fake backend received with announcements
     type Announced = Arc<Mutex<Vec<Vec<Engine>>>>;
@@ -607,6 +615,8 @@ mod tests {
             assert_eq!(request.worker_name, "n");
             assert_eq!(request.runtime, "podman");
             assert_eq!(request.engines, vec![Engine::Nextflow]);
+            // The runtime probes of the worker travel with the announcement
+            assert_eq!(request.runtime_probes.len(), 1);
             Json(WorkerAnnounceResponse {
                 ttl_seconds: 45,
                 storage: None,
@@ -631,6 +641,10 @@ mod tests {
                 "podman",
                 Some("5.0"),
                 &EngineRuntimes::any_runtime(&[Engine::Nextflow]),
+                &[RuntimeProbe {
+                    runtime: ContainerRuntimeName::Podman,
+                    state: RuntimeState::Usable,
+                }],
             )
             .await
             .unwrap();
@@ -685,9 +699,15 @@ mod tests {
         let engines = EngineRuntimes::any_runtime(&[Engine::Nextflow]);
 
         // Marker missing: announced (the first time optimistically), then withdrawn
-        source.announce("podman", None, &engines).await.unwrap();
+        source
+            .announce("podman", None, &engines, &[])
+            .await
+            .unwrap();
         assert!(!source.storage_ok.load(Ordering::Relaxed));
-        source.announce("podman", None, &engines).await.unwrap();
+        source
+            .announce("podman", None, &engines, &[])
+            .await
+            .unwrap();
         assert_eq!(
             announced.lock().unwrap().last().unwrap(),
             &Vec::<Engine>::new()
@@ -696,14 +716,23 @@ mod tests {
 
         // Wrong content: still withdrawn
         std::fs::write(&marker, "other").unwrap();
-        source.announce("podman", None, &engines).await.unwrap();
+        source
+            .announce("podman", None, &engines, &[])
+            .await
+            .unwrap();
         assert!(!source.storage_ok.load(Ordering::Relaxed));
 
         // Matching marker: back
         std::fs::write(&marker, "abc\n").unwrap();
-        source.announce("podman", None, &engines).await.unwrap();
+        source
+            .announce("podman", None, &engines, &[])
+            .await
+            .unwrap();
         assert!(source.storage_ok.load(Ordering::Relaxed));
-        source.announce("podman", None, &engines).await.unwrap();
+        source
+            .announce("podman", None, &engines, &[])
+            .await
+            .unwrap();
         assert_eq!(
             announced.lock().unwrap().last().unwrap(),
             &vec![Engine::Nextflow]

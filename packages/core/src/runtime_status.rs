@@ -161,6 +161,82 @@ pub enum RuntimeState {
     NotInstalled,
 }
 
+/// What a worker found out about one container runtime at start, reported with its
+/// announcement.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeProbe {
+    /// The runtime
+    pub runtime: ContainerRuntimeName,
+    /// Its state on the worker (a worker cannot start engines, so a runtime that is installed
+    /// but does not answer is `Unreachable`, never `Stopped`)
+    pub state: RuntimeState,
+}
+
+/// A runtime that is installed but does not answer on some workers: the reason it is missing
+/// from what they offer. Aggregated over the live workers (the local runtime on the desktop).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeProblem {
+    /// The runtime that does not answer
+    pub runtime: ContainerRuntimeName,
+    /// How many workers found it in that state
+    pub workers: usize,
+}
+
+impl RuntimeProblem {
+    /// Aggregates what workers reported: every runtime with the number of workers that found it
+    /// installed but not answering (`Stopped` or `Unreachable`). Runtimes that are usable or not
+    /// installed are no problem. Ordered like [`ContainerRuntimeName`].
+    ///
+    /// # Arguments
+    /// * `reports` - the probes of each live worker, one slice per worker
+    pub fn aggregate<'a>(reports: impl IntoIterator<Item = &'a [RuntimeProbe]>) -> Vec<Self> {
+        use strum::IntoEnumIterator;
+        let reports: Vec<&[RuntimeProbe]> = reports.into_iter().collect();
+        ContainerRuntimeName::iter()
+            .filter_map(|runtime| {
+                let workers = reports
+                    .iter()
+                    .filter(|probes| {
+                        probes.iter().any(|probe| {
+                            probe.runtime == runtime
+                                && matches!(
+                                    probe.state,
+                                    RuntimeState::Stopped | RuntimeState::Unreachable
+                                )
+                        })
+                    })
+                    .count();
+                (workers > 0).then_some(Self { runtime, workers })
+            })
+            .collect()
+    }
+
+    /// Sentence naming the `wanted` runtimes that are installed but not answering, to add to a
+    /// message that says a workflow's runtime is missing, `None` if none of them is a problem.
+    ///
+    /// # Arguments
+    /// * `problems` - what [`Self::aggregate`] returned
+    /// * `wanted` - the runtimes the workflow allows
+    pub fn note(problems: &[Self], wanted: &[ContainerRuntimeName]) -> Option<String> {
+        let parts: Vec<String> = problems
+            .iter()
+            .filter(|problem| wanted.contains(&problem.runtime))
+            .map(|problem| {
+                format!(
+                    "{} is installed but not answering on {}",
+                    problem.runtime.display_name(),
+                    if problem.workers == 1 {
+                        "1 worker".to_string()
+                    } else {
+                        format!("{} workers", problem.workers)
+                    }
+                )
+            })
+            .collect();
+        (!parts.is_empty()).then(|| format!("{}.", parts.join("; ")))
+    }
+}
+
 /// One container runtime the check looked for, with its state in plain words.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeEntry {
@@ -452,6 +528,49 @@ mod tests {
         s.unavailable_engines = vec![Engine::Snakemake];
         assert_eq!(s.level(), StatusLevel::Warn);
         assert_eq!(s.label(), "podman 5.1.0 · rootless · limited");
+    }
+
+    /// A probe of a runtime in the given state.
+    fn probe(runtime: ContainerRuntimeName, state: RuntimeState) -> RuntimeProbe {
+        RuntimeProbe { runtime, state }
+    }
+
+    /// Problems count the workers that found a runtime installed but not answering; usable and
+    /// missing runtimes are none; the note names only the runtimes the workflow wants.
+    #[test]
+    fn problems_are_aggregated_over_workers() {
+        use ContainerRuntimeName::{Docker, Podman, Wslc};
+        let first = [
+            probe(Podman, RuntimeState::Unreachable),
+            probe(Docker, RuntimeState::Usable),
+        ];
+        let second = [
+            probe(Podman, RuntimeState::Stopped),
+            probe(Docker, RuntimeState::Usable),
+        ];
+        let third = [
+            probe(Podman, RuntimeState::Usable),
+            probe(Wslc, RuntimeState::NotInstalled),
+        ];
+        let problems = RuntimeProblem::aggregate([&first[..], &second[..], &third[..]]);
+        assert_eq!(
+            problems,
+            [RuntimeProblem {
+                runtime: Podman,
+                workers: 2
+            }]
+        );
+        assert_eq!(
+            RuntimeProblem::note(&problems, &[Podman]).as_deref(),
+            Some("Podman is installed but not answering on 2 workers.")
+        );
+        let one = RuntimeProblem::aggregate([&first[..]]);
+        assert_eq!(
+            RuntimeProblem::note(&one, &[Docker, Podman]).as_deref(),
+            Some("Podman is installed but not answering on 1 worker.")
+        );
+        assert_eq!(RuntimeProblem::note(&problems, &[Docker]), None);
+        assert!(RuntimeProblem::aggregate([]).is_empty());
     }
 
     /// An entry of the runtime list in the given state.

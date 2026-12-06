@@ -365,6 +365,29 @@ impl RuntimeControl for DesktopRuntime {
         )
     }
 
+    fn runtime_problems(&self) -> Vec<macworp_core::runtime_status::RuntimeProblem> {
+        use macworp_core::{
+            runtime_status::RuntimeProblem,
+            workflow_configuration::container_runtimes::ContainerRuntimeName,
+        };
+        let status = self.status.lock().unwrap_or_else(|e| e.into_inner());
+        status
+            .runtimes
+            .iter()
+            .filter(|entry| {
+                matches!(
+                    entry.state,
+                    RuntimeState::Stopped | RuntimeState::Unreachable
+                )
+            })
+            .filter_map(|entry| ContainerRuntimeName::from_name(&entry.name))
+            .map(|runtime| RuntimeProblem {
+                runtime,
+                workers: 1,
+            })
+            .collect()
+    }
+
     fn start(&self, runtime: String) -> BoxFuture<'_, Result<RuntimeStatus, StartError>> {
         Box::pin(self.start_engine(runtime))
     }

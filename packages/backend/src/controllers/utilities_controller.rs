@@ -49,6 +49,7 @@ impl UtilitiesController {
             unavailable: state.unavailable_engines(),
             workers_online: state.workers().online(std::time::Instant::now(), ttl),
             runtimes: state.engine_runtimes().unwrap_or_default(),
+            runtime_problems: state.runtime_problems(),
         })
     }
 

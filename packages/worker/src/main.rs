@@ -151,6 +151,7 @@ async fn run_remote(
         runtime_name.clone(),
         runtime_version,
         capabilities,
+        selection.probes(),
         stopped.clone(),
     ));
     // One set for all slots: they share the image store, so they share the name locks
@@ -208,18 +209,20 @@ async fn run_remote(
 /// * `runtime` - container runtime binary name
 /// * `runtime_version` - its version if known
 /// * `capabilities` - engines the worker's executors run with their runtimes
+/// * `probes` - what the worker found out about each container runtime at start
 /// * `stopped` - turns true when the worker shuts down
 async fn announce_loop(
     source: Arc<HttpJobSource>,
     runtime: String,
     runtime_version: Option<String>,
     capabilities: Vec<EngineRuntimes>,
+    probes: Vec<macworp_core::runtime_status::RuntimeProbe>,
     mut stopped: watch::Receiver<bool>,
 ) {
     let mut interval = std::time::Duration::from_secs(10);
     loop {
         match source
-            .announce(&runtime, runtime_version.as_deref(), &capabilities)
+            .announce(&runtime, runtime_version.as_deref(), &capabilities, &probes)
             .await
         {
             Ok(ttl_seconds) => {

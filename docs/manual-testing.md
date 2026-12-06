@@ -235,6 +235,13 @@ One wording and look: every failed action shows a red alert "Failed to <what you
 2. Change the copy and save; the original is unchanged. Delete the copy; the original stays.
 3. Web, local workflow: the copy shows the placeholder location and has no files: upload the zip again. Desktop: the copy points to the same folder.
 
+## Snakemake with a built image and a cache path with a space (desktop, macOS)
+Rule under test: converting a built image for Snakemake works when the image cache lies below `~/Library/Application Support` (path with a space).
+1. Local Snakemake workflow with a `Dockerfile` mapped to an image name (the demo workflows have one) on Docker Desktop.
+2. Run it: the log shows "Converting image ... for Snakemake's Apptainer image cache", then the rule runs. Before the fix the run failed with `.../cache/apptainer/.seed-.../image.tar does not exist`.
+3. Run it again: "Apptainer image of ... is up to date, not converting again".
+4. Record host and date in `container-runtimes.md` "Snakemake and paths with spaces".
+
 ## Container runtime per run (host with Docker and Podman, web and desktop)
 Rules under test: the runtime is chosen per run from the workflow's list, the engine and what is usable; Podman wins by default; a forced runtime is the only candidate; a stopped runtime is skipped and logged; a run nobody can serve is refused.
 Setup: a host with Docker and Podman both running (Linux without SELinux enforcing, or macOS with Docker Desktop and a podman machine), engine images built (`make engine-images-default`), `MACWORP_CONTAINER_RUNTIME` unset.

@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 
-use macworp_core::{entities::LogStream, paths::PathMapping};
+use macworp_core::entities::LogStream;
 use md5::{Digest, Md5};
 use tokio::{
     process::Command,
@@ -20,7 +20,6 @@ use tokio::{
 
 use rand::{RngExt, distr::Alphanumeric};
 
-use super::containerized_execution::path_arg;
 use super::{Job, LaunchSpec, LogLine, Outcome, run_process, selinux_args, selinux_enforcing};
 use crate::console_window::HideConsoleWindow;
 use crate::image_builder::failed;
@@ -47,10 +46,12 @@ pub struct ConversionRun<'a> {
     pub engine_image: &'a str,
     /// The `run` options of the engine container (user, security options, cache mount)
     pub run_arguments: &'a [String],
-    /// How host paths look inside the runtime's containers, applied to every path the
-    /// conversion command line gives to the container (the `docker save` call on the host keeps
-    /// host paths)
-    pub mapping: PathMapping,
+    /// Where the image cache is mounted **inside** the conversion container: its usual
+    /// container-side path, or a fixed space-free path when that contains whitespace (see
+    /// `SnakemakeExecutor::cache_target`). Every path the conversion command line gives to the
+    /// container is built from it, not from the host path (the `docker save` call on the host
+    /// keeps host paths).
+    pub cache_target: &'a str,
 }
 
 /// The image names to put into the cache: the names of the built images, or the host images
@@ -89,7 +90,9 @@ pub async fn seed(
     cancel: watch::Receiver<bool>,
 ) -> Outcome {
     let ConversionRun {
-        runtime, mapping, ..
+        runtime,
+        cache_target,
+        ..
     } = *conversion;
     for name in seeded_names(job) {
         let say = |text: String| async {
@@ -143,17 +146,12 @@ pub async fn seed(
             Outcome::Succeeded => {}
             other => return other,
         }
-        let build = conversion_spec(
-            conversion,
-            cache,
-            vec![
-                "apptainer".into(),
-                "build".into(),
-                "--force".into(),
-                path_arg(mapping, &converted),
-                format!("docker-archive:{}", path_arg(mapping, &archive)),
-            ],
-        );
+        let scratch_name = scratch
+            .path()
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy();
+        let build = conversion_spec(conversion, conversion_command(cache_target, &scratch_name));
         match run_process(&build, logs.clone(), cancel.clone()).await {
             Outcome::Succeeded => {}
             other => return other,
@@ -168,19 +166,32 @@ pub async fn seed(
     Outcome::Succeeded
 }
 
+/// The `apptainer build` command line of the conversion, with the paths as the container sees
+/// them: below the cache mount, in the scratch folder the host side created.
+///
+/// # Arguments
+/// * `cache_target` - where the cache is mounted in the conversion container
+/// * `scratch_name` - name of the `.seed-*` folder in the cache that holds `image.tar`
+fn conversion_command(cache_target: &str, scratch_name: &str) -> Vec<String> {
+    let scratch = format!("{}/{scratch_name}", cache_target.trim_end_matches('/'));
+    vec![
+        "apptainer".into(),
+        "build".into(),
+        "--force".into(),
+        format!("{scratch}/image.simg"),
+        format!("docker-archive:{scratch}/image.tar"),
+    ]
+}
+
 /// The `<runtime> run` command of the conversion. Unlike the engine run it does not mount the
 /// project directory: it is not needed, and a runtime that creates a missing mount source (Docker)
 /// would create the project directory owned by root.
 ///
 /// # Arguments
-/// * `conversion` - how the container is started, its `run_arguments` mount `cache`
-/// * `cache` - the Apptainer image cache, the working directory (host path, mapped here)
+/// * `conversion` - how the container is started, its `run_arguments` mount the cache at
+///   `cache_target`, which is also the working directory
 /// * `command` - what to run in the container
-fn conversion_spec(
-    conversion: &ConversionRun<'_>,
-    cache: &Path,
-    command: Vec<String>,
-) -> LaunchSpec {
+fn conversion_spec(conversion: &ConversionRun<'_>, command: Vec<String>) -> LaunchSpec {
     let suffix: String = rand::rng()
         .sample_iter(Alphanumeric)
         .take(8)
@@ -193,7 +204,7 @@ fn conversion_spec(
         "--name".into(),
         container_name.clone(),
         "-w".into(),
-        path_arg(conversion.mapping, cache),
+        conversion.cache_target.to_string(),
     ];
     args.extend(selinux_args(selinux_enforcing()));
     args.extend(conversion.run_arguments.iter().cloned());
@@ -318,11 +329,12 @@ mod tests {
         let (_tx, cancel) = watch::channel(false);
         let arguments = vec!["--user".to_string(), "1000".to_string()];
         let job = job();
+        let cache_target = cache.display().to_string();
         let conversion = ConversionRun {
             runtime: &runtime,
             engine_image: "engine:1",
             run_arguments: &arguments,
-            mapping: PathMapping::Native,
+            cache_target: &cache_target,
         };
         let run = || seed(&conversion, &job, &cache, &logs, cancel.clone());
         let converted = |calls: &Path| {
@@ -359,32 +371,53 @@ mod tests {
         assert_eq!(leftovers, 0);
     }
 
-    /// Every host path in the conversion's container command line is mapped for the runtime's
-    /// VM, the working directory included.
+    /// The conversion command and the working directory use the path the cache is mounted at in
+    /// the container, never the host path: a cache below `Application Support` (macOS) is mounted
+    /// at a space-free target and the host path does not exist in the container.
     #[test]
-    fn conversion_maps_host_paths() {
-        let cache = Path::new(r"C:\cache");
-        let command = vec![format!(
-            "docker-archive:{}",
-            path_arg(PathMapping::WslMount, &cache.join("image.tar"))
-        )];
-        for (mapping, root) in [
-            (PathMapping::WslMount, "/mnt/c/cache"),
-            (PathMapping::DriveRoot, "/c/cache"),
-        ] {
-            let conversion = ConversionRun {
-                runtime: Path::new("podman"),
-                engine_image: "engine:1",
-                run_arguments: &[],
-                mapping,
-            };
-            let spec = conversion_spec(&conversion, cache, command.clone());
-            let position = spec
-                .args
-                .iter()
-                .position(|argument| argument == "-w")
-                .unwrap();
-            assert_eq!(spec.args[position + 1], root);
-        }
+    fn conversion_uses_the_container_path_of_the_cache() {
+        let host_cache = "/Users/me/Library/Application Support/app/cache/apptainer";
+        let command = conversion_command("/macworp-apptainer-cache", ".seed-abc123");
+        assert_eq!(
+            command,
+            [
+                "apptainer",
+                "build",
+                "--force",
+                "/macworp-apptainer-cache/.seed-abc123/image.simg",
+                "docker-archive:/macworp-apptainer-cache/.seed-abc123/image.tar",
+            ]
+        );
+        assert!(command.iter().all(|part| !part.contains("Application")));
+        let conversion = ConversionRun {
+            runtime: Path::new("docker"),
+            engine_image: "engine:1",
+            run_arguments: &[
+                "-v".to_string(),
+                format!("{host_cache}:/macworp-apptainer-cache"),
+            ],
+            cache_target: "/macworp-apptainer-cache",
+        };
+        let spec = conversion_spec(&conversion, command);
+        let position = spec
+            .args
+            .iter()
+            .position(|argument| argument == "-w")
+            .unwrap();
+        assert_eq!(spec.args[position + 1], "/macworp-apptainer-cache");
+        // The mount's target is the one the command uses
+        let mount = spec
+            .args
+            .iter()
+            .position(|argument| argument == "-v")
+            .unwrap();
+        assert!(spec.args[mount + 1].ends_with(":/macworp-apptainer-cache"));
+    }
+
+    /// A trailing slash on the target does not double up.
+    #[test]
+    fn conversion_command_trims_the_target() {
+        let command = conversion_command("/mnt/c/cache/", ".seed-x");
+        assert_eq!(command[3], "/mnt/c/cache/.seed-x/image.simg");
     }
 }

@@ -459,11 +459,12 @@ impl SnakemakeExecutor {
             Err(error) => return crate::image_builder::failed(error.to_string()),
         };
         let run_arguments = self.run_args(job);
+        let cache_target = self.cache_target(cache);
         let conversion = super::apptainer_seed::ConversionRun {
             runtime: &self.runtime_binary,
             engine_image: &image,
             run_arguments: &run_arguments,
-            mapping: self.paths,
+            cache_target: &cache_target,
         };
         super::apptainer_seed::seed(&conversion, job, cache, logs, cancel).await
     }

@@ -14,6 +14,7 @@ use thiserror::Error;
 use crate::{
     client::Client,
     components::{
+        collapsible::Collapsible,
         modal::{Modal, ModalSize},
         projects::workflow_integrations::{
             GlobParameter, NumericParameter, PathParameter, SampleSheetParameter, TextParameter,
@@ -25,10 +26,12 @@ use crate::{
     configuration::Configuration,
     pages::workflow_integrations::edit::DisassambledWorkflowIntegration,
     parameter_arrangement,
-    runtime_status::{restricted_runtimes_line, workflow_hint, ExecutionEnvironmentNote},
+    runtime_status::{
+        restricted_runtimes_line, workflow_hint, EngineAvailability, ExecutionEnvironmentNote,
+    },
     sharing::SharingEnabled,
     storage::IsStorage,
-    workflow_filter::{engines_present, filter_workflows, START_FILTER},
+    workflow_filter::{engines_present, filter_workflows, runtimes_present, START_FILTER},
 };
 
 #[derive(Debug, Error)]
@@ -498,58 +501,43 @@ fn EngineSwitches(
     set: Vec<String>,
     mut switches: Signal<std::collections::BTreeMap<&'static str, bool>>,
 ) -> Element {
-    // Folded by default: most runs need none of them
-    let mut collapsed = use_signal(|| true);
     let specs: Vec<_> = engine.user_switches().collect();
     if specs.is_empty() {
         return rsx! {};
     }
+    // Folded by default: most runs need none of them
     rsx! {
-        div {
-            class: "card mb-3",
-            div {
-                class: "card-header d-flex align-items-center",
-                role: "button",
-                onclick: move |_| collapsed.toggle(),
-                Icon { name: if collapsed() { IconName::ChevronRight } else { IconName::ChevronDown }, class: "me-2" }
-                strong { class: "me-auto", "Run options (advanced)" }
-                if collapsed() {
-                    span { class: "badge text-bg-secondary", "{specs.len()} option(s)" }
-                }
-            }
-            if !collapsed() {
-              div {
-                class: "card-body",
-                for spec in specs {
-                    {
-                        let checked = switches
-                            .read()
-                            .get(spec.name)
-                            .copied()
-                            .unwrap_or_else(|| set.iter().any(|name| name == spec.name));
-                        rsx! {
-                            div {
-                                key: "{spec.name}",
-                                class: "form-check",
-                                input {
-                                    class: "form-check-input",
-                                    r#type: "checkbox",
-                                    id: "run-switch-{spec.name}",
-                                    checked,
-                                    onchange: move |event| {
-                                        switches.write().insert(spec.name, event.checked());
-                                    },
-                                }
-                                label {
-                                    class: "form-check-label",
-                                    r#for: "run-switch-{spec.name}",
-                                    "{spec.description}"
-                                }
+        Collapsible {
+            title: "Run options (advanced)",
+            summary: format!("{} option(s)", specs.len()),
+            for spec in specs {
+                {
+                    let checked = switches
+                        .read()
+                        .get(spec.name)
+                        .copied()
+                        .unwrap_or_else(|| set.iter().any(|name| name == spec.name));
+                    rsx! {
+                        div {
+                            key: "{spec.name}",
+                            class: "form-check",
+                            input {
+                                class: "form-check-input",
+                                r#type: "checkbox",
+                                id: "run-switch-{spec.name}",
+                                checked,
+                                onchange: move |event| {
+                                    switches.write().insert(spec.name, event.checked());
+                                },
+                            }
+                            label {
+                                class: "form-check-label",
+                                r#for: "run-switch-{spec.name}",
+                                "{spec.description}"
                             }
                         }
                     }
                 }
-            }
             }
         }
     }
@@ -584,6 +572,12 @@ struct WorkflowListProps {
 #[component]
 fn WorkflowList(props: WorkflowListProps) -> Element {
     let sharing = SharingEnabled::from_context().is_enabled();
+    let availability = try_use_context::<EngineAvailability>();
+    let runtime_choices = runtimes_present(
+        availability
+            .and_then(|availability| availability.response.read().clone())
+            .as_ref(),
+    );
     let filter = START_FILTER.read().clone();
     let visible = filter_workflows(&props.integrations, &filter);
     // The workflow the user just came back from, when the filter hides it. The last run's workflow
@@ -659,6 +653,41 @@ fn WorkflowList(props: WorkflowListProps) -> Element {
                         }
                     }
                 }
+            }
+        }
+        // Container engines: only worth a choice when the workers offer more than one
+        if runtime_choices.len() > 1 {
+            Collapsible {
+                title: "Advanced",
+                summary: (!filter.runtimes.is_empty()).then(|| format!("{} filter(s)", filter.runtimes.len())),
+                div { class: "form-label", "Show workflows that can run on the container engine:" }
+                for runtime in runtime_choices.iter().copied() {
+                    {
+                        let id = format!("start-filter-runtime-{runtime}");
+                        rsx! {
+                            div {
+                                key: "{runtime}",
+                                class: "form-check",
+                                input {
+                                    class: "form-check-input",
+                                    r#type: "checkbox",
+                                    id: "{id}",
+                                    checked: filter.has_runtime(runtime),
+                                    onchange: move |_| {
+                                        START_FILTER.write().toggle_runtime(runtime);
+                                        props.filter_changed.call(());
+                                    },
+                                }
+                                label {
+                                    class: "form-check-label",
+                                    r#for: "{id}",
+                                    "{runtime.display_name()}"
+                                }
+                            }
+                        }
+                    }
+                }
+                div { class: "form-text", "Nothing ticked shows every workflow." }
             }
         }
         if props.integrations.is_empty() {

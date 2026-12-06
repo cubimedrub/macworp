@@ -1,5 +1,7 @@
 /// Explains what deleting a user account does to what it owns
 pub mod account_deletion_rules;
+/// A folded card with a title, opened by its header button
+pub mod collapsible;
 pub mod confirmation_dialog;
 /// Bootstrap and the RUB design as `<style>` elements
 pub mod design_styles;

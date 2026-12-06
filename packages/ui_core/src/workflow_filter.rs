@@ -3,26 +3,56 @@
 
 use dioxus::prelude::{GlobalSignal, Signal};
 use macworp_core::{
-    responses::WorkflowIntegrationResponse, workflow_configuration::engine::Engine,
+    responses::{EnginesResponse, WorkflowIntegrationResponse},
+    workflow_configuration::{container_runtimes::ContainerRuntimeName, engine::Engine},
 };
+use strum::IntoEnumIterator;
 
 /// Filter state the start dialog keeps for the whole session, so reopening the dialog (also on
 /// another project) shows the list the user last narrowed down. Reset by reloading the app.
 pub static START_FILTER: GlobalSignal<WorkflowFilter> = Signal::global(WorkflowFilter::default);
 
-/// What the user typed and which engines they switched on.
+/// What the user typed and which engines and container runtimes they switched on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WorkflowFilter {
     /// Text searched for in name and description, case-insensitive; blank matches everything
     pub query: String,
     /// Engines to show; none selected means all engines
     pub engines: Vec<Engine>,
+    /// Container runtimes to show workflows for: a workflow stays when it can run on at least one
+    /// of them; none selected means all workflows
+    pub runtimes: Vec<ContainerRuntimeName>,
 }
 
 impl WorkflowFilter {
-    /// Whether any narrowing is set (a non-blank query or a selected engine).
+    /// Whether any narrowing is set (a non-blank query, a selected engine or runtime).
     pub fn is_active(&self) -> bool {
-        !self.query.trim().is_empty() || !self.engines.is_empty()
+        !self.query.trim().is_empty() || !self.engines.is_empty() || !self.runtimes.is_empty()
+    }
+
+    /// Switches `runtime` on when it is off and off when it is on.
+    ///
+    /// # Arguments
+    /// * `runtime` - the runtime whose checkbox was clicked
+    pub fn toggle_runtime(&mut self, runtime: ContainerRuntimeName) {
+        match self
+            .runtimes
+            .iter()
+            .position(|selected| *selected == runtime)
+        {
+            Some(index) => {
+                self.runtimes.remove(index);
+            }
+            None => self.runtimes.push(runtime),
+        }
+    }
+
+    /// Whether `runtime` is switched on in this filter.
+    ///
+    /// # Arguments
+    /// * `runtime` - the runtime to look up
+    pub fn has_runtime(&self, runtime: ContainerRuntimeName) -> bool {
+        self.runtimes.contains(&runtime)
     }
 
     /// Switches `engine` on when it is off and off when it is on.
@@ -38,7 +68,7 @@ impl WorkflowFilter {
         }
     }
 
-    /// Removes the query and every selected engine.
+    /// Removes the query and every selected engine and runtime.
     pub fn clear(&mut self) {
         *self = Self::default();
     }
@@ -51,14 +81,27 @@ impl WorkflowFilter {
         self.engines.contains(engine)
     }
 
-    /// Whether `item` passes the filter: its engine is selected (or none is) and the query occurs
-    /// in its name or description, ignoring case.
+    /// Whether `item` passes the filter: its engine is selected (or none is), it can run on a
+    /// selected container runtime (or none is selected) and the query occurs in its name or
+    /// description, ignoring case. "Can run" means the runtime supports the engine at all and
+    /// the workflow does not exclude it (its `container_runtimes` is empty or names it).
     ///
     /// # Arguments
     /// * `item` - a workflow of the list
     pub fn matches(&self, item: &WorkflowIntegrationResponse) -> bool {
         if !self.engines.is_empty() && !self.engines.contains(item.configuration().engine()) {
             return false;
+        }
+        if !self.runtimes.is_empty() {
+            let configuration = item.configuration();
+            let allowed = configuration.container_runtimes();
+            let runnable = self.runtimes.iter().any(|runtime| {
+                runtime.possible_for(configuration.engine())
+                    && (allowed.is_empty() || allowed.contains(runtime))
+            });
+            if !runnable {
+                return false;
+            }
         }
         let query = self.query.trim().to_lowercase();
         query.is_empty()
@@ -92,6 +135,25 @@ pub fn engines_present(items: &[WorkflowIntegrationResponse]) -> Vec<Engine> {
             items
                 .iter()
                 .any(|item| item.configuration().engine() == engine)
+        })
+        .collect()
+}
+
+/// The container runtimes offered anywhere (by a connected worker, or the local runtime on the
+/// desktop), in declaration order, for the filter checkboxes. Empty without a report.
+///
+/// # Arguments
+/// * `response` - engine availability reported by the backend, `None` before the first answer
+pub fn runtimes_present(response: Option<&EnginesResponse>) -> Vec<ContainerRuntimeName> {
+    let Some(response) = response else {
+        return Vec::new();
+    };
+    ContainerRuntimeName::iter()
+        .filter(|runtime| {
+            response
+                .runtimes
+                .iter()
+                .any(|offer| offer.runtimes.contains(runtime))
         })
         .collect()
 }
@@ -182,11 +244,13 @@ mod tests {
         let filter = WorkflowFilter {
             query: "nf-core".into(),
             engines: vec![Engine::Snakemake],
+            ..Default::default()
         };
         assert!(names(&list(), &filter).is_empty());
         let filter = WorkflowFilter {
             query: "nf-core".into(),
             engines: vec![Engine::Nextflow],
+            ..Default::default()
         };
         assert_eq!(names(&list(), &filter).len(), 2);
     }
@@ -197,6 +261,7 @@ mod tests {
         let mut filter = WorkflowFilter {
             query: "zzz".into(),
             engines: vec![Engine::Cwl],
+            ..Default::default()
         };
         assert!(names(&list(), &filter).is_empty());
         assert!(filter.is_active());
@@ -226,5 +291,77 @@ mod tests {
             [Engine::Nextflow, Engine::Snakemake]
         );
         assert!(engines_present(&[]).is_empty());
+    }
+
+    /// A workflow of the given engine restricted to `runtimes`.
+    ///
+    /// # Arguments
+    /// * `name` - workflow name
+    /// * `engine` - engine of the workflow
+    /// * `runtimes` - its `container_runtimes`
+    fn restricted(
+        name: &str,
+        engine: Engine,
+        runtimes: &[ContainerRuntimeName],
+    ) -> WorkflowIntegrationResponse {
+        let mut item = item(name, "", engine);
+        item.configuration_mut()
+            .container_runtimes_mut()
+            .extend_from_slice(runtimes);
+        item
+    }
+
+    /// Ticking a runtime keeps the workflows that can run on it: unrestricted ones whose engine
+    /// the runtime supports, and ones that name it. Several runtimes widen the list.
+    #[test]
+    fn runtimes_keep_the_workflows_that_can_run_on_them() {
+        use ContainerRuntimeName::{Docker, Podman, Wslc};
+        let items = vec![
+            restricted("any", Engine::Nextflow, &[]),
+            restricted("docker only", Engine::Nextflow, &[Docker]),
+            restricted("podman only", Engine::Cwl, &[Podman]),
+            restricted("container", Engine::Container, &[]),
+        ];
+        let mut filter = WorkflowFilter::default();
+        filter.toggle_runtime(Podman);
+        assert!(filter.is_active() && filter.has_runtime(Podman));
+        assert_eq!(names(&items, &filter), ["any", "podman only", "container"]);
+        filter.toggle_runtime(Podman);
+        filter.toggle_runtime(Docker);
+        assert_eq!(names(&items, &filter), ["any", "docker only", "container"]);
+        filter.toggle_runtime(Podman);
+        assert_eq!(names(&items, &filter).len(), 4);
+        // wslc runs plain containers only
+        let mut wslc = WorkflowFilter::default();
+        wslc.toggle_runtime(Wslc);
+        assert_eq!(names(&items, &wslc), ["container"]);
+        wslc.clear();
+        assert!(!wslc.is_active());
+        assert_eq!(names(&items, &wslc).len(), 4);
+    }
+
+    /// The checkboxes list the runtimes offered anywhere, in declaration order.
+    #[test]
+    fn runtimes_present_lists_what_is_offered() {
+        use macworp_core::workflow_configuration::container_runtimes::EngineRuntimes;
+        assert!(runtimes_present(None).is_empty());
+        let response = EnginesResponse {
+            unavailable: vec![],
+            workers_online: 2,
+            runtimes: vec![
+                EngineRuntimes {
+                    engine: Engine::Nextflow,
+                    runtimes: vec![ContainerRuntimeName::Docker],
+                },
+                EngineRuntimes {
+                    engine: Engine::Snakemake,
+                    runtimes: vec![ContainerRuntimeName::Docker, ContainerRuntimeName::Podman],
+                },
+            ],
+        };
+        assert_eq!(
+            runtimes_present(Some(&response)),
+            [ContainerRuntimeName::Podman, ContainerRuntimeName::Docker]
+        );
     }
 }

@@ -4,7 +4,7 @@ use dioxus::prelude::*;
 use macworp_core::{
     responses::EnginesResponse,
     workflow_configuration::{
-        container_runtimes::ContainerRuntimeName,
+        container_runtimes::{ContainerRuntimeName, EngineRuntimes},
         engine::{Engine, ExecutionHost},
     },
 };
@@ -47,6 +47,41 @@ pub fn engine_hint(engine: &Engine) -> Option<String> {
     let availability = try_consume_context::<EngineAvailability>()?;
     let response = availability.response.read();
     worker_engine_hint(response.as_ref()?, engine)
+}
+
+/// Hint why a workflow cannot run here, `None` if it can: the engine is unavailable
+/// ([`engine_hint`]), or the workflow is restricted to container runtimes none of the connected
+/// workers (the local runtime on the desktop) offers for its engine ("This workflow needs
+/// Podman. Available for Nextflow: Docker."). Reactive like [`engine_hint`].
+///
+/// # Arguments
+/// * `engine` - engine of the workflow
+/// * `container_runtimes` - the workflow's `container_runtimes`, empty for any
+pub fn workflow_hint(
+    engine: &Engine,
+    container_runtimes: &[ContainerRuntimeName],
+) -> Option<String> {
+    if let Some(hint) = engine_hint(engine) {
+        return Some(hint);
+    }
+    let availability = try_consume_context::<EngineAvailability>()?;
+    let response = availability.response.read();
+    runtime_shortfall(response.as_ref(), engine, container_runtimes)
+}
+
+/// The runtime part of [`workflow_hint`] on a report: `None` without a report, with an empty
+/// one, for an unrestricted workflow, or when a selected runtime is offered.
+///
+/// # Arguments
+/// * `response` - engine availability reported by the backend
+/// * `engine` - engine of the workflow
+/// * `container_runtimes` - the workflow's `container_runtimes`
+pub fn runtime_shortfall(
+    response: Option<&EnginesResponse>,
+    engine: &Engine,
+    container_runtimes: &[ContainerRuntimeName],
+) -> Option<String> {
+    EngineRuntimes::shortfall(&response?.runtimes, engine, container_runtimes)
 }
 
 /// Why no worker can run `engine`, `None` if one can.
@@ -499,6 +534,34 @@ mod tests {
                 .as_deref(),
             Some("Runs only on docker or podman: the workflow's maintainer restricted it.")
         );
+    }
+
+    /// A workflow restricted to a runtime nobody offers gets the shortfall sentence; unknown data,
+    /// an unrestricted workflow and a satisfied restriction get none.
+    #[test]
+    fn restricted_workflow_hint() {
+        use macworp_core::workflow_configuration::container_runtimes::EngineRuntimes;
+        let docker_only = EnginesResponse {
+            unavailable: vec![],
+            workers_online: 1,
+            runtimes: vec![EngineRuntimes {
+                engine: Engine::Nextflow,
+                runtimes: vec![ContainerRuntimeName::Docker],
+            }],
+        };
+        let hint = |response: Option<&EnginesResponse>, runtimes: &[ContainerRuntimeName]| {
+            runtime_shortfall(response, &Engine::Nextflow, runtimes)
+        };
+        assert_eq!(
+            hint(Some(&docker_only), &[ContainerRuntimeName::Podman]).as_deref(),
+            Some("This workflow needs Podman. Available for Nextflow: Docker.")
+        );
+        assert_eq!(
+            hint(Some(&docker_only), &[ContainerRuntimeName::Docker]),
+            None
+        );
+        assert_eq!(hint(Some(&docker_only), &[]), None);
+        assert_eq!(hint(None, &[ContainerRuntimeName::Podman]), None);
     }
 
     /// The editor warns only when none of the selected runtimes is offered: one is enough, and

@@ -8,7 +8,7 @@ use crate::{
     components::{use_feedback, EmptyState, OwnerlessBadge, ShowAll, Spinner},
     configuration::Configuration,
     router::IsRouter,
-    runtime_status::engine_hint,
+    runtime_status::workflow_hint,
     sharing::SharingEnabled,
     storage::IsStorage,
 };
@@ -151,12 +151,12 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
                                     span { class: "badge text-bg-light ms-2", "owner: {workflow_integration.owner_username}" }
                                 }
                             }
-                            if let Some(hint) = engine_hint(workflow_integration.configuration().engine()) {
+                            if let Some(hint) = workflow_hint(workflow_integration.configuration().engine(), workflow_integration.configuration().container_runtimes()) {
                                 span {
                                     class: "badge text-bg-warning ms-2",
-                                    title: "{hint}",
-                                    "engine: unavailable"
+                                    "unavailable"
                                 }
+                                div { class: "small", "{hint}" }
                             }
                             if !workflow_integration.description_excerpt().is_empty() {
                                 div { class: "small text-muted text-truncate", "{workflow_integration.description_excerpt()}" }

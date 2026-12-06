@@ -25,7 +25,7 @@ use crate::{
     configuration::Configuration,
     pages::workflow_integrations::edit::DisassambledWorkflowIntegration,
     parameter_arrangement,
-    runtime_status::{engine_hint, restricted_runtimes_line, ExecutionEnvironmentNote},
+    runtime_status::{restricted_runtimes_line, workflow_hint, ExecutionEnvironmentNote},
     sharing::SharingEnabled,
     storage::IsStorage,
     workflow_filter::{engines_present, filter_workflows, START_FILTER},
@@ -173,7 +173,13 @@ pub fn WorkflowStartDialog<S: IsStorage + 'static>(props: WorkflowStartDialogPro
             last_run.set(last.as_ref().map(|l| l.workflow_id));
             let Some(integration) = last
                 .and_then(|l| integrations.into_iter().find(|i| i.id == l.workflow_id))
-                .filter(|i| engine_hint(i.configuration().engine()).is_none())
+                .filter(|i| {
+                    workflow_hint(
+                        i.configuration().engine(),
+                        i.configuration().container_runtimes(),
+                    )
+                    .is_none()
+                })
             else {
                 return;
             };
@@ -589,7 +595,13 @@ fn WorkflowList(props: WorkflowListProps) -> Element {
     // Workflows Enter in the search field can pick: only when exactly one is startable
     let startable: Vec<WorkflowIntegrationResponse> = visible
         .iter()
-        .filter(|item| engine_hint(item.configuration().engine()).is_none())
+        .filter(|item| {
+            workflow_hint(
+                item.configuration().engine(),
+                item.configuration().container_runtimes(),
+            )
+            .is_none()
+        })
         .map(|item| (*item).clone())
         .collect();
     rsx! {
@@ -671,13 +683,13 @@ fn WorkflowList(props: WorkflowListProps) -> Element {
                 class: "list-group gap-2",
                 for integration in visible {
                     {
-                        let hint = engine_hint(integration.configuration().engine());
+                        let hint = workflow_hint(integration.configuration().engine(), integration.configuration().container_runtimes());
                         let is_last = props.last_run == Some(integration.id);
                         let excerpt = integration.description_excerpt();
                         let class = format!(
                             "list-group-item list-group-item-action rounded border {}{}",
                             if is_last { "border-primary border-2" } else { "" },
-                            if hint.is_some() { " disabled opacity-50" } else { "" },
+                            if hint.is_some() { " disabled" } else { "" },
                         );
                         rsx! {
                             button {
@@ -700,6 +712,9 @@ fn WorkflowList(props: WorkflowListProps) -> Element {
                                 div {
                                     class: "d-flex align-items-center gap-2",
                                     span { class: "badge text-bg-primary", "{integration.configuration().engine()}" }
+                                    if hint.is_some() {
+                                        span { class: "badge text-bg-warning", "unavailable" }
+                                    }
                                     if sharing {
                                         if integration.ownerless {
                                             OwnerlessBadge {}

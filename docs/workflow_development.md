@@ -197,7 +197,7 @@ A worker may have Docker, Podman or both. By default MAcWorP runs a workflow on 
 
 * **Nothing selected** (default): any runtime the engine supports, Podman first. Two runs of the workflow may then use different runtimes; select one to keep runs comparable.
 * **Runtimes you cannot select:** one the engine cannot run at all is disabled (`wslc` runs only plain `Container` workflows). Snakemake runs on Podman only on some Linux hosts, so it is marked "only on some hosts": choose Docker if it must work everywhere.
-* **Availability:** the editor marks which runtimes the connected workers offer. You may select a runtime that is not offered where you edit, the workflow may run elsewhere; saving works, but a run is refused at start if no worker has one of the selected runtimes ("this workflow needs docker; available for Nextflow: podman").
+* **Availability:** the editor marks which runtimes the connected workers offer. You may select a runtime that is not offered where you edit, the workflow may run elsewhere; saving works, but a run is refused at start if no worker has one of the selected runtimes ("This workflow needs Docker. Available for Nextflow: Podman.").
 * **Which runtime ran:** the run log starts with a line naming the chosen runtime, why, and the skipped ones; the run panel shows it too.
 * The list is part of an exported workflow.
 

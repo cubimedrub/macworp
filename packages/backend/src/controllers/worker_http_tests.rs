@@ -446,8 +446,10 @@ async fn start_is_refused_when_no_worker_has_the_runtime() {
         .state
         .missing_runtime(&engine_type, &[ContainerRuntimeName::Docker])
         .unwrap();
-    assert!(reason.contains("needs docker"), "{reason}");
-    assert!(reason.contains("podman"), "{reason}");
+    assert_eq!(
+        reason,
+        "This workflow needs Docker. Available for Nextflow: Podman."
+    );
 
     announce_runtimes(json!(["podman", "docker"])).await;
     assert!(

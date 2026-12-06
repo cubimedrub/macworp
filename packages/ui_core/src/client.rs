@@ -57,6 +57,11 @@ pub enum Error {
     /// A URL could not be built from the configured base URL
     #[error("Invalid URL: {0}")]
     InvalidUrl(String),
+    /// The backend refused the request and said why in plain words (HTTP 400, 403, 404, 409 or
+    /// 502 with a readable body, e.g. "This workflow needs Podman."). Shows only that text: the
+    /// status and URL are for the log, not for the user.
+    #[error("{0}")]
+    Rejected(String),
 }
 
 impl Error {
@@ -67,6 +72,29 @@ impl Error {
             Self::Unauthorized(message)
         } else {
             Self::Backend(message)
+        }
+    }
+
+    /// The error for a failed backend response. HTTP 401 is [`Error::Unauthorized`]; a refusal
+    /// with a short readable text (400, 403, 404, 409, 502) is [`Error::Rejected`] with just
+    /// that text; everything else (500, empty or HTML bodies) is [`Error::Backend`] with the
+    /// technical details, which are all there is to tell.
+    ///
+    /// # Arguments
+    /// * `what` - the action that failed, e.g. "start run"
+    /// * `status` - HTTP status of the response
+    /// * `text` - body of the response
+    pub fn from_response(what: &str, status: http::StatusCode, text: &str) -> Self {
+        let technical = format!("Failed to {what}: HTTP {status}, response text: {text}");
+        if status == http::StatusCode::UNAUTHORIZED {
+            return Self::Unauthorized(technical);
+        }
+        let text = text.trim();
+        let readable = !text.is_empty() && text.len() <= 500 && !text.starts_with('<');
+        if readable && matches!(status.as_u16(), 400 | 403 | 404 | 409 | 502) {
+            Self::Rejected(text.to_string())
+        } else {
+            Self::Backend(technical)
         }
     }
 
@@ -150,7 +178,7 @@ impl Client {
     }
 
     /// Sends an authenticated request and returns the successful response; any other status
-    /// becomes [`Error::Backend`] carrying the response text. `what` names the action for the
+    /// becomes an error, see [`Error::from_response`]. `what` names the action for the
     /// error message, e.g. "add group member".
     async fn send_authenticated(
         &self,
@@ -170,10 +198,7 @@ impl Client {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
             tracing::error!("Failed to {what}: HTTP {status}, response text: {text}");
-            return Err(Error::from_status(
-                status,
-                format!("Failed to {what}: HTTP {status}, response text: {text}"),
-            ));
+            return Err(Error::from_response(what, status, &text));
         }
         Ok(response)
     }
@@ -776,13 +801,7 @@ impl<'a> ProjectsClient<'a> {
                 status,
                 text
             );
-            return Err(Error::from_status(
-                status,
-                format!(
-                    "Failed to fetch projects: HTTP {}, response text: {}",
-                    status, text
-                ),
-            ));
+            return Err(Error::from_response("fetch projects", status, &text));
         }
 
         response
@@ -827,13 +846,7 @@ impl<'a> ProjectsClient<'a> {
                 status,
                 text
             );
-            return Err(Error::from_status(
-                status,
-                format!(
-                    "Failed to create the project: HTTP {}, response text: {}",
-                    status, text
-                ),
-            ));
+            return Err(Error::from_response("create the project", status, &text));
         }
 
         response
@@ -878,13 +891,7 @@ impl<'a> ProjectsClient<'a> {
                 status,
                 text
             );
-            return Err(Error::from_status(
-                status,
-                format!(
-                    "Failed to fetch the project: HTTP {}, response text: {}",
-                    status, text
-                ),
-            ));
+            return Err(Error::from_response("fetch the project", status, &text));
         }
 
         response
@@ -921,13 +928,7 @@ impl<'a> ProjectsClient<'a> {
                 status,
                 text
             );
-            return Err(Error::from_status(
-                status,
-                format!(
-                    "Failed to delete project: HTTP {}, response text: {}",
-                    status, text
-                ),
-            ));
+            return Err(Error::from_response("delete project", status, &text));
         }
 
         Ok(response.status().is_success())
@@ -1003,13 +1004,7 @@ impl<'a> ProjectsClient<'a> {
                 status,
                 text
             );
-            return Err(Error::from_status(
-                status,
-                format!(
-                    "Failed to create folder: HTTP {}, response text: {}",
-                    status, text
-                ),
-            ));
+            return Err(Error::from_response("create folder", status, &text));
         }
 
         Ok(())
@@ -1052,10 +1047,7 @@ impl<'a> ProjectsClient<'a> {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(Error::from_status(
-                status,
-                format!("Failed to read file: HTTP {status}, response text: {text}"),
-            ));
+            return Err(Error::from_response("read file", status, &text));
         }
         Ok(Some(response.json::<ProjectTextResponse>().await?.content))
     }
@@ -1097,10 +1089,7 @@ impl<'a> ProjectsClient<'a> {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(Error::from_status(
-                status,
-                format!("Failed to get file size: HTTP {status}, response text: {text}"),
-            ));
+            return Err(Error::from_response("get file size", status, &text));
         }
         Ok(Some(response.json::<ProjectFileSizeResponse>().await?))
     }
@@ -1142,10 +1131,7 @@ impl<'a> ProjectsClient<'a> {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(Error::from_status(
-                status,
-                format!("Failed to get file metadata: HTTP {status}, response text: {text}"),
-            ));
+            return Err(Error::from_response("get file metadata", status, &text));
         }
         Ok(Some(response.json::<ProjectFileMetadataResponse>().await?))
     }
@@ -1200,10 +1186,7 @@ impl<'a> ProjectsClient<'a> {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(Error::from_status(
-                status,
-                format!("Failed to read the table: HTTP {status}, response text: {text}"),
-            ));
+            return Err(Error::from_response("read the table", status, &text));
         }
         Ok(Some(response.json::<TablePage>().await?))
     }
@@ -1244,10 +1227,7 @@ impl<'a> ProjectsClient<'a> {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(Error::from_status(
-                status,
-                format!("Failed to list the sheets: HTTP {status}, response text: {text}"),
-            ));
+            return Err(Error::from_response("list the sheets", status, &text));
         }
         Ok(Some(response.json::<TableSheets>().await?))
     }
@@ -1316,10 +1296,7 @@ impl<'a> ProjectsClient<'a> {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(Error::from_status(
-                status,
-                format!("Failed to read file: HTTP {status}, response text: {text}"),
-            ));
+            return Err(Error::from_response("read file", status, &text));
         }
         let header_text = |name: http::header::HeaderName| {
             response
@@ -1372,10 +1349,7 @@ impl<'a> ProjectsClient<'a> {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(Error::from_status(
-                status,
-                format!("Failed to write file: HTTP {status}, response text: {text}"),
-            ));
+            return Err(Error::from_response("write file", status, &text));
         }
         Ok(())
     }
@@ -1486,13 +1460,7 @@ impl<'a> ProjectsClient<'a> {
                 status,
                 text
             );
-            return Err(Error::from_status(
-                status,
-                format!(
-                    "Failed to delete path: HTTP {}, response text: {}",
-                    status, text
-                ),
-            ));
+            return Err(Error::from_response("delete path", status, &text));
         }
 
         Ok(())
@@ -1578,12 +1546,10 @@ impl<'a> WorkflowIntegrationClient<'a> {
                 status,
                 text
             );
-            return Err(Error::from_status(
+            return Err(Error::from_response(
+                "fetch workflow integrations",
                 status,
-                format!(
-                    "Failed to fetch workflow integrations: HTTP {}, response text: {}",
-                    status, text
-                ),
+                &text,
             ));
         }
 
@@ -1629,12 +1595,10 @@ impl<'a> WorkflowIntegrationClient<'a> {
                 status,
                 text
             );
-            return Err(Error::from_status(
+            return Err(Error::from_response(
+                "fetch new workflow integration request",
                 status,
-                format!(
-                    "Failed to fetch new workflow integration request: HTTP {}, response text: {}",
-                    status, text
-                ),
+                &text,
             ));
         }
 
@@ -1678,12 +1642,10 @@ impl<'a> WorkflowIntegrationClient<'a> {
                 status,
                 text
             );
-            return Err(Error::from_status(
+            return Err(Error::from_response(
+                "fetch the workflow integration",
                 status,
-                format!(
-                    "Failed to fetch the workflow integration: HTTP {}, response text: {}",
-                    status, text
-                ),
+                &text,
             ));
         }
 
@@ -1736,12 +1698,10 @@ impl<'a> WorkflowIntegrationClient<'a> {
                 status,
                 text
             );
-            return Err(Error::from_status(
+            return Err(Error::from_response(
+                "update workflow integration",
                 status,
-                format!(
-                    "Failed to update workflow integration: HTTP {}, response text: {}",
-                    status, text
-                ),
+                &text,
             ));
         }
 
@@ -1781,9 +1741,10 @@ impl<'a> WorkflowIntegrationClient<'a> {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(Error::from_status(
+            return Err(Error::from_response(
+                "render the description",
                 status,
-                format!("Failed to render the description: HTTP {status}, response text: {text}"),
+                &text,
             ));
         }
 
@@ -2010,13 +1971,7 @@ impl<'a> WorkflowIntegrationClient<'a> {
                 status,
                 text
             );
-            return Err(Error::from_status(
-                status,
-                format!(
-                    "Failed to delete project: HTTP {}, response text: {}",
-                    status, text
-                ),
-            ));
+            return Err(Error::from_response("delete project", status, &text));
         }
 
         Ok(response.status().is_success())
@@ -2065,10 +2020,7 @@ impl<'a> RunsClient<'a> {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
             tracing::error!("Failed to {what}: HTTP {status}, response text: {text}");
-            return Err(Error::from_status(
-                status,
-                format!("Failed to {what}: HTTP {status}, response text: {text}"),
-            ));
+            return Err(Error::from_response(what, status, &text));
         }
 
         response.json::<T>().await.map_err(Error::Request)
@@ -2405,6 +2357,44 @@ mod tests {
     use std::path::Path;
 
     use super::*;
+
+    /// A refusal with a readable text shows only the text, 401 stays unauthorized, and
+    /// responses without a usable text keep the technical details.
+    #[test]
+    fn from_response_hides_technical_details_of_refusals() {
+        use http::StatusCode;
+        let rejected = Error::from_response(
+            "start run",
+            StatusCode::CONFLICT,
+            "This workflow needs Podman.\n",
+        );
+        assert!(
+            matches!(&rejected, Error::Rejected(text) if text == "This workflow needs Podman.")
+        );
+        assert_eq!(rejected.to_string(), "This workflow needs Podman.");
+        for status in [
+            StatusCode::BAD_REQUEST,
+            StatusCode::FORBIDDEN,
+            StatusCode::NOT_FOUND,
+        ] {
+            assert!(matches!(
+                Error::from_response("x", status, "Not allowed"),
+                Error::Rejected(_)
+            ));
+        }
+        let unauthorized = Error::from_response("x", StatusCode::UNAUTHORIZED, "expired");
+        assert!(unauthorized.is_unauthorized());
+        // No text, HTML from a proxy, a server error: the technical form
+        for (status, text) in [
+            (StatusCode::CONFLICT, ""),
+            (StatusCode::BAD_GATEWAY, "<html>bad gateway</html>"),
+            (StatusCode::INTERNAL_SERVER_ERROR, "boom"),
+        ] {
+            let error = Error::from_response("start run", status, text);
+            assert!(matches!(error, Error::Backend(_)), "{status}");
+            assert!(error.to_string().contains("HTTP"));
+        }
+    }
 
     /// The download URL carries path and token, the inline URL additionally `inline=true`; the
     /// path is percent-encoded.

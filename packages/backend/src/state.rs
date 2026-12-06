@@ -525,9 +525,10 @@ impl State {
         )
     }
 
-    /// Why no runtime on this instance can run a workflow that allows only `allowed` runtimes, or
-    /// `None` when one can or this instance cannot tell. Only asked once the engine itself is
-    /// available, so an empty offer means "unknown", not "nothing runs".
+    /// Why no runtime on this instance can run a workflow that allows only `allowed` runtimes, as
+    /// a sentence for the user, or `None` when one can or this instance cannot tell. Only asked
+    /// once the engine itself is available, so an empty offer means "unknown", not "nothing
+    /// runs" (see [`EngineRuntimes::shortfall`]).
     ///
     /// # Arguments
     /// * `engine` - engine of the workflow
@@ -541,24 +542,7 @@ impl State {
             return None;
         }
         let offers = self.engine_runtimes()?;
-        if offers.is_empty() || EngineRuntimes::can_serve(&offers, engine, allowed) {
-            return None;
-        }
-        let has: Vec<String> = offers
-            .iter()
-            .filter(|offer| offer.engine == *engine)
-            .flat_map(|offer| offer.runtimes.iter().map(ToString::to_string))
-            .collect();
-        let needs: Vec<String> = allowed.iter().map(ToString::to_string).collect();
-        Some(format!(
-            "this workflow needs {}; available for {engine}: {}",
-            needs.join(" or "),
-            if has.is_empty() {
-                "none".to_string()
-            } else {
-                has.join(", ")
-            }
-        ))
+        EngineRuntimes::shortfall(&offers, engine, allowed)
     }
 }
 

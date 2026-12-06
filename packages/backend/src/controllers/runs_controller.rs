@@ -58,11 +58,11 @@ pub enum Error {
     #[error("Invalid parameters: {0}")]
     InvalidParameters(#[from] macworp_core::workflow_configuration::render::Error),
     /// The container runtime of this instance cannot run the workflow's engine, 409
-    #[error("Workflow engine {0} is not available with the detected container runtime")]
+    #[error("{0} workflows cannot run here: no container engine that can run them is available.")]
     EngineUnavailable(macworp_core::workflow_configuration::engine::Engine),
-    /// No container runtime of this instance is one the workflow allows, 409. Holds the reason
-    /// ("this workflow needs docker; available for Nextflow: podman").
-    #[error("No container runtime available: {0}")]
+    /// No container runtime of this instance is one the workflow allows, 409. Holds the whole
+    /// sentence for the user ("This workflow needs Podman. Available for Nextflow: Docker.").
+    #[error("{0}")]
     RuntimeUnavailable(String),
     /// The remote workflow source is invalid, or cannot be fetched and is not cached, 400/502
     #[error("Workflow source unavailable: {0}")]

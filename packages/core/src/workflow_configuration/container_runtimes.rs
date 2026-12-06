@@ -41,6 +41,16 @@ impl ContainerRuntimeName {
         Self::iter().find(|runtime| runtime.as_str() == name)
     }
 
+    /// Name for people ("Docker", "Podman", "WSL containers"), where [`Self::as_str`] is the
+    /// program name for logs and files.
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::Podman => "Podman",
+            Self::Docker => "Docker",
+            Self::Wslc => "WSL containers",
+        }
+    }
+
     /// Name as used on the command line and in logs (`podman`, `docker`, `wslc`).
     pub fn as_str(self) -> &'static str {
         match self {
@@ -107,6 +117,48 @@ impl EngineRuntimes {
                 runtimes: ContainerRuntimeName::iter().collect(),
             })
             .collect()
+    }
+
+    /// Why nothing offered in `capabilities` can run a workflow that allows only `allowed`, as a
+    /// sentence for people ("This workflow needs Podman. Available for Nextflow: Docker."), or
+    /// `None` when something can, when the workflow allows every runtime, or when nothing is
+    /// known (empty `capabilities`: no report, not "nothing runs").
+    ///
+    /// # Arguments
+    /// * `capabilities` - what the workers (or the desktop) offer
+    /// * `engine` - engine of the workflow
+    /// * `allowed` - the workflow's `container_runtimes`
+    pub fn shortfall(
+        capabilities: &[Self],
+        engine: &Engine,
+        allowed: &[ContainerRuntimeName],
+    ) -> Option<String> {
+        if allowed.is_empty()
+            || capabilities.is_empty()
+            || Self::can_serve(capabilities, engine, allowed)
+        {
+            return None;
+        }
+        let needs: Vec<&str> = allowed
+            .iter()
+            .map(|runtime| runtime.display_name())
+            .collect();
+        let has: Vec<&str> = capabilities
+            .iter()
+            .filter(|offer| offer.engine == *engine)
+            .flat_map(|offer| offer.runtimes.iter().map(|runtime| runtime.display_name()))
+            .collect();
+        let needs = needs.join(" or ");
+        Some(if has.is_empty() {
+            format!(
+                "This workflow needs {needs}, but no container engine is available for {engine}."
+            )
+        } else {
+            format!(
+                "This workflow needs {needs}. Available for {engine}: {}.",
+                has.join(", ")
+            )
+        })
     }
 
     /// Whether a worker with these `capabilities` can run a workflow: it offers the engine on at
@@ -217,6 +269,44 @@ mod tests {
             ContainerRuntimeName::Wslc.support_for(&Engine::Container),
             Support::Supported
         );
+    }
+
+    /// The shortfall sentence names what the workflow needs and what is there.
+    #[test]
+    fn shortfall_sentence() {
+        let docker_only = vec![EngineRuntimes {
+            engine: Engine::Nextflow,
+            runtimes: vec![ContainerRuntimeName::Docker],
+        }];
+        let podman = [ContainerRuntimeName::Podman];
+        assert_eq!(
+            EngineRuntimes::shortfall(&docker_only, &Engine::Nextflow, &podman).as_deref(),
+            Some("This workflow needs Podman. Available for Nextflow: Docker.")
+        );
+        assert_eq!(
+            EngineRuntimes::shortfall(&docker_only, &Engine::Cwl, &podman).as_deref(),
+            Some("This workflow needs Podman, but no container engine is available for CWL.")
+        );
+        // Satisfied, unrestricted, or nothing known: no shortfall
+        let docker = [ContainerRuntimeName::Docker];
+        assert_eq!(
+            EngineRuntimes::shortfall(&docker_only, &Engine::Nextflow, &docker),
+            None
+        );
+        assert_eq!(
+            EngineRuntimes::shortfall(&docker_only, &Engine::Nextflow, &[]),
+            None
+        );
+        assert_eq!(
+            EngineRuntimes::shortfall(&[], &Engine::Nextflow, &podman),
+            None
+        );
+        let both = [ContainerRuntimeName::Docker, ContainerRuntimeName::Podman];
+        assert_eq!(
+            EngineRuntimes::shortfall(&docker_only, &Engine::Nextflow, &both),
+            None
+        );
+        assert_eq!(ContainerRuntimeName::Wslc.display_name(), "WSL containers");
     }
 
     /// A worker serves a run when one runtime it offers for the engine is allowed.

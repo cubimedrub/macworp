@@ -13,6 +13,7 @@ Everything a workflow author needs to know to integrate a workflow into MAcWorP.
 7. [Exporting and importing a workflow](#exporting-and-importing-a-workflow)
 8. [Contact for questions](#contact-for-questions)
 9. [Copying a workflow](#copying-a-workflow)
+10. [Publishing in the workflow hub](#publishing-in-the-workflow-hub)
 7. [Errors and logs](#errors-and-logs) (*to be written*)
 8. [Images that already exist on the worker (no image pull)](#images-that-already-exist-on-the-worker-no-image-pull)
 10. [Container runtimes](#container-runtimes)
@@ -226,3 +227,8 @@ Enter a contact name (person or institute, optional) and an e-mail address in th
 
 **Copy** (workflow page, any role that can see the workflow, so shared and public workflows too) creates your own private, editable workflow named `<name> (copy)`: the whole configuration, no shares, no link to the original. On a server a local workflow is copied without its files (the copy gets the placeholder location, upload the archive again); on the desktop the folder is kept.
 
+## Publishing in the workflow hub
+
+The workflow hub is a catalog of remote and nf-core workflows that users install as their own private workflow (the sidebar entry "Workflow hub", shown when the server has a hub). To list yours, send a pull request to the hub repository with one `entries/<id>.json` file. The file is an exported workflow (see above) plus `title`, `summary`, `tags`, `license` and `maintainers`. Start from `hub_template/` in this repository: its README explains the steps, `entry.schema.json` describes the file and `macworp-hub-validate check <hub directory>` runs the same rules as the hub's CI and the app.
+
+Entries must: use a remote or nf-core source pinned to a tag or commit (no branch), use no image build, `no_image_pull` or `host_images`, and carry a license and a real contact e-mail (not `example.com` and similar). The e-mail is public in the hub repository and its history. Installing copies your settings; the user then runs your code at the pinned version, so pin the commit you reviewed. Details and the trust model: [ADR 0009](adr/0009-workflow-hub.md).

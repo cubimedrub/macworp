@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="720" viewBox="0 0 1100 720" font-family="Helvetica, Arial, sans-serif">
+  <rect width="1100" height="720" fill="#fff"/>
+  <text x="20" y="30" font-size="20" font-weight="bold" fill="#003560">08 Workflow hub: catalog and details (dark)</text>
+
+  <!-- CATALOG -->
+  <rect x="20" y="50" width="500" height="620" fill="#003560"/>
+  <rect x="20" y="50" width="110" height="620" fill="#003560"/><line x1="130" y1="50" x2="130" y2="670" stroke="#406888"/>
+  <g font-size="11" fill="#ffffff"><text x="34" y="96">Projects</text><text x="34" y="124">Workflows</text><rect x="26" y="134" width="98" height="24" rx="3" fill="#66b3fb"/><text x="34" y="150" fill="#003560">Workflow hub</text><text x="34" y="178">Groups</text></g>
+  <text x="145" y="84" font-size="15" font-weight="bold" fill="#ffffff">Workflow hub</text>
+  <rect x="145" y="94" width="355" height="22" rx="4" fill="#0f416a" stroke="#ffdf41"/><text x="156" y="109" font-size="10" fill="#ffffff">Not the official hub: its content is the responsibility of the administrator</text>
+  <rect x="145" y="126" width="355" height="30" rx="4" fill="#0f416a" stroke="#406888"/><text x="156" y="145" font-size="11" fill="#bfcdd7">Search title, summary, tags…</text>
+  <g font-size="10">
+    <rect x="145" y="164" width="62" height="18" rx="9" fill="#66b3fb"/><text x="176" y="177" text-anchor="middle" fill="#003560">Nextflow</text>
+    <rect x="213" y="164" width="68" height="18" rx="9" fill="#0f416a" stroke="#406888"/><text x="247" y="177" text-anchor="middle" fill="#ffffff">Snakemake</text>
+    <rect x="287" y="164" width="38" height="18" rx="9" fill="#0f416a" stroke="#406888"/><text x="306" y="177" text-anchor="middle" fill="#ffffff">CWL</text>
+    <rect x="335" y="164" width="52" height="18" rx="9" fill="#0f416a" stroke="#406888"/><text x="361" y="177" text-anchor="middle" fill="#ffffff">rna-seq</text>
+    <rect x="393" y="164" width="52" height="18" rx="9" fill="#0f416a" stroke="#406888"/><text x="419" y="177" text-anchor="middle" fill="#ffffff">demo</text>
+  </g>
+  <g font-size="12">
+    <rect x="145" y="196" width="355" height="130" rx="6" fill="#0f416a" stroke="#406888"/>
+    <text x="158" y="220" fill="#ffffff" font-weight="bold">RNA-seq (nf-core)</text>
+    <rect x="300" y="208" width="52" height="16" rx="8" fill="#66b3fb"/><text x="326" y="220" font-size="10" text-anchor="middle" fill="#003560">Nextflow</text>
+    <rect x="358" y="208" width="46" height="16" rx="8" fill="#406888"/><text x="381" y="220" font-size="10" text-anchor="middle" fill="#ffffff">nf-core</text>
+    <rect x="410" y="208" width="36" height="16" rx="8" fill="#e9dcfb"/><text x="428" y="220" font-size="10" text-anchor="middle" fill="#003560">MIT</text>
+    <text x="158" y="246" font-size="11" fill="#bfcdd7">Differential expression from raw reads.</text>
+    <text x="158" y="268" font-size="10" fill="#bfcdd7">Version 3.14.0 · Questions: contact@lab.org</text>
+    <rect x="360" y="290" width="130" height="24" rx="4" fill="#66b3fb"/><text x="425" y="306" font-size="11" text-anchor="middle" fill="#003560">Details and install</text>
+    <rect x="145" y="338" width="355" height="130" rx="6" fill="#0f416a" stroke="#406888"/>
+    <text x="158" y="362" fill="#ffffff" font-weight="bold">Hello (Nextflow)</text>
+    <rect x="420" y="350" width="70" height="16" rx="8" fill="#ffdf41"/><text x="455" y="362" font-size="10" text-anchor="middle" fill="#003560">other version installed</text>
+  </g>
+  <text x="145" y="640" font-size="11" fill="#bfcdd7">Hub off: "The workflow hub is turned off on this server." (423, no red error)</text>
+  <text x="20" y="690" font-size="12" fill="#333">Catalog: search, engine and tag chips, one card per entry; sidebar entry only when the hub is on</text>
+
+  <!-- DETAILS -->
+  <rect x="560" y="50" width="520" height="620" fill="#003560"/>
+  <rect x="590" y="80" width="460" height="540" rx="8" fill="#0f416a" stroke="#406888"/>
+  <text x="610" y="110" font-size="15" font-weight="bold" fill="#ffffff">RNA-seq (nf-core)</text>
+  <rect x="610" y="124" width="420" height="56" rx="4" fill="#0f416a" stroke="#ffdf41"/>
+  <text x="620" y="144" font-size="11" font-weight="bold" fill="#ffffff">Runs code written by others.</text>
+  <text x="620" y="162" font-size="10" fill="#ffffff">Read the source below before you run it.</text>
+  <g font-size="11" fill="#bfcdd7">
+    <text x="610" y="212">Engine</text><text x="700" y="212" fill="#ffffff">Nextflow 26.10.6</text>
+    <text x="610" y="236">Source</text><text x="700" y="236" fill="#ffffff">nf-core/rnaseq (link)</text>
+    <text x="610" y="260">Version</text><text x="700" y="260" fill="#ffffff">3.14.0 (pinned)</text>
+    <text x="610" y="284">License</text><text x="700" y="284" fill="#ffffff">MIT</text>
+    <text x="610" y="308">Maintainers</text><text x="700" y="308" fill="#ffffff">Jane Doe</text>
+    <text x="610" y="332">Contact</text><text x="700" y="332" fill="#66b3fb">contact@lab.org</text>
+    <text x="610" y="356">Inputs</text><text x="700" y="356" fill="#ffffff">6 parameter(s) to fill in</text>
+  </g>
+  <text x="610" y="392" font-size="12" font-weight="bold" fill="#ffffff">Description</text>
+  <rect x="610" y="400" width="420" height="120" rx="4" fill="#003560" stroke="#406888"/>
+  <rect x="610" y="534" width="420" height="30" rx="4" fill="#0f416a" stroke="#66b3fb"/><text x="620" y="553" font-size="11" fill="#ffffff">Already installed: Open your copy (link)</text>
+  <rect x="860" y="580" width="70" height="28" rx="4" fill="#0f416a" stroke="#66b3fb"/><text x="895" y="598" font-size="11" text-anchor="middle" fill="#ffffff">Cancel</text>
+  <rect x="940" y="580" width="90" height="28" rx="4" fill="#66b3fb"/><text x="985" y="598" font-size="11" text-anchor="middle" fill="#003560">Install</text>
+  <text x="560" y="690" font-size="12" fill="#333">Details modal: warning first, pinned version, no image builds; Install opens the new private workflow in the editor</text>
+</svg>

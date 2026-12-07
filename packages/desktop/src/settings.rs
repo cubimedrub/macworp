@@ -728,7 +728,9 @@ mod tests {
         let hub_url = || Settings::load(directory.path(), 3600).map(|settings| settings.hub_url());
 
         assert_eq!(hub_url().unwrap(), macworp_backend::hub::DEFAULT_HUB_URL);
-        for value in ["https://example.org/hub", "/srv/hub", ""] {
+        // `/srv/hub` is not absolute on Windows
+        let absolute = directory.path().join("hub").to_string_lossy().into_owned();
+        for value in ["https://example.org/hub", absolute.as_str(), ""] {
             std::fs::write(&file, format!("hub_url = {value:?}\n")).unwrap();
             assert_eq!(hub_url().unwrap(), value);
         }

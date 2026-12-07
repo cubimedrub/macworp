@@ -123,7 +123,11 @@ struct RawRelease {
     has_schema: bool,
 }
 
-fn unix_seconds(time: SystemTime) -> u64 {
+/// Unix seconds of a point in time (0 before the epoch).
+///
+/// # Arguments
+/// * `time` - the point in time
+pub(crate) fn unix_seconds(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)

@@ -10,6 +10,8 @@ mod controllers;
 pub mod error;
 /// Defines how project content is loaded from different filesystems
 pub mod filesystems;
+/// The workflow integration hub: cached, verified access to the catalog
+pub mod hub;
 /// Markdown to sanitized HTML for workflow descriptions
 pub mod markdown;
 /// Models abstracting the database access

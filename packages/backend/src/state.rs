@@ -15,6 +15,7 @@ use crate::{
     authentication::one_time_token::OneTimeTokens,
     configuration::{Configuration, WORKFLOWS_DIRECTORY_NAME},
     error::Error,
+    hub::HubClient,
     nf_core_index::NfCoreIndex,
     reference_directory::ReferenceDirectory,
     reference_snapshots::ReferenceSnapshots,
@@ -35,6 +36,8 @@ pub struct State {
     reference_snapshots: Option<ReferenceSnapshots>,
     workflow_repository_cache: Arc<WorkflowRepositoryCache>,
     nf_core_index: Arc<NfCoreIndex>,
+    /// The workflow hub, `None` when turned off
+    hub: Option<Arc<HubClient>>,
     /// Latest background download per workflow, with a sequence number so a slow older
     /// download cannot overwrite the result of a newer one
     prefetches: Mutex<HashMap<i64, (u64, PrefetchResponse)>>,
@@ -63,6 +66,13 @@ impl State {
             std::time::Duration::from_secs(config.nf_core_index_cache_seconds()),
             config.storage_directory().join(WORKFLOWS_DIRECTORY_NAME),
         ));
+        let hub = config.hub_location().map(|location| {
+            Arc::new(HubClient::new(
+                location,
+                std::time::Duration::from_secs(config.hub_cache_seconds()),
+                config.storage_directory().join(WORKFLOWS_DIRECTORY_NAME),
+            ))
+        });
         Ok(Self {
             config,
             db,
@@ -71,6 +81,7 @@ impl State {
             reference_snapshots,
             workflow_repository_cache,
             nf_core_index,
+            hub,
             prefetches: Mutex::default(),
             one_time_tokens: OneTimeTokens::default(),
             #[cfg(feature = "integration")]
@@ -123,6 +134,20 @@ impl State {
     /// The public nf-core pipeline index.
     pub fn nf_core_index(&self) -> Arc<NfCoreIndex> {
         self.nf_core_index.clone()
+    }
+
+    /// The workflow hub, `None` when the administrator turned it off (`hub_url` empty).
+    pub fn hub(&self) -> Option<Arc<HubClient>> {
+        self.hub.clone()
+    }
+
+    /// Replaces the hub access (tests point it at a local hub).
+    ///
+    /// # Arguments
+    /// * `hub` - The access to use from now on, `None` turns the hub off
+    pub fn with_hub(mut self, hub: Option<Arc<HubClient>>) -> Self {
+        self.hub = hub;
+        self
     }
 
     /// Replaces the nf-core index access (tests point it at a local server).

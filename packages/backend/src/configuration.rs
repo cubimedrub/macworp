@@ -84,6 +84,16 @@ fn default_nf_core_index_url() -> String {
     crate::nf_core_index::DEFAULT_INDEX_URL.to_string()
 }
 
+/// Default of `hub_url`: the official hub.
+fn default_hub_url() -> String {
+    crate::hub::DEFAULT_HUB_URL.to_string()
+}
+
+/// Default of `hub_cache_seconds`: one hour.
+fn default_hub_cache_seconds() -> u64 {
+    3600
+}
+
 /// Folder below the storage root holding the project directories.
 pub const PROJECTS_DIRECTORY_NAME: &str = "projects";
 
@@ -138,6 +148,17 @@ pub struct Configuration {
     /// Address of the nf-core pipeline index, `https://nf-co.re/pipelines.json` by default.
     #[serde(default = "default_nf_core_index_url")]
     nf_core_index_url: String,
+    /// Where the workflow hub (catalog of installable workflows) lives: an `https://` base URL
+    /// (default: the official hub), an absolute directory path (a local checkout or mirror of a
+    /// hub), or empty to turn the hub off. Anything else is refused at start. Workflows from a
+    /// hub run third-party code, so an administrator who sets another hub takes the
+    /// responsibility for its content.
+    #[serde(default = "default_hub_url")]
+    hub_url: String,
+    /// Seconds the hub's index is served before it is fetched again. If fetching fails, the last
+    /// copy is used.
+    #[serde(default = "default_hub_cache_seconds")]
+    hub_cache_seconds: u64,
     /// Seconds between two background updates of the cached repositories of workflows that
     /// follow a branch (or the default branch), so users' runs find the newest commit cached.
     /// `0` (default) disables the refresh; tags and commits are never refreshed.
@@ -237,6 +258,12 @@ impl Configuration {
                     "cors_allowed_origins must contain `*` or valid origins, e.g. https://example.org",
                 ));
             }
+        }
+        if let Err(reason) = crate::hub::HubLocation::parse(&self.hub_url) {
+            tracing::error!("hub_url is not valid: {reason}");
+            return Err(crate::error::Error::Configuration(
+                "hub_url must be empty, an https:// URL or an absolute directory path",
+            ));
         }
         if self.worker_lease_seconds < 5 {
             return Err(crate::error::Error::Configuration(
@@ -368,6 +395,22 @@ impl Configuration {
 
     pub fn nf_core_index_url_mut(&mut self) -> &mut String {
         &mut self.nf_core_index_url
+    }
+
+    /// The configured hub, `None` when the hub is turned off. A value that does not parse (the
+    /// configuration is validated at start, [`Self::validate`]) also counts as off.
+    pub fn hub_location(&self) -> Option<crate::hub::HubLocation> {
+        crate::hub::HubLocation::parse(&self.hub_url).ok().flatten()
+    }
+
+    /// Seconds the hub index is served before a refresh.
+    pub fn hub_cache_seconds(&self) -> u64 {
+        self.hub_cache_seconds
+    }
+
+    /// Mutable access to the `hub_url` setting (tests point it at a local hub).
+    pub fn hub_url_mut(&mut self) -> &mut String {
+        &mut self.hub_url
     }
 
     /// Interval of the background refresh of branch-based workflows, `None` when disabled.
@@ -556,6 +599,8 @@ impl Default for Configuration {
             branch_cache_seconds: default_branch_cache_seconds(),
             nf_core_index_cache_seconds: default_nf_core_index_cache_seconds(),
             nf_core_index_url: default_nf_core_index_url(),
+            hub_url: default_hub_url(),
+            hub_cache_seconds: default_hub_cache_seconds(),
             branch_refresh_seconds: 0,
             checkout_max_age_days: default_checkout_max_age_days(),
             permit_local_workflows: LocalWorkflowPolicy::default(),
@@ -745,6 +790,23 @@ mod tests {
             .cors_allowed_origins_mut()
             .push("bad\norigin".to_string());
         assert!(config.validate().is_err());
+    }
+
+    /// The hub URL defaults to the official hub; invalid values are refused, empty turns the hub off.
+    #[test]
+    fn validate_checks_the_hub_url() {
+        let mut config = Configuration::default();
+        assert!(config.validate().is_ok());
+        assert!(config.hub_location().is_some_and(|hub| hub.is_official()));
+        for bad in ["http://example.org/hub", "hub", "file:///srv/hub"] {
+            *config.hub_url_mut() = bad.to_string();
+            assert!(config.validate().is_err(), "{bad}");
+        }
+        *config.hub_url_mut() = String::new();
+        assert!(config.validate().is_ok());
+        assert_eq!(config.hub_location(), None);
+        *config.hub_url_mut() = "/srv/hub".to_string();
+        assert!(config.validate().is_ok());
     }
 
     #[test]

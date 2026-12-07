@@ -9,6 +9,8 @@ pub mod entities;
 pub mod error;
 /// HTTP tools
 pub mod http;
+/// Workflow integration hub: catalog formats and the rules for entries
+pub mod hub;
 /// Various functionality to logging/tracing
 pub mod logging;
 /// Lexical sanitising of in-project relative paths

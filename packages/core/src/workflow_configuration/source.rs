@@ -164,6 +164,12 @@ impl RemoteSource {
     pub fn script_mut(&mut self) -> &mut Option<PathBuf> {
         &mut self.script
     }
+
+    /// Whether the checkout is fixed to one revision, see [`is_pinned_version`]. No version
+    /// means the repository's default branch, which is not pinned.
+    pub fn is_pinned(&self) -> bool {
+        self.version.as_deref().is_some_and(is_pinned_version)
+    }
 }
 
 impl Default for RemoteSource {
@@ -204,6 +210,30 @@ impl NfCoreSource {
     pub fn version_mut(&mut self) -> &mut Option<String> {
         &mut self.version
     }
+
+    /// Whether the pipeline release is given and fixed, see [`is_pinned_version`]. No version
+    /// means the latest release, which is not pinned.
+    pub fn is_pinned(&self) -> bool {
+        self.version.as_deref().is_some_and(is_pinned_version)
+    }
+}
+
+/// Whether `version` names one fixed revision of a repository: a full commit hash (40 or 64
+/// lowercase hex digits) or a release tag that looks like a version number (`1.2.3`, `v2.0`,
+/// `3.14.0-rc1`). Branch names (`main`, `dev`), abbreviated hashes and free-form tags are not
+/// accepted, because a branch moves and a tag name cannot be told from a branch name.
+///
+/// # Arguments
+/// * `version` - the git ref as entered, not trimmed
+pub fn is_pinned_version(version: &str) -> bool {
+    use regex::Regex;
+    use std::sync::OnceLock;
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    let pattern = PATTERN.get_or_init(|| {
+        Regex::new(r"^(?:[0-9a-f]{40}|[0-9a-f]{64}|v?[0-9]+(?:\.[0-9]+)*(?:[-+][0-9A-Za-z.+-]*)?)$")
+            .expect("the pattern is valid")
+    });
+    pattern.is_match(version)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -268,5 +298,35 @@ mod tests {
         assert!(local.is_supported_by(&Engine::Cwl));
         assert!(!local.is_supported_by(&Engine::Container));
         assert!(Source::Image(ImageSource::default()).is_supported_by(&Engine::Container));
+    }
+
+    /// Commit hashes and version-like tags are pinned, branches and short hashes are not.
+    #[test]
+    fn pinned_versions() {
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        for pinned in [hash, "1.2.3", "v2.0", "3.14.0-rc1", "7", "v1.0.0+build.5"] {
+            assert!(is_pinned_version(pinned), "{pinned}");
+        }
+        for loose in [
+            "",
+            "main",
+            "dev",
+            "master",
+            "release-2024",
+            "abc1234",
+            "-1.0",
+            "1.0 ",
+            "1.",
+            "V1.0",
+            "0123456789ABCDEF0123456789ABCDEF01234567",
+        ] {
+            assert!(!is_pinned_version(loose), "{loose:?}");
+        }
+        let mut remote = RemoteSource::new("https://github.com/a/b".into(), None, None);
+        assert!(!remote.is_pinned());
+        *remote.version_mut() = Some("v1.0.0".into());
+        assert!(remote.is_pinned());
+        assert!(!NfCoreSource::new("rnaseq".into(), None).is_pinned());
+        assert!(NfCoreSource::new("rnaseq".into(), Some("3.14.0".into())).is_pinned());
     }
 }

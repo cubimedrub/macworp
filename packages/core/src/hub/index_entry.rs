@@ -23,6 +23,9 @@ pub struct HubIndexEntry {
     pub engine: Engine,
     /// Kind of source
     pub source_kind: HubSourceKind,
+    /// What the source points at: the repository address or the nf-core pipeline name, normalized
+    /// (see [`HubSourceKind::identify`]); the UI matches it against the user's own workflows
+    pub source: String,
     /// Pinned tag, release or commit
     pub version: String,
     /// Contact address of the workflow

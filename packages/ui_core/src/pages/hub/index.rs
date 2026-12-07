@@ -1,7 +1,10 @@
 use dioxus::prelude::*;
-use macworp_core::hub::HubIndexResponse;
+use macworp_core::{
+    hub::{HubIndexResponse, InstalledState},
+    responses::WorkflowIntegrationResponse,
+};
 
-use super::card::HubCard;
+use super::{card::HubCard, detail::HubDetail};
 use crate::{
     components::{
         icon::{Icon, IconName},
@@ -40,7 +43,35 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
                 Err(error) => Err(Unavailable::Failed(error.to_string())),
             }
         });
+    // The user's own workflows, to mark entries that are already installed; the marks are
+    // left out when this cannot be loaded
+    let own_workflows: Resource<Vec<WorkflowIntegrationResponse>> =
+        use_resource(move || async move {
+            let Ok(session) = Session::new(storage, config) else {
+                return Vec::new();
+            };
+            session
+                .client
+                .workflow_integrations()
+                .workflow_integrations(&session.jwt, false)
+                .await
+                .unwrap_or_default()
+        });
+    // Entry whose dialog is open
+    let mut selected: Signal<Option<String>> = use_signal(|| None);
     let filter = HUB_FILTER.read().clone();
+    // Relation of the open entry to the user's workflows, for the dialog
+    let selected_installed = match (&*catalog.read(), selected()) {
+        (Some(Ok(response)), Some(id)) => response
+            .entries
+            .iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| {
+                InstalledState::of(entry, &own_workflows.read().clone().unwrap_or_default())
+            })
+            .unwrap_or(InstalledState::NotInstalled),
+        _ => InstalledState::NotInstalled,
+    };
 
     rsx! {
         div {
@@ -157,7 +188,12 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
                                 div {
                                     class: "d-flex flex-column gap-2",
                                     for entry in visible {
-                                        HubCard { key: "{entry.id}", entry: entry.clone() }
+                                        HubCard {
+                                            key: "{entry.id}",
+                                            entry: entry.clone(),
+                                            installed: InstalledState::of(entry, &own_workflows.read().clone().unwrap_or_default()),
+                                            on_open: move |id| selected.set(Some(id)),
+                                        }
                                     }
                                 }
                             }
@@ -165,6 +201,11 @@ pub fn Index<S: IsStorage + 'static, R: IsRouter>() -> Element {
                     }
                 }
             },
+        }
+        HubDetail::<S, R> {
+            selected,
+            installed: selected_installed,
+            on_close: move |_| selected.set(None),
         }
     }
 }

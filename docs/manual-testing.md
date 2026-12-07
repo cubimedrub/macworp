@@ -258,8 +258,8 @@ Setup: a host with Docker and Podman both running (Linux without SELinux enforci
 
 After testing: note host and date in `container-runtimes.md` "Runtime choice per run".
 
-## Workflow hub: catalog (web and desktop)
-Needs a backend whose `hub_url` is an absolute path to a hub directory (`index.json` and `entries/<id>.json`, sample in `hub_template/example/` once it exists), with entries of at least two engines and shared tags. Installing is tested separately when it exists.
+## Workflow hub: catalog and install (web and desktop)
+Needs a backend whose `hub_url` is an absolute path to a hub directory (`index.json` and `entries/<id>.json`, sample in `hub_template/example/` once it exists), with entries of at least two engines and shared tags.
 
 1. Sign in on a backend with the default `hub_url` or a directory: the sidebar shows "Workflow hub" (store icon); set `hub_url = ""`, restart the backend, reload the app: the entry is gone, and opening `/hub` directly shows "The workflow hub is turned off on this server." (no red error).
 2. Open the page: every entry is a card with title, engine, kind of source, license, summary, tags, version and a `mailto:` contact. With a directory hub a yellow note says it is not the official hub.
@@ -268,6 +268,11 @@ Needs a backend whose `hub_url` is an absolute path to a hub directory (`index.j
 5. Leave the page and come back (Projects, then Workflow hub): the search text and chips are still set. Reload the browser or restart the app: they are reset.
 6. Point `hub_url` at a directory that does not exist, restart: the page shows a red "Failed to load the workflow hub: ..." with the reason; "Reload" tries again.
 7. Remote hub only: switch the network off after one successful load, wait past `hub_cache_seconds`, press "Reload": the catalog stays and an info note says it is an older copy.
+8. Press "Details and install" on a card: a dialog shows the summary, a yellow "Runs code written by others" note, engine (and pinned engine version), the repository as a link (nf-core: the pipeline name), the pinned version, license, maintainers, contact, the number of parameters and the rendered description. Escape, the × and "Cancel" close it and the focus returns to the card's button.
+9. With a directory hub the dialog's note also says the hub is not the official one.
+10. Press "Install": the editor of the new workflow opens, named as in the entry, you are its Owner, it is not shared, the source and its version are the ones shown. It is listed under "Workflow integration".
+11. Back on the hub page the card shows an "installed" badge, and opening the dialog says "You already have this workflow at this version" with a link. Change the version of your copy in the editor and save: the card shows "other version installed" and the dialog names both versions. Install again: a second copy is created, the first is untouched.
+12. Change an entry file in the hub directory after the index was made (edit a character): its dialog shows a red "Failed to load the hub entry" (checksum), Install stays disabled, nothing is created.
 
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

@@ -110,11 +110,13 @@ impl HubEntry {
 
     /// The kind of source of the workflow, `None` if it is neither remote nor nf-core.
     pub fn source_kind(&self) -> Option<HubSourceKind> {
-        match self.export.configuration.source() {
-            Source::Remote(_) => Some(HubSourceKind::Remote),
-            Source::NfCore(_) => Some(HubSourceKind::NfCore),
-            Source::Local(_) | Source::Image(_) => None,
-        }
+        HubSourceKind::identify(self.export.configuration.source()).map(|(kind, _)| kind)
+    }
+
+    /// The normalized name of what the source points at (see [`HubSourceKind::identify`]),
+    /// `None` if it is neither remote nor nf-core.
+    pub fn source_name(&self) -> Option<String> {
+        HubSourceKind::identify(self.export.configuration.source()).map(|(_, name)| name)
     }
 
     /// The pinned tag, release or commit of the source, `None` if it has none.
@@ -268,6 +270,7 @@ impl HubEntry {
             license: self.license.clone(),
             engine: self.export.configuration.engine().clone(),
             source_kind: self.source_kind()?,
+            source: self.source_name()?,
             version: self.version()?.to_string(),
             contact_email: self.export.configuration.contact_email()?.to_string(),
             sha256: sha256.to_string(),

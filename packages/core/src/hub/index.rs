@@ -84,6 +84,7 @@ mod tests {
         let checksum = "a".repeat(64);
         let line = valid_entry().index_entry("pipeline", &checksum).unwrap();
         assert_eq!(line.version, "v1.2.0");
+        assert_eq!(line.source, "https://github.com/lab/pipeline");
         assert_eq!(line.source_kind, HubSourceKind::Remote);
         let index = HubIndex {
             format_version: FORMAT_VERSION,

@@ -156,6 +156,7 @@ mod tests {
             license: "MIT".into(),
             engine,
             source_kind: HubSourceKind::Remote,
+            source: "https://github.com/lab/tool".into(),
             version: "v1.0.0".into(),
             contact_email: "a@uni-bochum.de".into(),
             sha256: "a".repeat(64),

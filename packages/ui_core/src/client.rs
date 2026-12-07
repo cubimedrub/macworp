@@ -9,7 +9,7 @@ use dioxus::signals::Signal;
 use macworp_core::{
     authentication::TokenType,
     entities::Role,
-    hub::HubIndexResponse,
+    hub::{HubEntryResponse, HubIndexResponse},
     requests::{
         GrantShareRequest, GroupMemberRequest, NewGroupRequest, NewProjectRequest, NewUserRequest,
         NewWorkflowIntegrationRequest, PasswordLoginRequest, PreviewDescriptionRequest,
@@ -251,6 +251,52 @@ impl<'a> HubClient<'a> {
         let request = reqwest::Client::new().get(&url);
         self.base_client
             .send_authenticated(request, jwt, "fetch the workflow hub")
+            .await?
+            .json()
+            .await
+            .map_err(Error::Request)
+    }
+
+    /// One entry of the catalog in full; the backend has verified it
+    ///
+    /// # Arguments
+    /// * `jwt` - token of the logged in user
+    /// * `id` - id of the entry in the hub
+    pub async fn entry(&self, jwt: &str, id: &str) -> Result<HubEntryResponse, Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            HubRouting::controller_path(),
+            HubRouting::ENTRY_PATH.replace("{id}", &urlencoding::encode(id))
+        );
+        let request = reqwest::Client::new().get(&url);
+        self.base_client
+            .send_authenticated(request, jwt, "fetch the hub entry")
+            .await?
+            .json()
+            .await
+            .map_err(Error::Request)
+    }
+
+    /// Installs an entry as a private workflow of the user
+    ///
+    /// # Arguments
+    /// * `jwt` - token of the logged in user
+    /// * `id` - id of the entry in the hub
+    pub async fn install(
+        &self,
+        jwt: &str,
+        id: &str,
+    ) -> Result<macworp_core::responses::ImportedWorkflowResponse, Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            HubRouting::controller_path(),
+            HubRouting::INSTALL_PATH.replace("{id}", &urlencoding::encode(id))
+        );
+        let request = reqwest::Client::new().post(&url);
+        self.base_client
+            .send_authenticated(request, jwt, "install the workflow")
             .await?
             .json()
             .await

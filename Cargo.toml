@@ -4,6 +4,7 @@ members = [
     "packages/backend",
     "packages/core",
     "packages/desktop",
+    "packages/hub_validator",
     "packages/migration",
     "packages/ui_core",
     "packages/web",

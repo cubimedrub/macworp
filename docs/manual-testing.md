@@ -259,7 +259,7 @@ Setup: a host with Docker and Podman both running (Linux without SELinux enforci
 After testing: note host and date in `container-runtimes.md` "Runtime choice per run".
 
 ## Workflow hub: catalog and install (web and desktop)
-Needs a backend whose `hub_url` is an absolute path to a hub directory (`index.json` and `entries/<id>.json`, sample in `hub_template/example/` once it exists), with entries of at least two engines and shared tags.
+Needs a backend whose `hub_url` is an absolute path to a hub directory (`index.json` and `entries/<id>.json`, sample: the absolute path of `hub_template/example/`, four fictional entries of three engines), with entries of at least two engines and shared tags.
 
 1. Sign in on a backend with the default `hub_url` or a directory: the sidebar shows "Workflow hub" (store icon); set `hub_url = ""`, restart the backend, reload the app: the entry is gone, and opening `/hub` directly shows "The workflow hub is turned off on this server." (no red error).
 2. Open the page: every entry is a card with title, engine, kind of source, license, summary, tags, version and a `mailto:` contact. With a directory hub a yellow note says it is not the official hub.

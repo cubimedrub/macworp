@@ -2,9 +2,10 @@
 
 use std::path::PathBuf;
 
-/// Base URL of the official hub (the raw files of its repository). Placeholder until the hub
-/// repository is published: replace it with the real address then.
-pub const DEFAULT_HUB_URL: &str = "https://raw.githubusercontent.com/macworp/hub/main";
+/// Base URL of the official hub: the raw files of the `main` branch of
+/// <https://github.com/cubimedrub/macworp-workflow-hub>.
+pub const DEFAULT_HUB_URL: &str =
+    "https://raw.githubusercontent.com/cubimedrub/macworp-workflow-hub/main";
 
 /// A hub: files `index.json` and `entries/<id>.json` below a base.
 #[derive(Clone, Debug, PartialEq, Eq)]

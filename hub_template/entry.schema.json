@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MAcWorP hub entry (entries/<id>.json)",
+  "description": "Editor help only. `macworp-hub-validate check` is the authority: it also checks the pinned version, the contact domain, engine versions and the workflow configuration.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format_version", "title", "summary", "tags", "license", "maintainers", "export"],
+  "properties": {
+    "format_version": { "const": 1 },
+    "title": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Name in the catalog, unique in the hub" },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 500, "description": "One or two sentences of plain text" },
+    "tags": {
+      "type": "array",
+      "maxItems": 10,
+      "items": { "type": "string", "pattern": "^[a-z0-9-]{1,32}$" }
+    },
+    "license": { "type": "string", "minLength": 1, "maxLength": 64, "description": "SPDX identifier of the workflow's license, e.g. MIT or Apache-2.0" },
+    "maintainers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+    },
+    "export": {
+      "description": "The file written by the Export button of a MAcWorP workflow integration",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format_version", "name", "description", "configuration"],
+      "properties": {
+        "format_version": { "const": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "description": "Markdown" },
+        "configuration": {
+          "type": "object",
+          "required": ["engine", "source", "contact_email"],
+          "properties": {
+            "engine": { "enum": ["Nextflow", "Snakemake", "Cwl"] },
+            "source": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "Remote": {
+                  "type": "object",
+                  "required": ["url", "version"],
+                  "properties": {
+                    "url": { "type": "string", "pattern": "^https://" },
+                    "version": { "type": "string", "description": "A full commit hash or a version tag such as v1.2.0, never a branch" }
+                  }
+                },
+                "NfCore": {
+                  "type": "object",
+                  "required": ["pipeline", "version"],
+                  "properties": {
+                    "pipeline": { "type": "string" },
+                    "version": { "type": "string", "description": "A release such as 3.14.0" }
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "contact_email": { "type": "string", "format": "email", "description": "Public in this repository and its history; not a placeholder domain" },
+            "contact_name": { "type": "string" },
+            "images": { "maxItems": 0, "description": "Image builds are not allowed in the hub" },
+            "host_images": { "maxItems": 0 },
+            "no_image_pull": { "const": false }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,70 @@
+# Copy this file to `.github/workflows/check.yml` of the hub repository.
+#
+# * Pull requests: every entry must pass the rules of the hub (the same rules the MAcWorP
+#   backend applies), the repositories must answer and the pinned tags must exist, and the
+#   pull request must not touch `index.json` (it is generated, a hand-edited index could carry
+#   checksums of other files).
+# * Pushes to `main`: `index.json` is regenerated from the entries and committed.
+#
+# The validator is built from a fixed revision of the MAcWorP repository, so a change of the
+# rules reaches the hub only when this revision is raised in a reviewed pull request.
+name: Check hub
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+env:
+  # Repository and commit of MAcWorP to build the validator from. Replace both.
+  MACWORP_REPOSITORY: https://github.com/OWNER/macworp
+  MACWORP_REVISION: 0000000000000000000000000000000000000000
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Better: pin the actions to commit SHAs
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the validator
+        run: cargo install --locked --git "$MACWORP_REPOSITORY" --rev "$MACWORP_REVISION" macworp_hub_validator
+      - name: The index is generated, not edited
+        run: |
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qx 'index.json'; then
+            echo "::error file=index.json::index.json is generated after the merge, do not change it in a pull request"
+            exit 1
+          fi
+      - name: Check the entries
+        run: macworp-hub-validate check --online .
+
+  index:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the validator
+        run: cargo install --locked --git "$MACWORP_REPOSITORY" --rev "$MACWORP_REVISION" macworp_hub_validator
+      - name: Check the entries
+        run: macworp-hub-validate check .
+      - name: Write the index
+        run: macworp-hub-validate index .
+      - name: Commit the index
+        run: |
+          if git diff --quiet -- index.json; then
+            echo "index.json is current"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add index.json
+            git commit -m "Update index.json"
+            git push
+          fi

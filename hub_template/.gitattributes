@@ -1,0 +1,3 @@
+# The index lists the SHA-256 of every entry file, so the files must be stored byte for byte:
+# no line-ending conversion on any system.
+* -text

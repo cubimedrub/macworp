@@ -1,0 +1,67 @@
+{
+  "format_version": 1,
+  "entries": [
+    {
+      "id": "sample-cwl-demo",
+      "title": "CWL demo",
+      "summary": "Sample entry: a Common Workflow Language workflow.",
+      "tags": [
+        "demo"
+      ],
+      "license": "Apache-2.0",
+      "engine": "Cwl",
+      "source_kind": "remote",
+      "source": "https://github.com/common-workflow-language/user_guide",
+      "version": "v1.0.0",
+      "contact_email": "workflows@uni-bochum.de",
+      "sha256": "81c03a579ba25936c52932577b98fe3efb745ac938997e188c91bb3f0af30778"
+    },
+    {
+      "id": "sample-hello-nextflow",
+      "title": "Hello Nextflow",
+      "summary": "Sample entry: the Nextflow hello world pipeline from a git repository.",
+      "tags": [
+        "demo"
+      ],
+      "license": "Apache-2.0",
+      "engine": "Nextflow",
+      "source_kind": "remote",
+      "source": "https://github.com/nextflow-io/hello",
+      "version": "v1.2.0",
+      "contact_email": "workflows@uni-bochum.de",
+      "sha256": "24101c06b44729f543c9c73e4008fcc085e85c672caeaedf7d3b274512c026c8"
+    },
+    {
+      "id": "sample-rnaseq",
+      "title": "RNA-seq (nf-core)",
+      "summary": "Sample entry: RNA sequencing analysis with the nf-core pipeline.",
+      "tags": [
+        "rna",
+        "sequencing"
+      ],
+      "license": "MIT",
+      "engine": "Nextflow",
+      "source_kind": "nf_core",
+      "source": "rnaseq",
+      "version": "3.14.0",
+      "contact_email": "workflows@uni-bochum.de",
+      "sha256": "c88b6f8c708921c6c3a258e3818042bb118b605361e6dabbdbda37175121012e"
+    },
+    {
+      "id": "sample-snakemake-demo",
+      "title": "Snakemake demo",
+      "summary": "Sample entry: a small Snakemake workflow, to try the engine filter.",
+      "tags": [
+        "demo",
+        "qc"
+      ],
+      "license": "MIT",
+      "engine": "Snakemake",
+      "source_kind": "remote",
+      "source": "https://github.com/snakemake-workflows/demo",
+      "version": "v0.3.0",
+      "contact_email": "workflows@uni-bochum.de",
+      "sha256": "df2891fdea297fc468dab3e0dbb0f4ae16c38100de66f15566ec17954df46a3b"
+    }
+  ]
+}

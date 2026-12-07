@@ -1,0 +1,33 @@
+{
+  "format_version": 1,
+  "title": "CWL demo",
+  "summary": "Sample entry: a Common Workflow Language workflow.",
+  "tags": [
+    "demo"
+  ],
+  "license": "Apache-2.0",
+  "maintainers": [
+    "Sample Lab"
+  ],
+  "export": {
+    "format_version": 1,
+    "name": "CWL demo",
+    "description": "Sample entry for development. The contact is fictional.",
+    "configuration": {
+      "engine": "Cwl",
+      "engine_parameters": [],
+      "source": {
+        "Remote": {
+          "url": "https://github.com/common-workflow-language/user_guide",
+          "version": "v1.0.0",
+          "script": "main.cwl"
+        }
+      },
+      "dynamic_parameters": [],
+      "fixed_parameters": [],
+      "cleanup_on_success": false,
+      "contact_email": "workflows@uni-bochum.de",
+      "contact_name": "Sample Lab"
+    }
+  }
+}

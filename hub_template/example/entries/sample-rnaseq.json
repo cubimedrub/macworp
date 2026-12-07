@@ -1,0 +1,33 @@
+{
+  "format_version": 1,
+  "title": "RNA-seq (nf-core)",
+  "summary": "Sample entry: RNA sequencing analysis with the nf-core pipeline.",
+  "tags": [
+    "rna",
+    "sequencing"
+  ],
+  "license": "MIT",
+  "maintainers": [
+    "Sample Lab"
+  ],
+  "export": {
+    "format_version": 1,
+    "name": "RNA-seq (nf-core)",
+    "description": "Sample entry for development. The contact is fictional.",
+    "configuration": {
+      "engine": "Nextflow",
+      "engine_parameters": [],
+      "source": {
+        "NfCore": {
+          "pipeline": "rnaseq",
+          "version": "3.14.0"
+        }
+      },
+      "dynamic_parameters": [],
+      "fixed_parameters": [],
+      "cleanup_on_success": false,
+      "contact_email": "workflows@uni-bochum.de",
+      "contact_name": "Sample Lab"
+    }
+  }
+}

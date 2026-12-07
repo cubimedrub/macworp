@@ -1,0 +1,34 @@
+{
+  "format_version": 1,
+  "title": "Snakemake demo",
+  "summary": "Sample entry: a small Snakemake workflow, to try the engine filter.",
+  "tags": [
+    "demo",
+    "qc"
+  ],
+  "license": "MIT",
+  "maintainers": [
+    "Sample Lab"
+  ],
+  "export": {
+    "format_version": 1,
+    "name": "Snakemake demo",
+    "description": "Sample entry for development. The contact is fictional.",
+    "configuration": {
+      "engine": "Snakemake",
+      "engine_parameters": [],
+      "source": {
+        "Remote": {
+          "url": "https://github.com/snakemake-workflows/demo",
+          "version": "v0.3.0",
+          "script": "workflow/Snakefile"
+        }
+      },
+      "dynamic_parameters": [],
+      "fixed_parameters": [],
+      "cleanup_on_success": false,
+      "contact_email": "workflows@uni-bochum.de",
+      "contact_name": "Sample Lab"
+    }
+  }
+}

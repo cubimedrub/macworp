@@ -1,0 +1,33 @@
+{
+  "format_version": 1,
+  "title": "Hello Nextflow",
+  "summary": "Sample entry: the Nextflow hello world pipeline from a git repository.",
+  "tags": [
+    "demo"
+  ],
+  "license": "Apache-2.0",
+  "maintainers": [
+    "Sample Lab"
+  ],
+  "export": {
+    "format_version": 1,
+    "name": "Hello Nextflow",
+    "description": "Sample entry for development. The contact is fictional.",
+    "configuration": {
+      "engine": "Nextflow",
+      "engine_parameters": [],
+      "source": {
+        "Remote": {
+          "url": "https://github.com/nextflow-io/hello",
+          "version": "v1.2.0",
+          "script": "main.nf"
+        }
+      },
+      "dynamic_parameters": [],
+      "fixed_parameters": [],
+      "cleanup_on_success": false,
+      "contact_email": "workflows@uni-bochum.de",
+      "contact_name": "Sample Lab"
+    }
+  }
+}

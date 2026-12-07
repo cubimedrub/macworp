@@ -59,7 +59,8 @@ jobs:
         run: macworp-hub-validate index .
       - name: Commit the index
         run: |
-          if git diff --quiet -- index.json; then
+          # status (not diff) also sees an index.json that is not tracked yet, so the first run commits it
+          if [ -z "$(git status --porcelain -- index.json)" ]; then
             echo "index.json is current"
           else
             git config user.name "github-actions[bot]"

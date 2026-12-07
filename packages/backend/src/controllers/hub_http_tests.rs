@@ -162,7 +162,11 @@ async fn disabled_hub_is_locked() {
 #[tokio::test]
 async fn unreachable_hub_is_unavailable() {
     let app = TestApp::new_with(|configuration| {
-        *configuration.hub_url_mut() = "/nonexistent/macworp-hub".to_string();
+        // absolute on every platform (`/nonexistent/...` is not absolute on Windows)
+        *configuration.hub_url_mut() = std::env::temp_dir()
+            .join("nonexistent-macworp-hub")
+            .to_string_lossy()
+            .into_owned();
     })
     .await;
     let alice = app.user("alice").await;

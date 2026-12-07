@@ -805,7 +805,11 @@ mod tests {
         *config.hub_url_mut() = String::new();
         assert!(config.validate().is_ok());
         assert_eq!(config.hub_location(), None);
-        *config.hub_url_mut() = "/srv/hub".to_string();
+        // `/srv/hub` is not absolute on Windows
+        *config.hub_url_mut() = std::env::temp_dir()
+            .join("hub")
+            .to_string_lossy()
+            .into_owned();
         assert!(config.validate().is_ok());
     }
 

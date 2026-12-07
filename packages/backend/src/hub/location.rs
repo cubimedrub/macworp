@@ -63,6 +63,11 @@ impl HubLocation {
 mod tests {
     use super::*;
 
+    /// An absolute directory path on every platform (`/srv/hub` is not absolute on Windows).
+    fn absolute_directory() -> PathBuf {
+        std::env::temp_dir().join("hub")
+    }
+
     /// Empty disables, https and absolute paths are accepted, everything else is not.
     #[test]
     fn parse_accepts_only_safe_values() {
@@ -71,9 +76,10 @@ mod tests {
             HubLocation::parse("https://example.org/hub/"),
             Ok(Some(HubLocation::Remote("https://example.org/hub".into())))
         );
+        let directory = absolute_directory();
         assert_eq!(
-            HubLocation::parse("/srv/hub"),
-            Ok(Some(HubLocation::Directory("/srv/hub".into())))
+            HubLocation::parse(directory.to_str().unwrap()),
+            Ok(Some(HubLocation::Directory(directory)))
         );
         for bad in [
             "http://example.org/hub",

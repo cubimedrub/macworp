@@ -90,10 +90,23 @@ struct CommandLineInterface {
     /// > 4 Set to tracing and remove all filter directives for underlaying crates
     #[arg(short, long, action = clap::ArgAction::Count)]
     verbose: u8,
+    /// Workflow hub to use instead of `hub_url` in the settings file: an `https://` base URL, an
+    /// absolute directory path, or an empty text to turn the hub off
+    #[arg(long, value_name = "URL_OR_DIRECTORY", value_parser = parse_hub_url)]
+    hub_url: Option<String>,
     #[command(flatten)]
     worker: WorkerConfiguration,
     #[command(subcommand)]
     subcommand: Option<SubCommand>,
+}
+
+/// Checks the value of `--hub-url` with the rules of the backend configuration.
+///
+/// # Arguments
+/// * `value` - text given on the command line
+fn parse_hub_url(value: &str) -> Result<String, String> {
+    macworp_backend::hub::HubLocation::parse(value)?;
+    Ok(value.to_string())
 }
 
 /// Starts the desktop version of MAcWorP.
@@ -125,7 +138,7 @@ fn main() -> Result<(), Error> {
     // would answer "pending" and wake itself at once, spinning the UI at 100% CPU. Entering
     // the runtime only (`enter`) leaves the UI threads without a budget.
     let runtime = tokio::runtime::Runtime::new().map_err(Error::AsyncRuntime)?;
-    let result = match runtime.block_on(start(cli_args.app_folder_suffix)) {
+    let result = match runtime.block_on(start(cli_args.app_folder_suffix, cli_args.hub_url)) {
         Ok(mut running) => {
             {
                 let _entered = runtime.enter();
@@ -213,8 +226,13 @@ impl Running {
 
 /// Starts the desktop application with the backend running in the background
 ///
-/// Pa
-async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
+/// # Arguments
+/// * `app_folder_suffix` - suffix of the app folder, see `--app-folder-suffix`
+/// * `hub_url_override` - hub location from the command line, wins over the settings file
+async fn start(
+    app_folder_suffix: Option<String>,
+    hub_url_override: Option<String>,
+) -> Result<Running, Error> {
     let application_name = if let Some(app_folder_suffix) = app_folder_suffix {
         format!("{}-{}", env!("CARGO_PKG_NAME"), app_folder_suffix)
     } else {
@@ -326,6 +344,9 @@ async fn start(app_folder_suffix: Option<String>) -> Result<Running, Error> {
     let mut backend_config = macworp_backend::configuration::Configuration::default();
     // Single local user: workflows may live in any folder, picked in the native dialog
     *backend_config.allow_local_paths_mut() = true;
+    // The workflow hub: the command line wins over `hub_url` in the settings file, which wins
+    // over the official hub
+    *backend_config.hub_url_mut() = hub_url_override.unwrap_or_else(|| settings.hub_url());
     *backend_config.storage_path_mut() = app_data_directory.display().to_string();
     let storage_directory = backend_config.storage_directory();
     *backend_config.database_url_mut() = database_url.clone();

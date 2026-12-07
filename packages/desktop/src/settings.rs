@@ -40,6 +40,9 @@ pub enum Error {
     /// The chosen folder is a symbolic link, which the file browser would not follow
     #[error("`{0}` is a symbolic link, choose the real folder")]
     Symlink(PathBuf),
+    /// The `hub_url` key is not an https URL, an absolute directory or empty (reason)
+    #[error("`hub_url` in the settings file is not valid: {0}")]
+    InvalidHubUrl(String),
     /// A storage limit is zero or so large that it cannot be a size
     #[error("{0} must be a whole number of at least 1 and at most {MAX_LIMIT}")]
     InvalidLimit(&'static str),
@@ -155,6 +158,12 @@ struct Stored {
     /// Storage limits, `None` = the defaults
     #[serde(default)]
     storage_limits: Option<StorageLimits>,
+    /// Where the workflow hub lives: an `https://` base URL or an absolute directory (a local
+    /// checkout of a hub). `None` = the official hub, an empty text turns the hub off. Only
+    /// edited by hand in the settings file (there is no page for it) and read when the app
+    /// starts.
+    #[serde(default)]
+    hub_url: Option<String>,
 }
 
 /// The folders the user can move in the settings page.
@@ -195,6 +204,9 @@ impl Settings {
     /// * `branch_cache_seconds` - Branch trust time of the repository cache
     pub fn load(directory: &Path, branch_cache_seconds: u64) -> Result<Self, Error> {
         let stored = Self::read(directory)?;
+        if let Some(hub_url) = &stored.hub_url {
+            macworp_backend::hub::HubLocation::parse(hub_url).map_err(Error::InvalidHubUrl)?;
+        }
         let settings = Self {
             directory: directory.to_path_buf(),
             reference_directory: ReferenceDirectory::new(
@@ -388,6 +400,17 @@ impl Settings {
     /// The app data directory the settings live in; the worker keeps its usage state there too.
     pub fn directory(&self) -> &Path {
         &self.directory
+    }
+
+    /// The `hub_url` for the backend: the value of the settings file, the official hub if it has
+    /// none (an empty text, which turns the hub off, is passed on as it is).
+    pub fn hub_url(&self) -> String {
+        self.stored
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .hub_url
+            .clone()
+            .unwrap_or_else(|| macworp_backend::hub::DEFAULT_HUB_URL.to_string())
     }
 
     /// The storage limits in force.
@@ -693,6 +716,33 @@ mod tests {
             Settings::load(directory.path(), 3600),
             Err(Error::Format(_))
         ));
+    }
+
+    /// The hub URL comes from the settings file: the official hub without a key, a URL, a
+    /// directory or an empty text (hub off) with one, and a value that is none of these stops
+    /// the start with a clear message.
+    #[test]
+    fn hub_url_is_read_from_the_settings_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join(FILE_NAME);
+        let hub_url = || Settings::load(directory.path(), 3600).map(|settings| settings.hub_url());
+
+        assert_eq!(hub_url().unwrap(), macworp_backend::hub::DEFAULT_HUB_URL);
+        for value in ["https://example.org/hub", "/srv/hub", ""] {
+            std::fs::write(&file, format!("hub_url = {value:?}\n")).unwrap();
+            assert_eq!(hub_url().unwrap(), value);
+        }
+        // Saving another setting keeps the key
+        let settings = Settings::load(directory.path(), 3600).unwrap();
+        settings
+            .set_storage_limits(StorageLimits::default())
+            .unwrap();
+        assert_eq!(hub_url().unwrap(), "");
+
+        for value in ["http://example.org/hub", "hub", "file:///srv/hub"] {
+            std::fs::write(&file, format!("hub_url = {value:?}\n")).unwrap();
+            assert!(matches!(hub_url(), Err(Error::InvalidHubUrl(_))), "{value}");
+        }
     }
 
     /// The JSON file of an earlier version is imported once into TOML and deleted; a damaged old

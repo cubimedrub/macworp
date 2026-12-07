@@ -53,6 +53,10 @@ impl TryFrom<(&PathBuf, &PathBuf)> for ProjectContent {
             }
         }
 
+        // `read_dir` has no defined order (ext4 differs from APFS and NTFS)
+        files.sort();
+        directories.sort();
+
         let directory_viewers = directories
             .iter()
             .filter_map(|name| {

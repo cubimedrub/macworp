@@ -488,7 +488,13 @@ mod tests {
             .all(&db)
             .await
             .unwrap();
-        let text: Vec<&str> = logs.iter().flat_map(|l| l.content.split('\n')).collect();
+        // The worker may add warnings about the host (for example SELinux labels of the temporary
+        // folder); only the output of the engine is compared.
+        let text: Vec<&str> = logs
+            .iter()
+            .flat_map(|l| l.content.split('\n'))
+            .filter(|line| !line.starts_with("Warning:"))
+            .collect();
         assert_eq!(text, ["one", "two"]);
     }
 }

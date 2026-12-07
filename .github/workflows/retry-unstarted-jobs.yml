@@ -1,0 +1,53 @@
+# Reruns the jobs of a finished `CI` or `Release` run that GitHub never started.
+#
+# GitHub's macOS arm64 runners are often short on capacity. A job that gets no runner is cancelled
+# after a while with the annotation "The job was not acquired by Runner of type hosted even after
+# multiple attempts", without running a single step. Such a job is not a result of the code, so it
+# is rerun (`gh run rerun --failed` reruns the failed, cancelled and skipped jobs, and the jobs
+# that were skipped because of them, such as `release`).
+#
+# Only jobs with exactly that annotation count, so a run that a person cancelled, and any job that
+# really failed, is left alone. At most two reruns (attempts 2 and 3) are made per run.
+#
+# `workflow_run` workflows are read from the default branch (`main`): a change to this file takes
+# effect only after it is merged there.
+name: Retry unstarted jobs
+
+on:
+  workflow_run:
+    workflows: ["CI", "Release"]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  retry:
+    # A successful run has nothing to retry; a cancelled or failed one is looked at below.
+    if: ${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3 }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Rerun when a job was never started
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          # Jobs that were cancelled before running a step: only these can be "not acquired".
+          candidates=$(gh api "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100&filter=latest" \
+            --jq '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id')
+          unstarted=0
+          for job in $candidates; do
+            if gh api "repos/$REPOSITORY/check-runs/$job/annotations" --jq '.[].message' \
+              | grep -q 'was not acquired by Runner'; then
+              echo "job $job was never started (no runner)"
+              unstarted=$((unstarted + 1))
+            fi
+          done
+          if [ "$unstarted" -eq 0 ]; then
+            echo "no unstarted jobs, nothing to rerun"
+            exit 0
+          fi
+          gh run rerun "$RUN_ID" --failed --repo "$REPOSITORY"

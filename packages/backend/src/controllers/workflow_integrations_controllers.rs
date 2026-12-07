@@ -122,7 +122,7 @@ struct UploadQuery {
 ///
 /// # Arguments
 /// * `description` - Markdown source of a workflow description
-fn check_description_length(description: &str) -> Result<(), Error> {
+pub(crate) fn check_description_length(description: &str) -> Result<(), Error> {
     if description.len() > crate::markdown::MAX_DESCRIPTION_BYTES {
         return Err(Error::DescriptionTooLong(
             crate::markdown::MAX_DESCRIPTION_BYTES,
@@ -280,7 +280,7 @@ impl WorkflowIntegrationsController {
     /// * `description` - description (Markdown)
     /// * `configuration` - already validated configuration
     /// * `needs_location` - passed on to the response
-    async fn create_private(
+    pub(crate) async fn create_private(
         state: &AppState,
         user: &User,
         name: String,
@@ -314,7 +314,9 @@ impl WorkflowIntegrationsController {
     ///
     /// # Arguments
     /// * `configuration` - the configuration a client sent or a file contained
-    fn validate_configuration(configuration: &WorkflowConfiguration) -> Result<(), Error> {
+    pub(crate) fn validate_configuration(
+        configuration: &WorkflowConfiguration,
+    ) -> Result<(), Error> {
         configuration
             .validate_path_patterns()
             .map_err(Error::InvalidPattern)?;

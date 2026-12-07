@@ -466,6 +466,13 @@ pub struct NfCoreReleasesResponse {
     pub stale: bool,
 }
 
+/// Optional features of this backend, answer of `GET /utilities/features`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeaturesResponse {
+    /// The workflow hub is turned on (`hub_url` is not empty)
+    pub hub_enabled: bool,
+}
+
 /// Answer of `GET /projects/read-text/{id}`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectTextResponse {

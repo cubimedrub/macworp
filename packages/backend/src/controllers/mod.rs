@@ -1,4 +1,5 @@
 mod groups_controller;
+mod hub_controller;
 mod login_controller;
 mod projects_controller;
 mod reference_controller;
@@ -13,6 +14,7 @@ mod workflow_integrations_controllers;
 
 // Re-export controllers for easier access
 pub use groups_controller::GroupsController;
+pub use hub_controller::HubController;
 pub use login_controller::LoginController;
 pub use projects_controller::ProjectsController;
 pub use reference_controller::ReferenceController;
@@ -80,3 +82,7 @@ mod nf_core_http_tests;
 /// HTTP-level tests of the engine parameter allowlist
 #[cfg(all(test, feature = "integration"))]
 mod engine_parameters_http_tests;
+
+/// HTTP-level tests of the workflow hub endpoints
+#[cfg(all(test, feature = "integration"))]
+mod hub_http_tests;

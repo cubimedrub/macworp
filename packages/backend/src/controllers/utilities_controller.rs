@@ -7,7 +7,9 @@ use axum::{
     routing::get,
 };
 use macworp_core::{
-    responses::{EnginesResponse, NfCorePipelinesResponse, NfCoreReleasesResponse},
+    responses::{
+        EnginesResponse, FeaturesResponse, NfCorePipelinesResponse, NfCoreReleasesResponse,
+    },
     routing::UtilitiesRouting,
 };
 
@@ -21,6 +23,7 @@ impl UtilitiesController {
             .route(UtilitiesRouting::VERSION_PATH, get(Self::version))
             .route(UtilitiesRouting::HEALTHCHECK_PATH, get(Self::healthcheck))
             .route(UtilitiesRouting::ENGINES_PATH, get(Self::engines))
+            .route(UtilitiesRouting::FEATURES_PATH, get(Self::features))
             .route(
                 UtilitiesRouting::NF_CORE_PIPELINES_PATH,
                 get(Self::nf_core_pipelines),
@@ -50,6 +53,16 @@ impl UtilitiesController {
             workers_online: state.workers().online(std::time::Instant::now(), ttl),
             runtimes: state.engine_runtimes().unwrap_or_default(),
             runtime_problems: state.runtime_problems(),
+        })
+    }
+
+    /// Which optional features this backend offers.
+    pub async fn features(
+        AxumState(state): AxumState<Arc<State>>,
+        _user: RequireUser,
+    ) -> Json<FeaturesResponse> {
+        Json(FeaturesResponse {
+            hub_enabled: state.hub().is_some(),
         })
     }
 

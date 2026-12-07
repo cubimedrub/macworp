@@ -15,6 +15,8 @@ mod error;
 mod index;
 /// `HubIndexEntry`: one line of the index
 mod index_entry;
+/// Answers of the backend's hub endpoints
+mod responses;
 /// `HubSourceKind`: the source kinds a hub entry may have
 mod source_kind;
 /// Checks shared by the types: ids, catalog text, placeholder mail domains
@@ -27,6 +29,7 @@ pub use entry::{
 pub use error::HubError;
 pub use index::{HubIndex, MAX_INDEX_BYTES, MAX_INDEX_ENTRIES};
 pub use index_entry::HubIndexEntry;
+pub use responses::{HubEntryResponse, HubIndexResponse};
 pub use source_kind::HubSourceKind;
 pub use validation::{ID_MAX_LENGTH, validate_id};
 

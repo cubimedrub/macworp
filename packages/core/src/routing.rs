@@ -16,6 +16,9 @@ impl UtilitiesRouting {
     pub const NF_CORE_PIPELINES_PATH: &str = "/nf-core/pipelines";
     /// GET: releases of one nf-core pipeline
     pub const NF_CORE_RELEASES_PATH: &str = "/nf-core/pipelines/{name}/releases";
+    /// GET: which optional features the backend offers (`FeaturesResponse`), so the UI shows
+    /// only what works
+    pub const FEATURES_PATH: &str = "/features";
 }
 
 impl IsRouting for UtilitiesRouting {
@@ -195,6 +198,24 @@ impl WorkflowIntegrationsRouting {
 
 impl IsRouting for WorkflowIntegrationsRouting {
     const CONTROLLER_PATH: &str = "/workflow-integrations";
+}
+
+/// Routes of the workflow hub, all for signed-in users; they answer 423 (locked) while the hub is
+/// turned off, 404 for an unknown entry, and 503 while it cannot be reached and no copy of its index exists.
+pub struct HubRouting;
+impl HubRouting {
+    /// GET: the catalog (`HubIndexResponse`)
+    pub const INDEX_PATH: &str = "/index";
+    /// GET: one verified entry (`HubEntryResponse`); 404 for an unknown id, 502 if the hub's file
+    /// is not acceptable (checksum, format or rule violation)
+    pub const ENTRY_PATH: &str = "/entry/{id}";
+    /// POST: installs the entry as a private workflow owned by the caller, answers with
+    /// `ImportedWorkflowResponse`; the copy has no link to the hub
+    pub const INSTALL_PATH: &str = "/install/{id}";
+}
+
+impl IsRouting for HubRouting {
+    const CONTROLLER_PATH: &str = "/hub";
 }
 
 /// Routes for runs

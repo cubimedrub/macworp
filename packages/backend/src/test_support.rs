@@ -161,6 +161,10 @@ impl TestApp {
                 SharesController::routes(state.clone()),
             )
             .nest(
+                macworp_core::routing::HubRouting::controller_path(),
+                crate::controllers::HubController::routes(),
+            )
+            .nest(
                 WorkerRouting::controller_path(),
                 WorkerController::<LocalFilesystem>::routes(state.clone()),
             )

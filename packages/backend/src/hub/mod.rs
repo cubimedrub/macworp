@@ -14,6 +14,10 @@ mod snapshot;
 mod source;
 
 #[cfg(test)]
+/// Entry and index files for tests
+pub(crate) mod test_support;
+
+#[cfg(test)]
 /// Tests of the cache and the verification, against a local server and a local directory
 mod client_tests;
 

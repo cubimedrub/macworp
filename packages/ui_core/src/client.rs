@@ -9,6 +9,7 @@ use dioxus::signals::Signal;
 use macworp_core::{
     authentication::TokenType,
     entities::Role,
+    hub::HubIndexResponse,
     requests::{
         GrantShareRequest, GroupMemberRequest, NewGroupRequest, NewProjectRequest, NewUserRequest,
         NewWorkflowIntegrationRequest, PasswordLoginRequest, PreviewDescriptionRequest,
@@ -17,8 +18,8 @@ use macworp_core::{
         UpdateUserRequest, UpdateWorkflowIntegrationRequest, WorkflowStartRequest,
     },
     responses::{
-        DescriptionPreviewResponse, EnginesResponse, GroupResponse, LastRunResponse,
-        LoginProviderResponse, NfCorePipelinesResponse, NfCoreReleasesResponse,
+        DescriptionPreviewResponse, EnginesResponse, FeaturesResponse, GroupResponse,
+        LastRunResponse, LoginProviderResponse, NfCorePipelinesResponse, NfCoreReleasesResponse,
         OneTimeTokenResponse, PrefetchResponse, ProjectFileMetadataResponse,
         ProjectFileSizeResponse, ProjectResponse, ProjectTextResponse, RunLogsResponse,
         RunResponse, ShareResponse, TablePage, TableSheets, UserResponse, UserSummaryResponse,
@@ -57,11 +58,16 @@ pub enum Error {
     /// A URL could not be built from the configured base URL
     #[error("Invalid URL: {0}")]
     InvalidUrl(String),
-    /// The backend refused the request and said why in plain words (HTTP 400, 403, 404, 409 or
-    /// 502 with a readable body, e.g. "This workflow needs Podman."). Shows only that text: the
+    /// The backend refused the request and said why in plain words (HTTP 400, 403, 404, 409,
+    /// 502 or 503 with a readable body, e.g. "This workflow needs Podman."). Shows only that text: the
     /// status and URL are for the log, not for the user.
     #[error("{0}")]
     Rejected(String),
+    /// The backend answered 423: the feature is turned off by the administrator (the workflow
+    /// hub with an empty `hub_url`). Not a failure to report as an error, pages show their
+    /// "turned off" state instead.
+    #[error("{0}")]
+    Locked(String),
 }
 
 impl Error {
@@ -76,7 +82,7 @@ impl Error {
     }
 
     /// The error for a failed backend response. HTTP 401 is [`Error::Unauthorized`]; a refusal
-    /// with a short readable text (400, 403, 404, 409, 502) is [`Error::Rejected`] with just
+    /// with a short readable text (400, 403, 404, 409, 502, 503) is [`Error::Rejected`] with just
     /// that text; everything else (500, empty or HTML bodies) is [`Error::Backend`] with the
     /// technical details, which are all there is to tell.
     ///
@@ -91,7 +97,9 @@ impl Error {
         }
         let text = text.trim();
         let readable = !text.is_empty() && text.len() <= 500 && !text.starts_with('<');
-        if readable && matches!(status.as_u16(), 400 | 403 | 404 | 409 | 502) {
+        if readable && status == http::StatusCode::LOCKED {
+            Self::Locked(text.to_string())
+        } else if readable && matches!(status.as_u16(), 400 | 403 | 404 | 409 | 502 | 503) {
             Self::Rejected(text.to_string())
         } else {
             Self::Backend(technical)
@@ -101,6 +109,11 @@ impl Error {
     /// Whether the user has to log in again.
     pub fn is_unauthorized(&self) -> bool {
         matches!(self, Self::Unauthorized(_))
+    }
+
+    /// Whether the feature is turned off on the server, see [`Error::Locked`].
+    pub fn is_locked(&self) -> bool {
+        matches!(self, Self::Locked(_))
     }
 }
 
@@ -153,6 +166,11 @@ impl Client {
         ProjectsClient::for_reference(self)
     }
 
+    /// The workflow hub: catalog and install
+    pub fn hub<'a>(&'a self) -> HubClient<'a> {
+        HubClient::new(self)
+    }
+
     pub fn workflow_integrations<'a>(&'a self) -> WorkflowIntegrationClient<'a> {
         WorkflowIntegrationClient::new(self)
     }
@@ -201,6 +219,42 @@ impl Client {
             return Err(Error::from_response(what, status, &text));
         }
         Ok(response)
+    }
+}
+
+/// Workflow hub subclient. A backend with the hub turned off answers 423, which comes back as
+/// [`Error::Locked`].
+pub struct HubClient<'a> {
+    base_client: &'a Client,
+}
+
+impl<'a> HubClient<'a> {
+    /// Creates a new client
+    ///
+    /// # Arguments
+    /// * `base_client` - Base client
+    pub fn new(base_client: &'a Client) -> Self {
+        Self { base_client }
+    }
+
+    /// The catalog, as the backend has it cached
+    ///
+    /// # Arguments
+    /// * `jwt` - token of the logged in user
+    pub async fn index(&self, jwt: &str) -> Result<HubIndexResponse, Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            HubRouting::controller_path(),
+            HubRouting::INDEX_PATH
+        );
+        let request = reqwest::Client::new().get(&url);
+        self.base_client
+            .send_authenticated(request, jwt, "fetch the workflow hub")
+            .await?
+            .json()
+            .await
+            .map_err(Error::Request)
     }
 }
 
@@ -438,6 +492,26 @@ impl<'a> UtilitiesClient<'a> {
         let request = reqwest::Client::new().get(&url);
         self.base_client
             .send_authenticated(request, jwt, "fetch the nf-core releases")
+            .await?
+            .json()
+            .await
+            .map_err(Error::Request)
+    }
+
+    /// Which optional features the backend offers
+    ///
+    /// # Arguments
+    /// * `jwt` - token of the logged in user
+    pub async fn features(&self, jwt: &str) -> Result<FeaturesResponse, Error> {
+        let url = format!(
+            "{}{}{}",
+            self.base_client.base_url(),
+            UtilitiesRouting::controller_path(),
+            UtilitiesRouting::FEATURES_PATH
+        );
+        let request = reqwest::Client::new().get(&url);
+        self.base_client
+            .send_authenticated(request, jwt, "fetch the server features")
             .await?
             .json()
             .await
@@ -2394,6 +2468,17 @@ mod tests {
             assert!(matches!(error, Error::Backend(_)), "{status}");
             assert!(error.to_string().contains("HTTP"));
         }
+        // The hub turned off is told apart from a plain refusal; an unreachable hub is readable
+        let locked = Error::from_response("x", StatusCode::LOCKED, "The hub is off");
+        assert!(locked.is_locked());
+        assert!(matches!(
+            Error::from_response(
+                "x",
+                StatusCode::SERVICE_UNAVAILABLE,
+                "The hub is not available"
+            ),
+            Error::Rejected(_)
+        ));
     }
 
     /// The download URL carries path and token, the inline URL additionally `inline=true`; the

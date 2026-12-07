@@ -1,6 +1,8 @@
 pub mod error;
 /// Groups of users: list, create, edit
 pub mod groups;
+/// The workflow hub: catalog of installable workflows
+pub mod hub;
 pub mod projects;
 /// The global reference data
 pub mod reference;

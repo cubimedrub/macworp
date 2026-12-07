@@ -5,8 +5,8 @@ use dioxus_free_icons::icons::ld_icons::{
     LdDownload, LdExternalLink, LdEye, LdEyeOff, LdFile, LdFileInput, LdFolder, LdFolderOpen,
     LdFolderPlus, LdGripVertical, LdLoaderCircle, LdLockOpen, LdLogOut, LdMaximize, LdMenu, LdMoon,
     LdMousePointerClick, LdPlay, LdPlus, LdRefreshCw, LdRotateCw, LdSave, LdSettings, LdShare2,
-    LdSun, LdTable, LdTrash2, LdTriangleAlert, LdUser, LdUserCog, LdUserX, LdUsers, LdWorkflow,
-    LdX, LdZoomIn, LdZoomOut,
+    LdStore, LdSun, LdTable, LdTrash2, LdTriangleAlert, LdUser, LdUserCog, LdUserX, LdUsers,
+    LdWorkflow, LdX, LdZoomIn, LdZoomOut,
 };
 use dioxus_free_icons::Icon as SvgIcon;
 
@@ -94,6 +94,8 @@ pub enum IconName {
     Share,
     /// Spinner arc (animate with `icon-spin`)
     Spinner,
+    /// Shop front (the workflow hub)
+    Store,
     /// Sun (light theme)
     Sun,
     /// Grid of cells (table)
@@ -185,6 +187,7 @@ pub fn Icon(props: IconProps) -> Element {
         IconName::Save => draw!(LdSave),
         IconName::Share => draw!(LdShare2),
         IconName::Spinner => draw!(LdLoaderCircle),
+        IconName::Store => draw!(LdStore),
         IconName::Sun => draw!(LdSun),
         IconName::Table => draw!(LdTable),
         IconName::Trash => draw!(LdTrash2),

@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use macworp_ui_core::{
     layouts::{one_pane::OnePane, two_pane::TwoPane},
     pages::{
-        error::Error, groups::*, projects::*, reference::ReferenceEdit, users::*,
+        error::Error, groups::*, hub::*, projects::*, reference::ReferenceEdit, users::*,
         workflow_integrations::*,
     },
     router::IsRouter,
@@ -47,6 +47,9 @@ pub enum Router {
         WorkflowIntegrationNew,
         #[route("/workflow-integrations/:id", WorkflowIntegrationEdit<Storage, Router>)]
         WorkflowIntegrationEdit{ id: i64 },
+
+        #[route("/hub", HubIndex<Storage, Router>)]
+        HubIndex,
 
         #[route("/groups", GroupIndex<Storage, Router>)]
         GroupIndex,
@@ -104,6 +107,10 @@ impl IsRouter for Router {
 
     fn workflow_integration_route(id: i64) -> NavigationTarget<Self> {
         NavigationTarget::Internal(Router::WorkflowIntegrationEdit { id })
+    }
+
+    fn hub_route() -> NavigationTarget<Self> {
+        NavigationTarget::Internal(Router::HubIndex)
     }
 
     fn group_index_route() -> NavigationTarget<Self> {

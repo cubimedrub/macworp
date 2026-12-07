@@ -258,5 +258,16 @@ Setup: a host with Docker and Podman both running (Linux without SELinux enforci
 
 After testing: note host and date in `container-runtimes.md` "Runtime choice per run".
 
+## Workflow hub: catalog (web and desktop)
+Needs a backend whose `hub_url` is an absolute path to a hub directory (`index.json` and `entries/<id>.json`, sample in `hub_template/example/` once it exists), with entries of at least two engines and shared tags. Installing is tested separately when it exists.
+
+1. Sign in on a backend with the default `hub_url` or a directory: the sidebar shows "Workflow hub" (store icon); set `hub_url = ""`, restart the backend, reload the app: the entry is gone, and opening `/hub` directly shows "The workflow hub is turned off on this server." (no red error).
+2. Open the page: every entry is a card with title, engine, kind of source, license, summary, tags, version and a `mailto:` contact. With a directory hub a yellow note says it is not the official hub.
+3. Type part of a title, a word of a summary and a tag in the search field: the list narrows case-insensitively; a text that matches nothing shows "No workflow matches." with "Clear filters", which restores the list and empties the field.
+4. Switch an engine chip on: only that engine's entries stay; a second engine adds its entries; both off shows all. Tag chips narrow further (an entry must carry all selected tags). Only engines and tags that occur in the catalog have a chip.
+5. Leave the page and come back (Projects, then Workflow hub): the search text and chips are still set. Reload the browser or restart the app: they are reset.
+6. Point `hub_url` at a directory that does not exist, restart: the page shows a red "Failed to load the workflow hub: ..." with the reason; "Reload" tries again.
+7. Remote hub only: switch the network off after one successful load, wait past `hub_cache_seconds`, press "Reload": the catalog stays and an info note says it is an older copy.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

@@ -96,6 +96,18 @@ pub fn TwoPane<R: IsRouter, S: IsStorage + 'static>() -> Element {
         }
     }));
 
+    // Whether the backend offers the workflow hub; asked once, the setting only changes with a
+    // restart of the backend. A failing request leaves the entry out.
+    let features = use_resource(move || async move {
+        let session = Session::new(storage, config).ok()?;
+        session.client.utilities().features(&session.jwt).await.ok()
+    });
+    let hub_enabled = features.read().as_ref().is_some_and(|features| {
+        features
+            .as_ref()
+            .is_some_and(|features| features.hub_enabled)
+    });
+
     let sharing_enabled = SharingEnabled::from_context().is_enabled();
     let logout_enabled = LogoutEnabled::from_context().is_enabled();
 
@@ -177,6 +189,9 @@ pub fn TwoPane<R: IsRouter, S: IsStorage + 'static>() -> Element {
             "Workflow integration",
         ),
     ];
+    if hub_enabled {
+        entries.push((R::hub_route(), IconName::Store, "Workflow hub"));
+    }
     if let Some(settings_route) = R::settings_route() {
         entries.push((settings_route, IconName::Gear, "Settings"));
     }

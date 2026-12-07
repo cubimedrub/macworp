@@ -10,6 +10,8 @@ pub mod configuration;
 pub mod current_user;
 /// Folder picker for local workflows (desktop), the zip upload is the default
 pub mod file_saver;
+/// Search, engine and tag filter of the hub catalog
+pub mod hub_filter;
 /// App layouts
 pub mod layouts;
 pub mod local_workflow;

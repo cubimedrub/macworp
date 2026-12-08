@@ -26,9 +26,15 @@ fn destination_note(status: &LlmStatusResponse) -> Option<String> {
         ActiveProvider::Global => (status.global.as_ref()?, "chosen by the administrator"),
         ActiveProvider::Own => {
             let own = status.own.as_ref()?;
+            // A hosted vendor's name is the label already; a server's host is worth naming
+            let place = if own.destination.is_empty() || own.destination == own.kind.label() {
+                String::new()
+            } else {
+                format!(", {}", own.destination)
+            };
             return Some(format!(
-                "Sends the end of the log to {} (model {}, your own key). Secrets, e-mail \
-                 addresses and user names in paths are masked first.",
+                "Sends the end of the log to {} (model {}, your own settings{place}). Secrets, \
+                 e-mail addresses and user names in paths are masked first.",
                 own.kind.label(),
                 own.model
             ));
@@ -185,6 +191,7 @@ mod tests {
                 kind: ProviderKind::Anthropic,
                 model: "claude".to_string(),
                 key_hint: "WXYZ".to_string(),
+                destination: "Anthropic".to_string(),
             }),
         }
     }
@@ -204,7 +211,10 @@ mod tests {
         assert!(global.contains("administrator"), "{global}");
         assert!(global.contains("masked"), "{global}");
         let own = destination_note(&status(ActiveProvider::Own)).unwrap();
-        assert!(own.contains("claude") && own.contains("your own key"), "{own}");
+        assert!(
+            own.contains("claude") && own.contains("your own settings"),
+            "{own}"
+        );
         assert!(!own.contains("10.1.2.3"), "{own}");
     }
 }

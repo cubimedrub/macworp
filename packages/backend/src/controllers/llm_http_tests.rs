@@ -4,7 +4,7 @@ use axum::{Router, extract::State, http::HeaderMap, response::IntoResponse, rout
 use http::{Method, StatusCode, header};
 use macworp_core::{
     entities::{LogStream, Role},
-    llm::ProviderKind,
+    llm::{AddLocalProviderRequest, LocalProviderEntry, LocalProvidersResponse, ProviderKind},
 };
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -12,7 +12,7 @@ use tokio::net::TcpListener;
 use crate::{
     authorization::Principal,
     configuration::Configuration,
-    llm::{LlmConfiguration, UserProviders},
+    llm::{LlmConfiguration, LocalProviders, LocalProvidersError, Provider, UserProviders},
     models::{Project, RunLogTable, llm_user_provider::Model as StoredProvider},
     test_support::{TestApp, WORKER_PASSWORD},
 };
@@ -431,4 +431,328 @@ async fn explain_reports_a_provider_failure_briefly() {
     let message = String::from_utf8(body).unwrap();
     assert!(message.contains("refused the API key"), "{message}");
     assert!(!message.contains("127.0.0.1"), "{message}");
+}
+
+/// An in-memory stand-in for the desktop's list of providers.
+#[derive(Default)]
+struct FakeProviders {
+    /// The providers with their keys, in the order they were added
+    entries: Mutex<Vec<AddLocalProviderRequest>>,
+    /// The chosen provider's name
+    selected: Mutex<Option<String>>,
+}
+
+impl LocalProviders for FakeProviders {
+    fn list(&self) -> Result<LocalProvidersResponse, LocalProvidersError> {
+        let selected = self.selected.lock().unwrap().clone();
+        let providers = self
+            .entries
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|entry| LocalProviderEntry {
+                name: entry.name.clone(),
+                kind: entry.kind,
+                model: entry.model.clone(),
+                base_url: entry.base_url.clone(),
+                has_key: entry.api_key.is_some(),
+                key_hint: entry
+                    .api_key
+                    .as_deref()
+                    .map(|key| key[key.len().saturating_sub(4)..].to_string())
+                    .unwrap_or_default(),
+                selected: selected.as_deref() == Some(entry.name.as_str()),
+            })
+            .collect();
+        Ok(LocalProvidersResponse {
+            providers,
+            keychain: true,
+        })
+    }
+
+    fn add(&self, request: AddLocalProviderRequest) -> Result<(), LocalProvidersError> {
+        let mut entries = self.entries.lock().unwrap();
+        if entries
+            .iter()
+            .any(|entry| entry.name == request.name.trim())
+        {
+            return Err(LocalProvidersError::Invalid(
+                "The name is taken".to_string(),
+            ));
+        }
+        entries.push(AddLocalProviderRequest {
+            name: request.name.trim().to_string(),
+            ..request
+        });
+        Ok(())
+    }
+
+    fn remove(&self, name: &str) -> Result<(), LocalProvidersError> {
+        let mut entries = self.entries.lock().unwrap();
+        let before = entries.len();
+        entries.retain(|entry| entry.name != name);
+        if entries.len() == before {
+            return Err(LocalProvidersError::NotFound);
+        }
+        let mut selected = self.selected.lock().unwrap();
+        if selected.as_deref() == Some(name) {
+            *selected = None;
+        }
+        Ok(())
+    }
+
+    fn select(&self, name: Option<&str>) -> Result<(), LocalProvidersError> {
+        if let Some(name) = name
+            && !self
+                .entries
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|entry| entry.name == name)
+        {
+            return Err(LocalProvidersError::NotFound);
+        }
+        *self.selected.lock().unwrap() = name.map(str::to_string);
+        Ok(())
+    }
+
+    fn provider(&self, name: &str) -> Result<Provider, LocalProvidersError> {
+        let entries = self.entries.lock().unwrap();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.name == name)
+            .ok_or(LocalProvidersError::NotFound)?;
+        Provider::new(
+            entry.kind,
+            &entry.model,
+            entry.api_key.as_deref(),
+            entry.base_url.as_deref(),
+        )
+        .map_err(|error| LocalProvidersError::Invalid(error.to_string()))
+    }
+
+    fn selected(&self) -> Result<Option<Provider>, LocalProvidersError> {
+        let name = self.selected.lock().unwrap().clone();
+        name.map(|name| self.provider(&name)).transpose()
+    }
+}
+
+/// The request body that adds a self-hosted provider.
+///
+/// # Arguments
+/// * `name` - name in the list
+/// * `base_url` - where the server listens
+/// * `key` - the key the server expects
+fn local(name: &str, base_url: &str, key: &str) -> Value {
+    json!({
+        "name": name,
+        "kind": "openai-compatible",
+        "model": "m",
+        "base_url": base_url,
+        "api_key": key,
+    })
+}
+
+/// The list can be filled, chosen from and emptied; no response holds a key, and the chosen
+/// provider is the user's own in the status.
+#[tokio::test]
+async fn local_list_add_select_remove() {
+    let app = TestApp::new_with_local_providers(Arc::new(FakeProviders::default())).await;
+    let alice = app.user("alice").await;
+
+    let (status, body) = app.get(&alice, "/llm/providers").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["providers"], json!([]));
+    let (_, body) = app.get(&alice, "/llm/status").await;
+    assert_eq!(body["active"], "none");
+
+    let (status, body) = app
+        .post(
+            &alice,
+            "/llm/providers/add",
+            Some(local(" llama ", "http://10.1.2.3:8080/v1/", KEY)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["providers"][0]["name"], "llama");
+    assert_eq!(body["providers"][0]["has_key"], true);
+    assert_eq!(body["providers"][0]["selected"], false);
+    assert!(!body.to_string().contains(KEY), "{body}");
+
+    let (status, body) = app
+        .post(
+            &alice,
+            "/llm/providers/select",
+            Some(json!({"name": "llama"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["providers"][0]["selected"], true);
+    let (_, body) = app.get(&alice, "/llm/status").await;
+    assert_eq!(body["active"], "own");
+    assert_eq!(body["allow_user_keys"], false);
+    assert_eq!(body["own"]["model"], "m");
+    assert_eq!(body["own"]["destination"], "10.1.2.3");
+    assert!(!body.to_string().contains(KEY), "{body}");
+
+    let (_, body) = app
+        .post(&alice, "/llm/providers/select", Some(json!({"name": null})))
+        .await;
+    assert_eq!(body["providers"][0]["selected"], false);
+    let (status, _) = app
+        .post(
+            &alice,
+            "/llm/providers/select",
+            Some(json!({"name": "nope"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, body) = app
+        .post(
+            &alice,
+            "/llm/providers/remove",
+            Some(json!({"name": "llama"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["providers"], json!([]));
+    let (status, _) = app
+        .post(
+            &alice,
+            "/llm/providers/remove",
+            Some(json!({"name": "llama"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// Unusable settings and a taken name are 400 and nothing is stored.
+#[tokio::test]
+async fn local_add_refuses_bad_settings() {
+    let app = TestApp::new_with_local_providers(Arc::new(FakeProviders::default())).await;
+    let alice = app.user("alice").await;
+    for body in [
+        json!({"name": "", "kind": "ollama", "model": "m"}),
+        json!({"name": "x", "kind": "ollama", "model": " "}),
+        json!({"name": "x", "kind": "openai", "model": "m"}),
+        json!({"name": "x", "kind": "openai", "model": "m", "api_key": KEY, "base_url": "http://a.b"}),
+        json!({"name": "x", "kind": "openai-compatible", "model": "m"}),
+        json!({"name": "x", "kind": "ollama", "model": "m", "base_url": "ftp://a.b"}),
+    ] {
+        let (status, response) = app
+            .post(&alice, "/llm/providers/add", Some(body.clone()))
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}: {response}");
+    }
+    let (_, body) = app.get(&alice, "/llm/providers").await;
+    assert_eq!(body["providers"], json!([]));
+    let good = json!({"name": "x", "kind": "ollama", "model": "m"});
+    assert_eq!(
+        app.post(&alice, "/llm/providers/add", Some(good.clone()))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        app.post(&alice, "/llm/providers/add", Some(good)).await.0,
+        StatusCode::BAD_REQUEST,
+        "the name is taken"
+    );
+}
+
+/// The routes need a user, and the web backend (no list) does not have them.
+#[tokio::test]
+async fn local_routes_need_a_user_and_a_desktop() {
+    let desktop = TestApp::new_with_local_providers(Arc::new(FakeProviders::default())).await;
+    for (method, uri) in [
+        (Method::GET, "/llm/providers"),
+        (Method::POST, "/llm/providers/add"),
+        (Method::POST, "/llm/providers/remove"),
+        (Method::POST, "/llm/providers/select"),
+        (Method::POST, "/llm/providers/test"),
+    ] {
+        let (status, _) = desktop.send(None, method.clone(), uri, None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+        let (status, _) = desktop
+            .send_as_worker(WORKER_PASSWORD, method, uri, None)
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
+    }
+    let web = TestApp::new().await;
+    let alice = web.user("alice").await;
+    assert_eq!(
+        web.get(&alice, "/llm/providers").await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+/// "Test connection" reports an answer, and a failing provider as a reduced reason with no URL.
+#[tokio::test]
+async fn local_test_connection() {
+    let (url, _) = fake_llm(false).await;
+    let app = TestApp::new_with_local_providers(Arc::new(FakeProviders::default())).await;
+    let alice = app.user("alice").await;
+    app.post(
+        &alice,
+        "/llm/providers/add",
+        Some(local("good", &url, "secret")),
+    )
+    .await;
+    let (status, body) = app
+        .post(&alice, "/llm/providers/test", Some(json!({"name": "good"})))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["ok"], true);
+    assert_eq!(body["message"], "Answered: Out of memory.");
+
+    let (rejecting, _) = fake_llm(true).await;
+    app.post(
+        &alice,
+        "/llm/providers/add",
+        Some(local("bad", &rejecting, "wrong")),
+    )
+    .await;
+    let (status, body) = app
+        .post(&alice, "/llm/providers/test", Some(json!({"name": "bad"})))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["ok"], false);
+    let message = body["message"].as_str().unwrap();
+    assert!(message.contains("refused the API key"), "{message}");
+    assert!(!message.contains("127.0.0.1"), "{message}");
+
+    let (status, _) = app
+        .post(&alice, "/llm/providers/test", Some(json!({"name": "nope"})))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The explanation goes to the provider the desktop user chose, and to none while none is chosen.
+#[tokio::test]
+async fn explain_uses_the_chosen_local_provider() {
+    let (url, received) = fake_llm(false).await;
+    let app = TestApp::new_with_local_providers(Arc::new(FakeProviders::default())).await;
+    let alice = app.user("alice").await;
+    let (_, run_id) = run_with_log(&app, &alice, &["boom".to_string()]).await;
+    let uri = format!("/llm/explain/{run_id}");
+
+    assert_eq!(app.post_raw(&alice, &uri).await.0, StatusCode::BAD_REQUEST);
+    app.post(
+        &alice,
+        "/llm/providers/add",
+        Some(local("llama", &url, "secret")),
+    )
+    .await;
+    assert_eq!(app.post_raw(&alice, &uri).await.0, StatusCode::BAD_REQUEST);
+    app.post(
+        &alice,
+        "/llm/providers/select",
+        Some(json!({"name": "llama"})),
+    )
+    .await;
+    let (status, _, body) = app.post_raw(&alice, &uri).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(String::from_utf8(body).unwrap(), "Out of memory.");
+    assert_eq!(received.lock().unwrap().len(), 1);
 }

@@ -420,6 +420,15 @@ impl TestApp {
                 tokio::sync::watch::channel(None).0,
                 std::sync::Arc::new(Vec::new),
             ));
+        // The test never touches the real keychain: keys go to a file in the test folder
+        let settings_directory = root.join("settings");
+        std::fs::create_dir_all(&settings_directory).unwrap();
+        let local_providers = std::sync::Arc::new(crate::llm_providers::DesktopProviders::new(
+            crate::settings::Settings::load(&settings_directory, 3600).unwrap(),
+            std::sync::Arc::new(crate::llm_providers::KeyFile::in_directory(
+                &settings_directory,
+            )),
+        ));
         let backend = tokio::spawn(async move {
             Backend::<LocalFilesystem>::start(
                 listener,
@@ -437,7 +446,10 @@ impl TestApp {
                         Duration::from_secs(3600),
                     ),
                 ),
-                runtime_control,
+                macworp_backend::HostServices {
+                    runtime_control,
+                    local_providers,
+                },
             )
             .await
         });

@@ -5,6 +5,7 @@ use std::time::Duration;
 use macworp_backend::configuration::{REMOTE_CACHE_DIRECTORY_NAME, WORKFLOWS_DIRECTORY_NAME};
 use macworp_backend::reference_directory::{ReferenceDirectory, DEFAULT_DIRECTORY_NAME};
 use macworp_backend::workflow_repository_cache::WorkflowRepositoryCache;
+use macworp_core::llm::ProviderKind;
 use macworp_core::paths::{APPTAINER_CACHE_DIRECTORY, CWL_CACHE_DIRECTORY};
 use macworp_worker::apptainer_cache_store::{ApptainerCacheStore, DESKTOP_MAX_BYTES};
 use macworp_worker::image_store::{ImagePolicy, ImageStore};
@@ -164,6 +165,36 @@ struct Stored {
     /// starts.
     #[serde(default)]
     hub_url: Option<String>,
+    /// The AI help: providers (without keys) and the chosen one. Off until the user adds and
+    /// chooses a provider.
+    #[serde(default)]
+    llm: LlmSettings,
+}
+
+/// One provider of the AI help as saved in the settings file. The key is not part of it, it is
+/// kept in the keychain (see `llm_providers`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredProvider {
+    /// The name the user gave it; unique in the list
+    pub name: String,
+    /// Which API it speaks
+    pub kind: ProviderKind,
+    /// Model name
+    pub model: String,
+    /// Base URL of a self-hosted server
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_url: Option<String>,
+}
+
+/// The `[llm]` table of the settings file: the user's AI providers and the chosen one.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LlmSettings {
+    /// The providers, in the order they were added (`[[llm.providers]]`)
+    #[serde(default)]
+    pub providers: Vec<StoredProvider>,
+    /// Name of the provider requests go to; `None` = the AI help is off
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<String>,
 }
 
 /// The folders the user can move in the settings page.
@@ -411,6 +442,35 @@ impl Settings {
             .hub_url
             .clone()
             .unwrap_or_else(|| macworp_backend::hub::DEFAULT_HUB_URL.to_string())
+    }
+
+    /// The AI providers as saved.
+    pub fn llm(&self) -> LlmSettings {
+        self.stored
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .llm
+            .clone()
+    }
+
+    /// Changes the AI providers and saves the file. The change is applied to a copy first, so a
+    /// failed change or a failed save leaves the saved list as it was.
+    ///
+    /// # Arguments
+    /// * `change` - edits the list; its error leaves everything unchanged
+    ///
+    /// # Errors
+    /// The error of `change`, or [`Error`] when the file cannot be written.
+    pub fn update_llm<T, E: From<Error>>(
+        &self,
+        change: impl FnOnce(&mut LlmSettings) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let mut stored = self.stored.lock().unwrap_or_else(|e| e.into_inner());
+        let mut updated = stored.clone();
+        let value = change(&mut updated.llm)?;
+        updated.save(&self.directory)?;
+        *stored = updated;
+        Ok(value)
     }
 
     /// The storage limits in force.

@@ -13,6 +13,7 @@ mod file;
 /// Header bar title bar and no menu bar on Linux, see the module.
 #[cfg(target_os = "linux")]
 mod linux_window;
+mod llm_providers;
 mod pages;
 mod project_file_protocol;
 mod router;
@@ -332,6 +333,11 @@ async fn start(
         folders,
     ));
     let sleep_prevention = runtime_control.sleep_prevention();
+    // The AI providers of the user: the list is in the settings file, the keys in the keychain.
+    // The backend serves them under `/llm/providers` and asks them where requests go
+    let local_providers = Arc::new(llm_providers::DesktopProviders::with_keychain(
+        settings.clone(),
+    ));
 
     let database_path = app_data_directory.join("db.sqlite");
 
@@ -389,7 +395,10 @@ async fn start(
             DESKTOP_USER_NAME.to_string(),
             reference_directory,
             workflow_repository_cache,
-            runtime_control,
+            macworp_backend::HostServices {
+                runtime_control,
+                local_providers,
+            },
         )
         .await
         {

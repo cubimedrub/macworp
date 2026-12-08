@@ -303,6 +303,15 @@ impl Backend<RemoteFilesystem> {
     }
 }
 
+/// What the app that embeds the backend (the desktop app) provides to it.
+#[cfg(feature = "integration")]
+pub struct HostServices {
+    /// The container runtime of this machine, served under `/runtime`
+    pub runtime_control: Arc<dyn crate::runtime_control::RuntimeControl>,
+    /// The user's LLM providers, served under `/llm/providers`
+    pub local_providers: Arc<dyn crate::llm::LocalProviders>,
+}
+
 #[cfg(feature = "integration")]
 impl Backend<LocalFilesystem> {
     /// Migrates the database and starts the backend on the provides TCP port.
@@ -314,7 +323,8 @@ impl Backend<LocalFilesystem> {
     /// * `desktop_user_name` - Name of the single desktop user
     /// * `reference_directory` - Location of the global reference data, shared with the desktop settings
     /// * `workflow_repository_cache` - Repository cache, shared with the desktop settings
-    /// * `runtime_control` - The container runtime of this machine, served under `/runtime`
+    /// * `services` - What the desktop app provides: the container runtime of this machine
+    ///   (`/runtime`) and the user's LLM providers (`/llm/providers`)
     pub async fn start(
         tcp_listener: TcpListener,
         shutdown_signal: Pin<Box<dyn Future<Output = ()> + Send + 'static>>,
@@ -322,7 +332,7 @@ impl Backend<LocalFilesystem> {
         desktop_user_name: String,
         reference_directory: crate::reference_directory::ReferenceDirectory,
         workflow_repository_cache: Arc<crate::workflow_repository_cache::WorkflowRepositoryCache>,
-        runtime_control: Arc<dyn crate::runtime_control::RuntimeControl>,
+        services: HostServices,
     ) -> Result<(), Error> {
         use macworp_database_migration::{Migrator, MigratorTrait};
 
@@ -333,7 +343,8 @@ impl Backend<LocalFilesystem> {
             .await?
             .with_reference_directory(reference_directory)
             .with_workflow_repository_cache(workflow_repository_cache)
-            .with_runtime_control(runtime_control);
+            .with_runtime_control(services.runtime_control)
+            .with_local_providers(services.local_providers);
 
         Migrator::up(state.db(), None)
             .await

@@ -64,7 +64,16 @@ impl TestApp {
     pub async fn new_with_runtime_control(
         control: Arc<dyn crate::runtime_control::RuntimeControl>,
     ) -> Self {
-        Self::build_with(|_| {}, false, Some(control)).await
+        Self::build_with(|_| {}, false, Some(control), None).await
+    }
+
+    /// Like [`Self::new`], with the desktop user's list of LLM providers the `/llm/providers`
+    /// routes forward to.
+    ///
+    /// # Arguments
+    /// * `providers` - the list of the test
+    pub async fn new_with_local_providers(providers: Arc<dyn crate::llm::LocalProviders>) -> Self {
+        Self::build_with(|_| {}, false, None, Some(providers)).await
     }
 
     /// Like [`Self::new`], but lets `adjust` change the configuration first.
@@ -81,7 +90,7 @@ impl TestApp {
     /// * `adjust` - Called with the default test configuration before the backend state is built
     /// * `reference_snapshots` - Whether runs get a snapshot of the reference data
     async fn build(adjust: impl FnOnce(&mut Configuration), reference_snapshots: bool) -> Self {
-        Self::build_with(adjust, reference_snapshots, None).await
+        Self::build_with(adjust, reference_snapshots, None, None).await
     }
 
     /// Builds the app.
@@ -90,10 +99,12 @@ impl TestApp {
     /// * `adjust` - Called with the default test configuration before the backend state is built
     /// * `reference_snapshots` - Whether runs get a snapshot of the reference data
     /// * `runtime_control` - The container runtime served under `/runtime`, if any
+    /// * `local_providers` - The desktop user's LLM providers, if any
     async fn build_with(
         adjust: impl FnOnce(&mut Configuration),
         reference_snapshots: bool,
         runtime_control: Option<Arc<dyn crate::runtime_control::RuntimeControl>>,
+        local_providers: Option<Arc<dyn crate::llm::LocalProviders>>,
     ) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let mut configuration = Configuration::default();
@@ -117,6 +128,10 @@ impl TestApp {
         };
         let state = match runtime_control {
             Some(control) => state.with_runtime_control(control),
+            None => state,
+        };
+        let state = match local_providers {
+            Some(providers) => state.with_local_providers(providers),
             None => state,
         };
         std::fs::create_dir_all(directory.path().join("reference")).unwrap();

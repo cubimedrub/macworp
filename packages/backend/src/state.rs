@@ -46,6 +46,9 @@ pub struct State {
     one_time_tokens: OneTimeTokens,
     /// Counts the LLM requests of each user
     llm_rate_limiter: RateLimiter,
+    /// The desktop user's LLM providers, kept by the desktop app; `None` on the web backend
+    #[cfg(feature = "integration")]
+    local_providers: Option<Arc<dyn crate::llm::LocalProviders>>,
     /// The container runtime of this machine, provided by the desktop app
     #[cfg(feature = "integration")]
     runtime_control: Option<Arc<dyn crate::runtime_control::RuntimeControl>>,
@@ -91,6 +94,8 @@ impl State {
             one_time_tokens: OneTimeTokens::default(),
             llm_rate_limiter,
             #[cfg(feature = "integration")]
+            local_providers: None,
+            #[cfg(feature = "integration")]
             runtime_control: None,
         })
     }
@@ -110,6 +115,26 @@ impl State {
     ) -> Self {
         self.runtime_control = Some(runtime_control);
         self
+    }
+
+    /// Lets the embedding application provide the desktop user's LLM providers
+    /// (`/llm/providers`); they replace the configured providers for every request.
+    ///
+    /// # Arguments
+    /// * `local_providers` - what the routes forward to
+    #[cfg(feature = "integration")]
+    pub fn with_local_providers(
+        mut self,
+        local_providers: Arc<dyn crate::llm::LocalProviders>,
+    ) -> Self {
+        self.local_providers = Some(local_providers);
+        self
+    }
+
+    /// The desktop user's LLM providers, `None` if the embedding application has none.
+    #[cfg(feature = "integration")]
+    pub fn local_providers(&self) -> Option<&Arc<dyn crate::llm::LocalProviders>> {
+        self.local_providers.as_ref()
     }
 
     /// The container runtime of this machine, `None` if the embedding application has none.

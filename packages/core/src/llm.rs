@@ -110,6 +110,10 @@ pub struct OwnProviderSummary {
     pub model: String,
     /// Last characters of the key so the user can recognise it; empty for short keys
     pub key_hint: String,
+    /// Where the text goes: the vendor's name for a hosted kind, the host of a self-hosted
+    /// server. Empty from servers that do not send it.
+    #[serde(default)]
+    pub destination: String,
 }
 
 /// What the LLM help offers the signed-in user right now.
@@ -146,6 +150,95 @@ impl std::fmt::Debug for SetOwnProviderRequest {
             .field("api_key", &"<hidden>")
             .finish()
     }
+}
+
+/// Most characters of the name of a desktop provider.
+pub const MAX_PROVIDER_NAME_LENGTH: usize = 60;
+
+/// One provider of the desktop user's list (settings page), without its key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalProviderEntry {
+    /// The name the user gave it; unique in the list
+    pub name: String,
+    /// Which API it speaks
+    pub kind: ProviderKind,
+    /// Model name
+    pub model: String,
+    /// Base URL of a self-hosted server, `None` for hosted kinds and default Ollama
+    pub base_url: Option<String>,
+    /// Whether a key is stored for it
+    pub has_key: bool,
+    /// Last characters of the key so the user can recognise it; empty without a key or for
+    /// short keys
+    pub key_hint: String,
+    /// Whether requests go to this provider (at most one entry is selected)
+    pub selected: bool,
+}
+
+/// The desktop user's providers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalProvidersResponse {
+    /// All providers, in the order they were added
+    pub providers: Vec<LocalProviderEntry>,
+    /// Whether keys are kept in the operating system's keychain; `false` means a private file in
+    /// the app data directory (the keychain is not available on this machine)
+    pub keychain: bool,
+}
+
+/// Request to add a provider to the desktop list. The key is write-only: no response returns it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddLocalProviderRequest {
+    /// Name for the list; 1 to [`MAX_PROVIDER_NAME_LENGTH`] characters, unique
+    pub name: String,
+    /// Which API it speaks
+    pub kind: ProviderKind,
+    /// Model name
+    pub model: String,
+    /// Base URL; required for the OpenAI-compatible kind, optional for Ollama, refused for the
+    /// hosted kinds
+    #[serde(default)]
+    pub base_url: Option<String>,
+    /// The API key; required for the hosted kinds
+    #[serde(default)]
+    pub api_key: Option<String>,
+}
+
+/// Debug output leaves the key out.
+impl std::fmt::Debug for AddLocalProviderRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AddLocalProviderRequest")
+            .field("name", &self.name)
+            .field("kind", &self.kind)
+            .field("model", &self.model)
+            .field("base_url", &self.base_url)
+            .field("api_key", &self.api_key.as_ref().map(|_| "<hidden>"))
+            .finish()
+    }
+}
+
+/// Names one provider of the desktop list (remove, test connection).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalProviderNameRequest {
+    /// The provider's name
+    pub name: String,
+}
+
+/// Chooses the provider requests go to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelectLocalProviderRequest {
+    /// The provider's name; `None` turns the AI help off
+    pub name: Option<String>,
+}
+
+/// Result of a connection test.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TestProviderResponse {
+    /// Whether the provider answered
+    pub ok: bool,
+    /// What happened in a few words: the start of the answer, or the reduced reason of the
+    /// failure (never a URL or a key)
+    pub message: String,
 }
 
 #[cfg(test)]

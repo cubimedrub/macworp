@@ -14,6 +14,9 @@ mod explain;
 mod http;
 /// `KeyCipher`: encryption of stored user keys
 mod key_cipher;
+#[cfg(feature = "integration")]
+/// `LocalProviders`: the desktop user's providers, kept by the desktop app
+mod local_providers;
 /// `Provider`: one configured provider
 mod provider;
 /// `RateLimiter`: requests per user and hour
@@ -33,6 +36,8 @@ pub use error::Error;
 pub use explain::{RunOutcome, request as explain_request, tail};
 pub use http::HttpLlm;
 pub use key_cipher::{KeyCipher, Sealed};
+#[cfg(feature = "integration")]
+pub use local_providers::{Error as LocalProvidersError, LocalProviders, check_new_provider};
 pub use provider::Provider;
 pub use rate_limit::RateLimiter;
 pub use redaction::redact;

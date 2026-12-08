@@ -87,10 +87,13 @@ impl<'a> UserProviders<'a> {
             ActiveProvider::None
         };
         let own = own.and_then(|row| {
+            let kind = ProviderKind::from_str(&row.kind).ok()?;
             Some(OwnProviderSummary {
-                kind: ProviderKind::from_str(&row.kind).ok()?,
+                kind,
                 model: row.model,
                 key_hint: row.key_hint,
+                // Hosted kinds only: the vendor is where the text goes
+                destination: kind.label().to_string(),
             })
         });
         Ok(LlmStatusResponse {
@@ -183,7 +186,7 @@ impl<'a> UserProviders<'a> {
     ///
     /// # Arguments
     /// * `key` - the API key
-    fn hint(key: &str) -> String {
+    pub fn hint(key: &str) -> String {
         let characters: Vec<char> = key.chars().collect();
         if characters.len() < 12 {
             return String::new();

@@ -37,6 +37,7 @@ gloo-timers = { version = "0.3" }
 gtk = "0.18"
 http = { version = "1.4.0" }
 keepawake = "0.6.1"
+keyring = "4.2.0"
 jsonschema = { version = "0.61.2", default-features = false }
 jsonwebtoken = { version = "10.3.0" }
 num-traits = "0.2.15"

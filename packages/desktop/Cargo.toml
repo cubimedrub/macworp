@@ -10,6 +10,7 @@ rust-version.workspace = true
 clap = { workspace = true, features = ["derive"] }
 dioxus = { workspace = true, features = ["router", "desktop"] }
 directories = { workspace = true }
+keyring = { workspace = true }
 macworp_backend = { workspace = true, features = ["integration"] }
 chrono = { workspace = true, features = ["clock"] }
 macworp_core = { workspace = true }

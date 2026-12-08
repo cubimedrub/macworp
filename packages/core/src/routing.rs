@@ -234,6 +234,21 @@ impl LlmRouting {
     /// `Retry-After`) when the user's hourly limit is used up, 409 for an unreadable stored key,
     /// 502 when the provider fails
     pub const EXPLAIN_PATH: &str = "/explain/{run_id}";
+    /// GET: the desktop user's providers (`LocalProvidersResponse`). Only the desktop app
+    /// serves the five `/providers` routes (feature `integration`); the web backend answers 404.
+    pub const LOCAL_LIST_PATH: &str = "/providers";
+    /// POST: adds a provider (`AddLocalProviderRequest`), answers with the new list; 400 for
+    /// unusable settings or a name that is taken
+    pub const LOCAL_ADD_PATH: &str = "/providers/add";
+    /// POST: removes a provider and its key (`LocalProviderNameRequest`), answers with the new
+    /// list
+    pub const LOCAL_REMOVE_PATH: &str = "/providers/remove";
+    /// POST: chooses the provider requests go to (`SelectLocalProviderRequest`), answers with
+    /// the new list
+    pub const LOCAL_SELECT_PATH: &str = "/providers/select";
+    /// POST: sends a one-word prompt to a provider (`LocalProviderNameRequest`), answers with a
+    /// `TestProviderResponse` (also when the provider fails)
+    pub const LOCAL_TEST_PATH: &str = "/providers/test";
 }
 
 impl IsRouting for LlmRouting {

@@ -11,7 +11,11 @@ use macworp_core::{
     authentication::TokenType,
     entities::Role,
     hub::{HubEntryResponse, HubIndexResponse},
-    llm::{LlmStatusResponse, SetOwnProviderRequest},
+    llm::{
+        AddLocalProviderRequest, LlmStatusResponse, LocalProviderNameRequest,
+        LocalProvidersResponse, SelectLocalProviderRequest, SetOwnProviderRequest,
+        TestProviderResponse,
+    },
     requests::{
         GrantShareRequest, GroupMemberRequest, NewGroupRequest, NewProjectRequest, NewUserRequest,
         NewWorkflowIntegrationRequest, PasswordLoginRequest, PreviewDescriptionRequest,
@@ -2306,6 +2310,137 @@ impl<'a> LlmClient<'a> {
             .base_client
             .send_authenticated(reqwest::Client::new().post(&url), jwt, "remove the API key")
             .await?;
+        response.json().await.map_err(Error::Request)
+    }
+
+    /// Sends an authenticated request and parses the JSON answer.
+    ///
+    /// # Arguments
+    /// * `request` - the request without the token
+    /// * `jwt` - The JWT for authentication
+    /// * `what` - the action for the error message, e.g. "add the provider"
+    async fn send_json<T: serde::de::DeserializeOwned>(
+        &self,
+        request: reqwest::RequestBuilder,
+        jwt: &str,
+        what: &str,
+    ) -> Result<T, Error> {
+        let response = self
+            .base_client
+            .send_authenticated(request, jwt, what)
+            .await?;
+        response.json().await.map_err(Error::Request)
+    }
+
+    /// The providers of the desktop user (the desktop app only; other backends answer 404).
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    pub async fn local_providers(&self, jwt: &str) -> Result<LocalProvidersResponse, Error> {
+        let url = self.url(LlmRouting::LOCAL_LIST_PATH);
+        self.send_json(
+            reqwest::Client::new().get(&url),
+            jwt,
+            "load the AI providers",
+        )
+        .await
+    }
+
+    /// Adds a provider to the desktop list; the key is stored in the keychain.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `request` - name, kind, model, optional URL and key
+    pub async fn add_local_provider(
+        &self,
+        jwt: &str,
+        request: &AddLocalProviderRequest,
+    ) -> Result<LocalProvidersResponse, Error> {
+        let url = self.url(LlmRouting::LOCAL_ADD_PATH);
+        self.send_json(
+            reqwest::Client::new().post(&url).json(request),
+            jwt,
+            "add the AI provider",
+        )
+        .await
+    }
+
+    /// Removes a provider and its key from the desktop list.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `name` - the provider's name
+    pub async fn remove_local_provider(
+        &self,
+        jwt: &str,
+        name: &str,
+    ) -> Result<LocalProvidersResponse, Error> {
+        let url = self.url(LlmRouting::LOCAL_REMOVE_PATH);
+        let request = LocalProviderNameRequest {
+            name: name.to_string(),
+        };
+        self.send_json(
+            reqwest::Client::new().post(&url).json(&request),
+            jwt,
+            "remove the AI provider",
+        )
+        .await
+    }
+
+    /// Chooses the provider requests go to.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `name` - the provider's name, `None` turns the AI help off
+    pub async fn select_local_provider(
+        &self,
+        jwt: &str,
+        name: Option<&str>,
+    ) -> Result<LocalProvidersResponse, Error> {
+        let url = self.url(LlmRouting::LOCAL_SELECT_PATH);
+        let request = SelectLocalProviderRequest {
+            name: name.map(str::to_string),
+        };
+        self.send_json(
+            reqwest::Client::new().post(&url).json(&request),
+            jwt,
+            "choose the AI provider",
+        )
+        .await
+    }
+
+    /// Sends a one-word prompt to a provider of the desktop list. A provider that fails is a
+    /// successful call with `ok == false`.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `name` - the provider's name
+    pub async fn test_local_provider(
+        &self,
+        jwt: &str,
+        name: &str,
+    ) -> Result<TestProviderResponse, Error> {
+        let url = self.url(LlmRouting::LOCAL_TEST_PATH);
+        let request = LocalProviderNameRequest {
+            name: name.to_string(),
+        };
+        // A model may need a while to load: the long timeout of the explanation applies
+        let request = reqwest::Client::new()
+            .post(&url)
+            .json(&request)
+            .timeout(std::time::Duration::from_secs(LLM_ANSWER_TIMEOUT_SECONDS));
+        let response = request
+            .header(
+                http::header::AUTHORIZATION,
+                format!("{} {jwt}", TokenType::Jwt),
+            )
+            .send()
+            .await?;
+        if !response.status().is_success() {
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            return Err(Error::from_response("test the AI provider", status, &text));
+        }
         response.json().await.map_err(Error::Request)
     }
 

@@ -3,7 +3,7 @@ use macworp_core::llm::{ActiveProvider, LlmStatusResponse};
 
 use super::key_dialog::KeyDialog;
 use crate::{
-    components::{use_feedback, BusySpinner},
+    components::{use_feedback, BusySpinner, MarkdownHtml},
     configuration::Configuration,
     session::Session,
     storage::IsStorage,
@@ -51,7 +51,8 @@ fn destination_note(status: &LlmStatusResponse) -> Option<String> {
 }
 
 /// "Explain this failure" for a failed run: asks the server's LLM provider and shows the answer
-/// as it arrives, as plain text. Shows nothing when the AI help is off on the server. Tells the
+/// as it arrives as plain text; when it is complete, the backend renders it as sanitized
+/// Markdown, which replaces the plain text (the plain text stays if rendering fails). Shows nothing when the AI help is off on the server. Tells the
 /// user where the log goes before they ask, and offers the key dialog where the administrator
 /// allows own keys.
 ///
@@ -65,6 +66,7 @@ pub fn ExplainPanel<S: IsStorage + 'static>(props: ExplainPanelProps) -> Element
 
     let mut status: Signal<Option<LlmStatusResponse>> = use_signal(|| None);
     let mut answer = use_signal(String::new);
+    let mut rendered: Signal<Option<String>> = use_signal(|| None);
     let mut asked = use_signal(|| false);
     let mut key_dialog_open = use_signal(|| false);
 
@@ -86,6 +88,7 @@ pub fn ExplainPanel<S: IsStorage + 'static>(props: ExplainPanelProps) -> Element
         }
         spawn(async move {
             answer.set(String::new());
+            rendered.set(None);
             asked.set(true);
             let work = async {
                 let session = Session::new(storage, config)?;
@@ -94,7 +97,22 @@ pub fn ExplainPanel<S: IsStorage + 'static>(props: ExplainPanelProps) -> Element
                     .llm()
                     .explain(&session.jwt, run_id, |text| answer.set(text.to_string()))
                     .await
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| e.to_string())?;
+                let text = answer.peek().clone();
+                if text.trim().is_empty() {
+                    return Ok(());
+                }
+                // The backend removes raw HTML and unsafe links; on failure the plain text stays
+                match session
+                    .client
+                    .workflow_integrations()
+                    .preview_description(&session.jwt, text)
+                    .await
+                {
+                    Ok(html) => rendered.set(Some(html)),
+                    Err(error) => tracing::debug!("The answer is shown as plain text: {error}"),
+                }
+                Ok::<(), String>(())
             };
             feedback.run("explain the failure", work).await;
         });
@@ -149,8 +167,12 @@ pub fn ExplainPanel<S: IsStorage + 'static>(props: ExplainPanelProps) -> Element
             {feedback.alerts()}
             if !answer_text.is_empty() {
                 div { class: "border rounded p-2 mt-2",
-                    // Plain text: the answer is never interpreted as markup
-                    div { style: "white-space: pre-wrap", "{answer_text}" }
+                    if let Some(html) = rendered() {
+                        MarkdownHtml { html }
+                    } else {
+                        // Plain text while it streams: never interpreted as markup
+                        div { style: "white-space: pre-wrap", "{answer_text}" }
+                    }
                     if !feedback.is_busy() {
                         small { class: "text-muted d-block mt-2",
                             "Written by an AI from the end of the log. It can be wrong."

@@ -21,7 +21,7 @@ rust-version = "1.95"
 [workspace.dependencies]
 ammonia = "4.2.5"
 axum = { version = "0.8.8" }
-base64 = "0.22.1"
+base64 = "0.23.1"
 calamine = { version = "0.39.0", default-features = false, features = ["chrono"] }
 chrono = { version = "0.4.44", default-features = false }
 csv = "1.4"
@@ -31,6 +31,7 @@ dioxus-free-icons = { version = "0.10.0" }
 directories = "6.0.0"
 futures = "0.3.32"
 futures-util = "0.3.32"
+genai = { version = "0.7.7" }
 git2 = { version = "0.20.3", default-features = false }
 gloo-timers = { version = "0.3" }
 gtk = "0.18"

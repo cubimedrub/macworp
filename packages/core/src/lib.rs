@@ -11,6 +11,8 @@ pub mod error;
 pub mod http;
 /// Workflow integration hub: catalog formats and the rules for entries
 pub mod hub;
+/// LLM providers a user or administrator can choose
+pub mod llm;
 /// Various functionality to logging/tracing
 pub mod logging;
 /// Lexical sanitising of in-project relative paths

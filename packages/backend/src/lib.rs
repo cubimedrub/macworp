@@ -12,6 +12,8 @@ pub mod error;
 pub mod filesystems;
 /// The workflow integration hub: cached, verified access to the catalog
 pub mod hub;
+/// Access to large language models (hosted and self-hosted) for explaining run failures
+pub mod llm;
 /// Markdown to sanitized HTML for workflow descriptions
 pub mod markdown;
 /// Models abstracting the database access

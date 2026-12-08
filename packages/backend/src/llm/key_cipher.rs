@@ -3,13 +3,13 @@
 //! The encryption key is the SHA-256 of a domain label and `llm.key_secret`, so the secret must
 //! be random, not a password (the configuration generates one). Every key gets a fresh random
 //! 24-byte nonce; the user id and the provider kind are authenticated as associated data, so a
-//! stored value copied to another user or kind does not decrypt.
+//! stored value copied to another user or kind does not decrypt. The cipher is libsodium's
+//! (`libsodium-rs`, which builds the bundled libsodium; its key type wipes itself on drop).
 
-use chacha20poly1305::{
-    KeyInit, XChaCha20Poly1305, XNonce,
-    aead::{Aead, Payload},
+use libsodium_rs::{
+    crypto_aead::xchacha20poly1305::{self, Key, Nonce},
+    ensure_init,
 };
-use rand::Rng;
 use sha2::{Digest, Sha256};
 
 use super::Error;
@@ -17,13 +17,10 @@ use super::Error;
 /// Separates this use of the secret from any other.
 const KEY_LABEL: &[u8] = b"macworp llm user key v1";
 
-/// Length of an XChaCha20 nonce in bytes.
-const NONCE_LENGTH: usize = 24;
-
 /// Encrypts and decrypts stored API keys.
 pub struct KeyCipher {
-    /// The cipher with the derived key
-    cipher: XChaCha20Poly1305,
+    /// The key derived from the secret
+    key: Key,
 }
 
 /// An encrypted API key.
@@ -49,13 +46,14 @@ impl KeyCipher {
                 "llm.key_secret must be at least 32 bytes long".to_string(),
             ));
         }
+        ensure_init()
+            .map_err(|_| Error::NotConfigured("the crypto library cannot start".to_string()))?;
         let mut hasher = Sha256::new();
         hasher.update(KEY_LABEL);
         hasher.update(secret.as_bytes());
-        let key = hasher.finalize();
-        let cipher = XChaCha20Poly1305::new_from_slice(&key)
+        let key = Key::from_bytes(&hasher.finalize())
             .map_err(|_| Error::NotConfigured("the derived key has a wrong length".to_string()))?;
-        Ok(Self { cipher })
+        Ok(Self { key })
     }
 
     /// The associated data that ties a ciphertext to its owner.
@@ -74,20 +72,16 @@ impl KeyCipher {
     /// * `kind` - the provider kind's name
     /// * `api_key` - the key in clear
     pub fn seal(&self, user_id: i64, kind: &str, api_key: &str) -> Result<Sealed, Error> {
-        let mut nonce = [0u8; NONCE_LENGTH];
-        rand::rng().fill_bytes(&mut nonce);
-        let ciphertext = self
-            .cipher
-            .encrypt(
-                &XNonce::from(nonce),
-                Payload {
-                    msg: api_key.as_bytes(),
-                    aad: &Self::associated_data(user_id, kind),
-                },
-            )
-            .map_err(|_| Error::StoredKeyUnreadable)?;
+        let nonce = Nonce::generate();
+        let ciphertext = xchacha20poly1305::encrypt(
+            api_key.as_bytes(),
+            Some(&Self::associated_data(user_id, kind)),
+            &nonce,
+            &self.key,
+        )
+        .map_err(|_| Error::StoredKeyUnreadable)?;
         Ok(Sealed {
-            nonce: nonce.to_vec(),
+            nonce: nonce.as_bytes().to_vec(),
             ciphertext,
         })
     }
@@ -103,18 +97,14 @@ impl KeyCipher {
     /// [`Error::StoredKeyUnreadable`] when the secret changed, the value was altered or it
     /// belongs to another user or kind.
     pub fn open(&self, user_id: i64, kind: &str, sealed: &Sealed) -> Result<String, Error> {
-        let nonce =
-            XNonce::try_from(sealed.nonce.as_slice()).map_err(|_| Error::StoredKeyUnreadable)?;
-        let plain = self
-            .cipher
-            .decrypt(
-                &nonce,
-                Payload {
-                    msg: &sealed.ciphertext,
-                    aad: &Self::associated_data(user_id, kind),
-                },
-            )
-            .map_err(|_| Error::StoredKeyUnreadable)?;
+        let nonce = Nonce::try_from_slice(&sealed.nonce).map_err(|_| Error::StoredKeyUnreadable)?;
+        let plain = xchacha20poly1305::decrypt(
+            &sealed.ciphertext,
+            Some(&Self::associated_data(user_id, kind)),
+            &nonce,
+            &self.key,
+        )
+        .map_err(|_| Error::StoredKeyUnreadable)?;
         String::from_utf8(plain).map_err(|_| Error::StoredKeyUnreadable)
     }
 }

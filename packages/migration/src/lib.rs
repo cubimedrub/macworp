@@ -10,6 +10,7 @@ mod m20261110_090000_create_reference_data;
 mod m20261112_090000_run_provenance;
 mod m20261117_090000_run_reference_snapshot;
 mod m20261204_090000_run_container_runtime;
+mod m20261208_090000_create_llm_user_providers;
 
 pub struct Migrator;
 
@@ -27,6 +28,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261112_090000_run_provenance::Migration),
             Box::new(m20261117_090000_run_reference_snapshot::Migration),
             Box::new(m20261204_090000_run_container_runtime::Migration),
+            Box::new(m20261208_090000_create_llm_user_providers::Migration),
         ]
     }
 }

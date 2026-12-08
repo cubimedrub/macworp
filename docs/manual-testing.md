@@ -276,5 +276,23 @@ Needs a backend whose `hub_url` is an absolute path to a hub directory (`index.j
 
 13. Desktop: add `hub_url = "/absolute/path/to/hub_template/example"` to `settings.toml` in the app data directory, restart the app: the catalog shows the four sample entries and the "not the official hub" note. Set `hub_url = ""`: after a restart the sidebar has no "Workflow hub". Set `hub_url = "http://example.org"`: the app does not start and names `hub_url` in the message. Remove the key: the official hub again. Start with `--hub-url /absolute/path/to/hub_template/example` (also through `dx serve ... --args`): that directory is used whatever `settings.toml` says; `--hub-url http://example.org` is refused at once.
 
+## LLM provider against a real server (backend)
+Design in `docs/adr/0010-llm-integration.md`. The automated tests in `packages/backend/src/llm/http_tests.rs` use a fake server; the ignored test `live_server` asks a real one, so the genai mapping, the key header and the streaming of each provider kind get checked end to end. Needs a reachable LLM server and, for hosted kinds, a real key. The test reads its settings from environment variables:
+
+| Variable | Meaning |
+| --- | --- |
+| `MACWORP_LLM_KIND` | Provider kind: `openai`, `anthropic`, `gemini`, `mistral`, `openrouter`, `github-models`, `ollama` or `openai-compatible` (default) |
+| `MACWORP_LLM_MODEL` | Model name (required) |
+| `MACWORP_LLM_BASE_URL` | Endpoint; required for `openai-compatible`, optional for `ollama`, refused for the hosted kinds |
+| `MACWORP_LLM_API_KEY` | API key; required for the hosted kinds, optional for the self-hosted ones |
+
+1. Self-hosted server (for example llama.cpp): `MACWORP_LLM_BASE_URL=http://host:8080/v1/ MACWORP_LLM_MODEL=name MACWORP_LLM_API_KEY=key cargo test -p macworp_backend --lib llm::http_tests::live_server -- --ignored --nocapture`. The answer is printed piece by piece and the test passes. Check whether the base URL needs the trailing `/v1/`.
+2. Wrong key: the test fails with `the request failed: ...` naming an unauthorized key, and the message contains no URL, header or response body.
+3. Nothing listening on the URL (or a wrong host): the test fails with an unreachable-server message, again without the URL.
+4. Hosted kinds, one run each with a real key and `MACWORP_LLM_KIND` set (`anthropic`, `gemini`, `openai`, `mistral`, `openrouter`, `github-models`; no `MACWORP_LLM_BASE_URL`): the answer streams. Note which kinds were checked: only the OpenAI-compatible path has been run so far.
+5. `MACWORP_LLM_KIND=ollama` against a local Ollama (no key, no URL): the answer streams.
+
+After testing: note kind, host and date in `docs/adr/0010-llm-integration.md`.
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

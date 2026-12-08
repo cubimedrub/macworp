@@ -27,6 +27,10 @@ pub enum Error {
     /// The provider answered with another error status (status code)
     #[error("The LLM provider answered with status {0}")]
     Rejected(u16),
+    /// A stored API key cannot be decrypted: the `llm.key_secret` changed or the value was
+    /// altered; the user has to enter the key again
+    #[error("The stored API key cannot be read, enter it again")]
+    StoredKeyUnreadable,
     /// The answer is not what an LLM provider sends
     #[error("The LLM provider sent an answer that could not be read")]
     BadResponse,

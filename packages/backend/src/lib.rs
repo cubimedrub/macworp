@@ -245,6 +245,10 @@ where
                 HubController::routes(),
             )
             .nest(
+                macworp_core::routing::LlmRouting::controller_path(),
+                LlmController::routes(),
+            )
+            .nest(
                 WorkerRouting::controller_path(),
                 WorkerController::<F>::routes(state.clone()),
             )

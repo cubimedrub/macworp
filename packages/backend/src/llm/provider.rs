@@ -100,6 +100,20 @@ impl Provider {
         self.api_key.as_deref()
     }
 
+    /// Where requests go, for display before anything is sent: the vendor's name for a hosted
+    /// kind, the host of the base URL for a self-hosted server (Ollama without a URL:
+    /// `localhost`).
+    pub fn destination(&self) -> String {
+        match self.base_url() {
+            Some(url) => reqwest::Url::parse(url)
+                .ok()
+                .and_then(|url| url.host_str().map(str::to_string))
+                .unwrap_or_else(|| self.kind.label().to_string()),
+            None if self.kind == ProviderKind::Ollama => "localhost".to_string(),
+            None => self.kind.label().to_string(),
+        }
+    }
+
     /// The base URL of a self-hosted server.
     pub(super) fn base_url(&self) -> Option<&str> {
         self.base_url.as_deref()

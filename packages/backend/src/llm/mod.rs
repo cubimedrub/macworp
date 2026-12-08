@@ -10,8 +10,12 @@ mod configuration;
 mod error;
 /// `HttpLlm`: the HTTP provider layer built on `genai`
 mod http;
+/// `KeyCipher`: encryption of stored user keys
+mod key_cipher;
 /// `Provider`: one configured provider
 mod provider;
+/// `UserProviders`: the provider a user's requests go to (own key or the administrator's)
+mod user_providers;
 
 #[cfg(test)]
 /// Tests of the HTTP layer against a local fake server
@@ -21,4 +25,6 @@ pub use backend::{LlmBackend, LlmEvent, LlmRequest};
 pub use configuration::{GlobalProvider, LlmConfiguration};
 pub use error::Error;
 pub use http::HttpLlm;
+pub use key_cipher::{KeyCipher, Sealed};
 pub use provider::Provider;
+pub use user_providers::{Error as UserProvidersError, UserProviders};

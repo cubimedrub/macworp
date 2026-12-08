@@ -218,6 +218,23 @@ impl IsRouting for HubRouting {
     const CONTROLLER_PATH: &str = "/hub";
 }
 
+/// Routes of the LLM help, all for signed-in users.
+pub struct LlmRouting;
+impl LlmRouting {
+    /// GET: what is on offer for the user (`LlmStatusResponse`)
+    pub const STATUS_PATH: &str = "/status";
+    /// POST: stores the user's own provider and key (`SetOwnProviderRequest`), answers with the
+    /// new `LlmStatusResponse`; 403 unless the administrator allows user keys, 400 for a kind
+    /// without a fixed endpoint or unusable settings
+    pub const SET_PATH: &str = "/provider";
+    /// POST: removes the user's own provider and key, answers with the new `LlmStatusResponse`
+    pub const DELETE_PATH: &str = "/provider/delete";
+}
+
+impl IsRouting for LlmRouting {
+    const CONTROLLER_PATH: &str = "/llm";
+}
+
 /// Routes for runs
 pub struct RunsRouting;
 impl RunsRouting {

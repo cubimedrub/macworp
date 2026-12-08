@@ -1,4 +1,5 @@
 pub mod group;
+pub mod llm_user_provider;
 mod project;
 pub mod reference_data;
 pub mod run;

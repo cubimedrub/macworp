@@ -165,6 +165,10 @@ impl TestApp {
                 crate::controllers::HubController::routes(),
             )
             .nest(
+                macworp_core::routing::LlmRouting::controller_path(),
+                crate::controllers::LlmController::routes(),
+            )
+            .nest(
                 WorkerRouting::controller_path(),
                 WorkerController::<LocalFilesystem>::routes(state.clone()),
             )

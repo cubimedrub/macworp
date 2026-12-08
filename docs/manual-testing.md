@@ -294,5 +294,17 @@ Design in `docs/adr/0010-llm-integration.md`. The automated tests in `packages/b
 
 After testing: note kind, host and date in `docs/adr/0010-llm-integration.md`.
 
+## AI help on a failed run (web and desktop)
+Design in `docs/adr/0010-llm-integration.md`. Needs a backend with a provider: either `[llm.global_provider]` in the configuration (a self-hosted server such as llama.cpp: `kind = "openai-compatible"`, `base_url`, `model`) or `allow_user_keys = true` with a `key_secret`, plus a failed run with some output (for example a **Container** workflow whose command is `echo "token=abc123 mail me@example.org" >&2; exit 3`). Automated: the endpoint tests in `llm_http_tests.rs` (fake server); not automated: the page, the streaming in a real browser and a real provider.
+
+1. Default configuration (no `[llm]` table): open the failed run in the run panel. Nothing about an AI help is shown.
+2. With `[llm.global_provider]`: below the output of the failed run a note names the provider, the model and the destination host and says secrets, e-mail addresses and user names in paths are masked. A running, succeeded or cancelled run shows no help.
+3. Press "Explain this failure": the button is disabled with a spinner, the answer appears and grows while it arrives (a slow local model can take a minute before the first words). When it is complete the note "Written by an AI ... can be wrong." appears and the button reads "Explain again". The answer is plain text (a `<b>` in the log or answer is shown as text, not as markup).
+4. On the self-hosted server's own log (or with `-vvv` on the backend, request logging on the provider side) check that the log tail it received holds `token=<secret>` and `<email>` instead of the values, and that a home directory reads `/home/<user>`.
+5. Select another run, then the failed one again: the earlier answer is gone, the explanation starts fresh. Open the failed run of a project where you are only a viewer: the button works. A user without access gets nothing.
+6. Stop the provider and press the button: a red "Failed to explain the failure: The LLM provider cannot be reached" without a URL. Give a wrong key: "... refused the API key". Set `requests_per_hour_per_user = 1` and press twice: "Too many LLM requests, try again in ... seconds".
+7. With `allow_user_keys = true` (web): the button "Use my own API key" opens the dialog. Choose a provider, enter a model and a key, save: the note now says "your own key", and the dialog shows "ending in" the last four characters when reopened; the key field is empty. Saving with an empty model or key is not possible. "Remove key" returns to the administrator's provider (or the "not set up" text). Another user does not see this key. Reload the page: the key is still there but never shown.
+8. Desktop: the key dialog is not offered yet (desktop providers are a separate step).
+
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.

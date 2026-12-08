@@ -6,10 +6,12 @@ use std::{
 };
 
 use dioxus::signals::Signal;
+use futures_util::StreamExt;
 use macworp_core::{
     authentication::TokenType,
     entities::Role,
     hub::{HubEntryResponse, HubIndexResponse},
+    llm::{LlmStatusResponse, SetOwnProviderRequest},
     requests::{
         GrantShareRequest, GroupMemberRequest, NewGroupRequest, NewProjectRequest, NewUserRequest,
         NewWorkflowIntegrationRequest, PasswordLoginRequest, PreviewDescriptionRequest,
@@ -59,7 +61,7 @@ pub enum Error {
     #[error("Invalid URL: {0}")]
     InvalidUrl(String),
     /// The backend refused the request and said why in plain words (HTTP 400, 403, 404, 409,
-    /// 502 or 503 with a readable body, e.g. "This workflow needs Podman."). Shows only that text: the
+    /// 429, 502 or 503 with a readable body, e.g. "This workflow needs Podman."). Shows only that text: the
     /// status and URL are for the log, not for the user.
     #[error("{0}")]
     Rejected(String),
@@ -82,7 +84,7 @@ impl Error {
     }
 
     /// The error for a failed backend response. HTTP 401 is [`Error::Unauthorized`]; a refusal
-    /// with a short readable text (400, 403, 404, 409, 502, 503) is [`Error::Rejected`] with just
+    /// with a short readable text (400, 403, 404, 409, 429, 502, 503) is [`Error::Rejected`] with just
     /// that text; everything else (500, empty or HTML bodies) is [`Error::Backend`] with the
     /// technical details, which are all there is to tell.
     ///
@@ -99,7 +101,7 @@ impl Error {
         let readable = !text.is_empty() && text.len() <= 500 && !text.starts_with('<');
         if readable && status == http::StatusCode::LOCKED {
             Self::Locked(text.to_string())
-        } else if readable && matches!(status.as_u16(), 400 | 403 | 404 | 409 | 502 | 503) {
+        } else if readable && matches!(status.as_u16(), 400 | 403 | 404 | 409 | 429 | 502 | 503) {
             Self::Rejected(text.to_string())
         } else {
             Self::Backend(technical)
@@ -176,6 +178,11 @@ impl Client {
     }
 
     /// Returns a sub client to access runs
+    pub fn llm<'a>(&'a self) -> LlmClient<'a> {
+        LlmClient::new(self)
+    }
+
+    /// Runs subclient
     pub fn runs<'a>(&'a self) -> RunsClient<'a> {
         RunsClient::new(self)
     }
@@ -2222,6 +2229,125 @@ impl<'a> RunsClient<'a> {
         let url = self.url(&RunsRouting::CANCEL_PATH.replace("{id}", &id.to_string()));
         self.send(reqwest::Client::new().post(&url), jwt, "cancel run")
             .await
+    }
+}
+
+/// Longest wait for the answer of an LLM: self-hosted models can take minutes to start
+/// answering.
+const LLM_ANSWER_TIMEOUT_SECONDS: u64 = 600;
+
+/// LLM help subclient: what is on offer, the user's own key, and the explanation of a run.
+pub struct LlmClient<'a> {
+    base_client: &'a Client,
+}
+
+impl<'a> LlmClient<'a> {
+    /// Creates an LLM client on top of the base client
+    pub fn new(base_client: &'a Client) -> Self {
+        Self { base_client }
+    }
+
+    /// Full URL of an LLM endpoint
+    fn url(&self, path: &str) -> String {
+        format!(
+            "{}{}{path}",
+            self.base_client.base_url(),
+            LlmRouting::controller_path()
+        )
+    }
+
+    /// What the LLM help offers the user: the provider a request would use, whether own keys are
+    /// allowed, and the user's own provider (never its key).
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    pub async fn status(&self, jwt: &str) -> Result<LlmStatusResponse, Error> {
+        let url = self.url(LlmRouting::STATUS_PATH);
+        let response = self
+            .base_client
+            .send_authenticated(
+                reqwest::Client::new().get(&url),
+                jwt,
+                "fetch the LLM status",
+            )
+            .await?;
+        response.json().await.map_err(Error::Request)
+    }
+
+    /// Stores the user's own provider and key on the server (encrypted there, never returned).
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `request` - Provider kind (a hosted one), model and API key
+    pub async fn set_own(
+        &self,
+        jwt: &str,
+        request: &SetOwnProviderRequest,
+    ) -> Result<LlmStatusResponse, Error> {
+        let url = self.url(LlmRouting::SET_PATH);
+        let response = self
+            .base_client
+            .send_authenticated(
+                reqwest::Client::new().post(&url).json(request),
+                jwt,
+                "save the API key",
+            )
+            .await?;
+        response.json().await.map_err(Error::Request)
+    }
+
+    /// Removes the user's own provider and key.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    pub async fn remove_own(&self, jwt: &str) -> Result<LlmStatusResponse, Error> {
+        let url = self.url(LlmRouting::DELETE_PATH);
+        let response = self
+            .base_client
+            .send_authenticated(reqwest::Client::new().post(&url), jwt, "remove the API key")
+            .await?;
+        response.json().await.map_err(Error::Request)
+    }
+
+    /// Asks the LLM why a run failed. The answer arrives in pieces; `on_text` is called with the
+    /// whole answer so far after each piece.
+    ///
+    /// # Arguments
+    /// * `jwt` - The JWT for authentication
+    /// * `run_id` - The run to explain
+    /// * `on_text` - Called with the answer received so far
+    pub async fn explain(
+        &self,
+        jwt: &str,
+        run_id: i64,
+        mut on_text: impl FnMut(&str),
+    ) -> Result<(), Error> {
+        let url = self.url(&LlmRouting::EXPLAIN_PATH.replace("{run_id}", &run_id.to_string()));
+        let request = reqwest::Client::new()
+            .post(&url)
+            .timeout(std::time::Duration::from_secs(LLM_ANSWER_TIMEOUT_SECONDS));
+        // The generic helper would apply the short timeout of ordinary requests
+        let response = request
+            .header(
+                http::header::AUTHORIZATION,
+                format!("{} {jwt}", TokenType::Jwt),
+            )
+            .send()
+            .await?;
+        if !response.status().is_success() {
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            tracing::error!("Failed to explain the run: HTTP {status}, response text: {text}");
+            return Err(Error::from_response("explain the run", status, &text));
+        }
+        // A piece may end inside a multi-byte character, so decode everything received so far
+        let mut received: Vec<u8> = Vec::new();
+        let mut pieces = response.bytes_stream();
+        while let Some(piece) = pieces.next().await {
+            received.extend_from_slice(&piece?);
+            on_text(&String::from_utf8_lossy(&received));
+        }
+        Ok(())
     }
 }
 

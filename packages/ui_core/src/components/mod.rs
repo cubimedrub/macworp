@@ -14,6 +14,8 @@ pub mod file_browser;
 pub mod icon;
 /// Icon-only button with a required label
 pub mod icon_button;
+/// AI help: explain a failed run, store the user's own API key
+pub mod llm;
 /// Backend-rendered, sanitized Markdown (workflow descriptions)
 pub mod markdown;
 /// The dialog shell: Escape, backdrop click, focus in, trap and return

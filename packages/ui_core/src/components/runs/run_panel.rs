@@ -10,7 +10,9 @@ use macworp_core::{
 use thiserror::Error;
 
 use super::progress::progress_view;
-use crate::{client::Client, configuration::Configuration, storage::IsStorage};
+use crate::{
+    client::Client, components::llm::ExplainPanel, configuration::Configuration, storage::IsStorage,
+};
 
 /// Poll interval while a run is queued or running
 const ACTIVE_POLL: Duration = Duration::from_secs(1);
@@ -227,6 +229,10 @@ pub fn RunPanel<S: IsStorage + 'static>(props: RunPanelProps) -> Element {
                 }
                 if let Some(run) = selected_run {
                     {run_details(&run, newest_id, &chunks.read(), *hidden_chunks.read())}
+                    if run.status == RunStatus::Failed {
+                        // The key resets the panel (answer, status) when another run is selected
+                        ExplainPanel::<S> { key: "explain-{run.id}", run_id: run.id }
+                    }
                 }
             }
         }

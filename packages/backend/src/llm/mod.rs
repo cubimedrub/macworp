@@ -4,6 +4,8 @@
 
 /// `LlmBackend`, `LlmRequest`, `LlmEvent`: the provider-independent interface
 mod backend;
+/// `LlmConfiguration`: the `[llm]` section of the backend configuration
+mod configuration;
 /// `Error`: why a request failed, reduced to safe categories
 mod error;
 /// `HttpLlm`: the HTTP provider layer built on `genai`
@@ -16,6 +18,7 @@ mod provider;
 mod http_tests;
 
 pub use backend::{LlmBackend, LlmEvent, LlmRequest};
+pub use configuration::{GlobalProvider, LlmConfiguration};
 pub use error::Error;
 pub use http::HttpLlm;
 pub use provider::Provider;

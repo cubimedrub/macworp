@@ -187,6 +187,9 @@ pub struct Configuration {
     max_workflow_files: usize,
     /// Worker credentials
     worker: WorkerCredentials,
+    /// LLM help (explaining failed runs): off unless a global provider or user keys are set up
+    #[serde(default)]
+    llm: crate::llm::LlmConfiguration,
     /// Login providers
     // TODO: Store as hashset, needs custom module for serialization
     login_providers: Vec<LoginProvider>,
@@ -263,6 +266,12 @@ impl Configuration {
             tracing::error!("hub_url is not valid: {reason}");
             return Err(crate::error::Error::Configuration(
                 "hub_url must be empty, an https:// URL or an absolute directory path",
+            ));
+        }
+        if let Err(reason) = self.llm.validate() {
+            tracing::error!("llm configuration is not valid: {reason}");
+            return Err(crate::error::Error::Configuration(
+                "the [llm] section is not valid, see the log for the reason",
             ));
         }
         if self.worker_lease_seconds < 5 {
@@ -401,6 +410,16 @@ impl Configuration {
     /// configuration is validated at start, [`Self::validate`]) also counts as off.
     pub fn hub_location(&self) -> Option<crate::hub::HubLocation> {
         crate::hub::HubLocation::parse(&self.hub_url).ok().flatten()
+    }
+
+    /// The `[llm]` section.
+    pub fn llm(&self) -> &crate::llm::LlmConfiguration {
+        &self.llm
+    }
+
+    /// Mutable access to the `[llm]` section (tests and the desktop app set it).
+    pub fn llm_mut(&mut self) -> &mut crate::llm::LlmConfiguration {
+        &mut self.llm
     }
 
     /// Seconds the hub index is served before a refresh.
@@ -609,6 +628,7 @@ impl Default for Configuration {
             max_workflow_extracted_bytes: default_max_workflow_extracted_bytes(),
             max_workflow_files: default_max_workflow_files(),
             worker: WorkerCredentials::default(),
+            llm: crate::llm::LlmConfiguration::generated(),
             login_providers: vec![LoginProvider::Local(LocalLoginProvider::default())],
             cors_allowed_origins: Vec::new(),
             max_runs_per_project: DEFAULT_MAX_RUNS_PER_PROJECT,

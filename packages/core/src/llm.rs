@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 use strum::{Display, EnumIter, EnumString};
 
-/// Kind of an LLM provider: which API the backend speaks to it.
+/// Kind of an LLM provider: which API the backend speaks to it. The names in files and API
+/// payloads are `openai`, `anthropic`, `gemini`, `mistral`, `openrouter`, `github-models`,
+/// `ollama` and `openai-compatible`.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Display, EnumString, EnumIter,
 )]
@@ -11,6 +13,8 @@ use strum::{Display, EnumIter, EnumString};
 #[strum(serialize_all = "kebab-case")]
 pub enum ProviderKind {
     /// OpenAI (ChatGPT models) at its fixed endpoint
+    #[serde(rename = "openai")]
+    #[strum(serialize = "openai")]
     OpenAi,
     /// Anthropic (Claude models) at its fixed endpoint
     Anthropic,
@@ -20,10 +24,14 @@ pub enum ProviderKind {
     Mistral,
     /// OpenRouter (one key for many providers' models, named `vendor/model`) at its fixed
     /// endpoint
+    #[serde(rename = "openrouter")]
+    #[strum(serialize = "openrouter")]
     OpenRouter,
     /// GitHub Models (Microsoft-owned GitHub; models of several vendors behind one GitHub token
     /// with the models permission) at its fixed endpoint. This is not the Copilot subscription,
     /// which needs another login flow and is not supported.
+    #[serde(rename = "github-models")]
+    #[strum(serialize = "github-models")]
     GitHubModels,
     /// An Ollama server, by default `http://localhost:11434`; usually without a key. Only an
     /// administrator (global provider) or the desktop user may configure it.
@@ -31,6 +39,8 @@ pub enum ProviderKind {
     /// A server that speaks the OpenAI chat-completions API (llama.cpp, vLLM, Azure OpenAI's
     /// compatible endpoint, ...) at a base URL. Only an administrator (global provider) or the
     /// desktop user may configure it.
+    #[serde(rename = "openai-compatible")]
+    #[strum(serialize = "openai-compatible")]
     OpenAiCompatible,
 }
 
@@ -57,15 +67,29 @@ impl ProviderKind {
 mod tests {
     use super::*;
 
-    /// Kinds are written in kebab case in configuration files and API payloads.
+    /// Every kind has one readable name that serde and `Display` agree on.
     #[test]
-    fn kinds_use_kebab_case() {
+    fn names_are_readable_and_consistent() {
+        use strum::IntoEnumIterator;
+        let names: Vec<String> = ProviderKind::iter().map(|kind| kind.to_string()).collect();
         assert_eq!(
-            ProviderKind::OpenAiCompatible.to_string(),
-            "open-ai-compatible"
+            names,
+            [
+                "openai",
+                "anthropic",
+                "gemini",
+                "mistral",
+                "openrouter",
+                "github-models",
+                "ollama",
+                "openai-compatible"
+            ]
         );
-        let parsed: ProviderKind = serde_json::from_str("\"open-ai-compatible\"").unwrap();
-        assert_eq!(parsed, ProviderKind::OpenAiCompatible);
+        for kind in ProviderKind::iter() {
+            let json = serde_json::to_string(&kind).unwrap();
+            assert_eq!(json, format!("\"{kind}\""));
+            assert_eq!(serde_json::from_str::<ProviderKind>(&json).unwrap(), kind);
+        }
     }
 
     /// Hosted kinds have fixed endpoints and need a key; Ollama and the compatible kind are

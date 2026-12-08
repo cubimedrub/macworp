@@ -4957,6 +4957,7 @@ dependencies = [
  "password-auth",
  "pulldown-cmark",
  "rand 0.10.3",
+ "regex",
  "reqwest 0.13.5",
  "rpassword",
  "sea-orm",

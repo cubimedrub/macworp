@@ -30,6 +30,7 @@ macworp_database_migration = { workspace = true }
 password-auth = { workspace = true }
 git2 = { workspace = true, features = ["https", "vendored-libgit2", "vendored-openssl"] }
 rand = { workspace = true }
+regex = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }
 rpassword = { workspace = true, optional = true }
 sea-orm = { workspace = true, features = ["macros"] }

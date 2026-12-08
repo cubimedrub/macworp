@@ -229,6 +229,11 @@ impl LlmRouting {
     pub const SET_PATH: &str = "/provider";
     /// POST: removes the user's own provider and key, answers with the new `LlmStatusResponse`
     pub const DELETE_PATH: &str = "/provider/delete";
+    /// POST: asks the provider why a run failed and streams the answer as plain text. Needs the
+    /// Viewer role on the run's project; 400 when no provider is set up, 429 (with
+    /// `Retry-After`) when the user's hourly limit is used up, 409 for an unreadable stored key,
+    /// 502 when the provider fails
+    pub const EXPLAIN_PATH: &str = "/explain/{run_id}";
 }
 
 impl IsRouting for LlmRouting {

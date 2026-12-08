@@ -16,6 +16,7 @@ use crate::{
     configuration::{Configuration, WORKFLOWS_DIRECTORY_NAME},
     error::Error,
     hub::HubClient,
+    llm::RateLimiter,
     nf_core_index::NfCoreIndex,
     reference_directory::ReferenceDirectory,
     reference_snapshots::ReferenceSnapshots,
@@ -43,6 +44,8 @@ pub struct State {
     prefetches: Mutex<HashMap<i64, (u64, PrefetchResponse)>>,
     /// Tokens that authenticate one request made by the browser itself (downloads)
     one_time_tokens: OneTimeTokens,
+    /// Counts the LLM requests of each user
+    llm_rate_limiter: RateLimiter,
     /// The container runtime of this machine, provided by the desktop app
     #[cfg(feature = "integration")]
     runtime_control: Option<Arc<dyn crate::runtime_control::RuntimeControl>>,
@@ -73,6 +76,8 @@ impl State {
                 config.storage_directory().join(WORKFLOWS_DIRECTORY_NAME),
             ))
         });
+        let llm_rate_limiter =
+            RateLimiter::new(config.llm().requests_per_hour_per_user().unwrap_or(0));
         Ok(Self {
             config,
             db,
@@ -84,6 +89,7 @@ impl State {
             hub,
             prefetches: Mutex::default(),
             one_time_tokens: OneTimeTokens::default(),
+            llm_rate_limiter,
             #[cfg(feature = "integration")]
             runtime_control: None,
         })
@@ -110,6 +116,11 @@ impl State {
     #[cfg(feature = "integration")]
     pub fn runtime_control(&self) -> Option<&Arc<dyn crate::runtime_control::RuntimeControl>> {
         self.runtime_control.as_ref()
+    }
+
+    /// Counts the LLM requests of each user against `llm.requests_per_hour_per_user`.
+    pub fn llm_rate_limiter(&self) -> &RateLimiter {
+        &self.llm_rate_limiter
     }
 
     /// The store of one-time tokens, see [`OneTimeTokens`].

@@ -424,7 +424,32 @@ impl TestApp {
         user: Option<&User>,
         uri: &str,
     ) -> (StatusCode, http::HeaderMap, Vec<u8>) {
-        let mut request = Request::builder().method(Method::GET).uri(uri);
+        self.raw(user, Method::GET, uri).await
+    }
+
+    /// `POST uri` without a body as `user`, returning status, headers and the raw response body
+    /// (for endpoints that answer with plain text).
+    ///
+    /// # Arguments
+    /// * `user` - Authenticated user
+    /// * `uri` - Request path with query
+    pub async fn post_raw(&self, user: &User, uri: &str) -> (StatusCode, http::HeaderMap, Vec<u8>) {
+        self.raw(Some(user), Method::POST, uri).await
+    }
+
+    /// Sends a request without a body and returns status, headers and the raw response body.
+    ///
+    /// # Arguments
+    /// * `user` - Authenticated user, or `None` to send no `Authorization` header
+    /// * `method` - HTTP method
+    /// * `uri` - Request path with query
+    async fn raw(
+        &self,
+        user: Option<&User>,
+        method: Method,
+        uri: &str,
+    ) -> (StatusCode, http::HeaderMap, Vec<u8>) {
+        let mut request = Request::builder().method(method).uri(uri);
         if let Some(user) = user {
             let token =
                 JsonWebToken::encode(user.id, user.token_version, self.state.config()).unwrap();

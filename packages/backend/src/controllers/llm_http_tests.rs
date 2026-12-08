@@ -1,10 +1,19 @@
-use http::{Method, StatusCode};
+use std::sync::{Arc, Mutex};
+
+use axum::{Router, extract::State, http::HeaderMap, response::IntoResponse, routing::post};
+use http::{Method, StatusCode, header};
+use macworp_core::{
+    entities::{LogStream, Role},
+    llm::ProviderKind,
+};
 use serde_json::{Value, json};
+use tokio::net::TcpListener;
 
 use crate::{
+    authorization::Principal,
     configuration::Configuration,
     llm::{LlmConfiguration, UserProviders},
-    models::llm_user_provider::Model as StoredProvider,
+    models::{Project, RunLogTable, llm_user_provider::Model as StoredProvider},
     test_support::{TestApp, WORKER_PASSWORD},
 };
 
@@ -68,6 +77,7 @@ async fn needs_a_user() {
         (Method::GET, "/llm/status"),
         (Method::POST, "/llm/provider"),
         (Method::POST, "/llm/provider/delete"),
+        (Method::POST, "/llm/explain/1"),
     ] {
         let (status, _) = app.send(None, method.clone(), uri, None).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
@@ -231,4 +241,194 @@ async fn unreadable_key_is_not_silently_replaced() {
         .await
         .unwrap();
     assert!(resolved.is_some());
+}
+
+/// A fake OpenAI-compatible server: records the bodies it receives and streams a short answer,
+/// or answers 401 when `reject` is set. Returns its base URL and the recorded bodies.
+///
+/// # Arguments
+/// * `reject` - answer every request with 401
+async fn fake_llm(reject: bool) -> (String, Arc<Mutex<Vec<String>>>) {
+    const ANSWER: &str = concat!(
+        "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Out of \"}}]}\n\n",
+        "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"memory.\"},\"finish_reason\":\"stop\"}]}\n\n",
+        "data: [DONE]\n\n",
+    );
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let handler = move |State(received): State<Arc<Mutex<Vec<String>>>>,
+                        _headers: HeaderMap,
+                        body: String| async move {
+        received.lock().unwrap().push(body);
+        if reject {
+            return (StatusCode::UNAUTHORIZED, "{}").into_response();
+        }
+        ([("content-type", "text/event-stream")], ANSWER).into_response()
+    };
+    let application = Router::new()
+        .route("/v1/chat/completions", post(handler))
+        .with_state(received.clone());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, application).await.unwrap() });
+    (format!("http://{address}/v1/"), received)
+}
+
+/// An app whose global provider is the fake server.
+///
+/// # Arguments
+/// * `base_url` - where the fake server listens
+/// * `extra` - more `[llm]` settings (merged over the provider)
+async fn app_with_fake(base_url: &str, extra: Value) -> TestApp {
+    let mut section = json!({
+        "global_provider": {
+            "kind": ProviderKind::OpenAiCompatible.to_string(),
+            "model": "m",
+            "base_url": base_url,
+        }
+    });
+    section
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    TestApp::new_with(move |configuration| set_llm(configuration, section)).await
+}
+
+/// A run of a new project of `owner`, with `lines` as its log.
+///
+/// # Arguments
+/// * `app` - the app
+/// * `owner` - owns the project
+/// * `lines` - the log lines
+async fn run_with_log(
+    app: &TestApp,
+    owner: &crate::models::User,
+    lines: &[String],
+) -> (Project, i64) {
+    let project = app.project(owner, "proj").await;
+    let workflow = app.workflow(owner, "flow").await;
+    let run = app.run(&project, &workflow).await;
+    RunLogTable::append(app.state.db(), run.id, LogStream::Stderr, lines, 0)
+        .await
+        .unwrap();
+    (project, run.id)
+}
+
+/// The answer streams as text, and what the provider receives is the capped, redacted log tail.
+#[tokio::test]
+async fn explain_sends_a_redacted_tail_and_streams_the_answer() {
+    let (url, received) = fake_llm(false).await;
+    let app = app_with_fake(&url, json!({"max_log_bytes": 1024})).await;
+    let alice = app.user("alice").await;
+    let mut lines: Vec<String> = (0..200)
+        .map(|number| format!("line {number:03} ok"))
+        .collect();
+    lines.insert(0, "FIRST-LINE-MARKER".to_string());
+    lines.push(
+        "ERROR token=abc123456789 for mail alice@example.org in /home/alice/data".to_string(),
+    );
+    let (_, run_id) = run_with_log(&app, &alice, &lines).await;
+
+    let (status, headers, body) = app
+        .post_raw(&alice, &format!("/llm/explain/{run_id}"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(String::from_utf8(body).unwrap(), "Out of memory.");
+    assert_eq!(headers[header::CONTENT_TYPE], "text/plain; charset=utf-8");
+
+    let received = received.lock().unwrap();
+    assert_eq!(received.len(), 1);
+    let sent = &received[0];
+    assert!(sent.contains("line 199 ok"), "the end of the log is sent");
+    assert!(sent.contains("only its end is shown"));
+    assert!(!sent.contains("FIRST-LINE-MARKER"), "the beginning is cut");
+    assert!(!sent.contains("abc123456789"), "the token is masked");
+    assert!(
+        !sent.contains("alice"),
+        "the e-mail and home directory are masked"
+    );
+    assert!(sent.contains("<email>"));
+}
+
+/// A user who cannot see the project gets nothing and nothing is sent; a viewer may ask.
+#[tokio::test]
+async fn explain_needs_the_viewer_role() {
+    let (url, received) = fake_llm(false).await;
+    let app = app_with_fake(&url, json!({})).await;
+    let alice = app.user("alice").await;
+    let bob = app.user("bob").await;
+    let (project, run_id) = run_with_log(&app, &alice, &["boom".to_string()]).await;
+    let uri = format!("/llm/explain/{run_id}");
+
+    let (status, ..) = app.post_raw(&bob, &uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(received.lock().unwrap().is_empty());
+
+    app.share::<Project>(project.id, Principal::User(bob.id), Role::Viewer)
+        .await;
+    let (status, ..) = app.post_raw(&bob, &uri).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, ..) = app.post_raw(&alice, "/llm/explain/9999").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// Without a provider nothing is sent and the answer says so.
+#[tokio::test]
+async fn explain_without_a_provider_is_refused() {
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    let (_, run_id) = run_with_log(&app, &alice, &["boom".to_string()]).await;
+    let (status, _, body) = app
+        .post_raw(&alice, &format!("/llm/explain/{run_id}"))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(String::from_utf8_lossy(&body).contains("not set up"));
+}
+
+/// The hourly limit applies per user and answers 429 with `Retry-After`.
+#[tokio::test]
+async fn explain_is_rate_limited_per_user() {
+    let (url, received) = fake_llm(false).await;
+    let app = app_with_fake(&url, json!({"requests_per_hour_per_user": 1})).await;
+    let alice = app.user("alice").await;
+    let bob = app.user("bob").await;
+    let (project, run_id) = run_with_log(&app, &alice, &["boom".to_string()]).await;
+    app.share::<Project>(project.id, Principal::User(bob.id), Role::Viewer)
+        .await;
+    let uri = format!("/llm/explain/{run_id}");
+
+    assert_eq!(app.post_raw(&alice, &uri).await.0, StatusCode::OK);
+    let (status, headers, _) = app.post_raw(&alice, &uri).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    let wait: u64 = headers[header::RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((1..=3600).contains(&wait));
+    assert_eq!(
+        received.lock().unwrap().len(),
+        1,
+        "the second request is not sent"
+    );
+    assert_eq!(
+        app.post_raw(&bob, &uri).await.0,
+        StatusCode::OK,
+        "bob has his own count"
+    );
+}
+
+/// A provider that refuses the key is a 502 whose message names no server.
+#[tokio::test]
+async fn explain_reports_a_provider_failure_briefly() {
+    let (url, _) = fake_llm(true).await;
+    let app = app_with_fake(&url, json!({})).await;
+    let alice = app.user("alice").await;
+    let (_, run_id) = run_with_log(&app, &alice, &["boom".to_string()]).await;
+    let (status, _, body) = app
+        .post_raw(&alice, &format!("/llm/explain/{run_id}"))
+        .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    let message = String::from_utf8(body).unwrap();
+    assert!(message.contains("refused the API key"), "{message}");
+    assert!(!message.contains("127.0.0.1"), "{message}");
 }

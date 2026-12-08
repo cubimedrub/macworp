@@ -8,12 +8,18 @@ mod backend;
 mod configuration;
 /// `Error`: why a request failed, reduced to safe categories
 mod error;
+/// The question "why did this run fail?": prompt and log tail
+mod explain;
 /// `HttpLlm`: the HTTP provider layer built on `genai`
 mod http;
 /// `KeyCipher`: encryption of stored user keys
 mod key_cipher;
 /// `Provider`: one configured provider
 mod provider;
+/// `RateLimiter`: requests per user and hour
+mod rate_limit;
+/// Masking of secrets and personal data in logs
+mod redaction;
 /// `UserProviders`: the provider a user's requests go to (own key or the administrator's)
 mod user_providers;
 
@@ -24,7 +30,10 @@ mod http_tests;
 pub use backend::{LlmBackend, LlmEvent, LlmRequest};
 pub use configuration::{GlobalProvider, LlmConfiguration};
 pub use error::Error;
+pub use explain::{RunOutcome, request as explain_request, tail};
 pub use http::HttpLlm;
 pub use key_cipher::{KeyCipher, Sealed};
 pub use provider::Provider;
+pub use rate_limit::RateLimiter;
+pub use redaction::redact;
 pub use user_providers::{Error as UserProvidersError, UserProviders};

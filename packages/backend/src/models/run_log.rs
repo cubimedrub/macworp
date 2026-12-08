@@ -119,6 +119,54 @@ impl Entity {
             .await
     }
 
+    /// The end of the log of a run: the newest chunks holding at least `min_bytes` of content (or
+    /// all of them if the log is shorter), oldest first, and whether older chunks exist.
+    ///
+    /// # Arguments
+    /// * `db` - database connection
+    /// * `run_id` - the run
+    /// * `min_bytes` - how much content to collect at least
+    pub async fn tail<C: ConnectionTrait>(
+        db: &C,
+        run_id: i64,
+        min_bytes: usize,
+    ) -> Result<(Vec<Model>, bool), DbErr> {
+        const PAGE: u64 = 50;
+        let mut chunks: Vec<Model> = Vec::new();
+        let mut bytes = 0;
+        let mut before = i64::MAX;
+        loop {
+            let page = Entity::find()
+                .filter(Column::RunId.eq(run_id))
+                .filter(Column::Seq.lt(before))
+                .order_by_desc(Column::Seq)
+                .limit(PAGE)
+                .all(db)
+                .await?;
+            let last_page = (page.len() as u64) < PAGE;
+            for chunk in page {
+                before = chunk.seq;
+                bytes += chunk.content.len();
+                chunks.push(chunk);
+                if bytes >= min_bytes {
+                    // Older chunks exist unless this was the first one
+                    let older = Entity::find()
+                        .filter(Column::RunId.eq(run_id))
+                        .filter(Column::Seq.lt(before))
+                        .count(db)
+                        .await?
+                        > 0;
+                    chunks.reverse();
+                    return Ok((chunks, older));
+                }
+            }
+            if last_page {
+                chunks.reverse();
+                return Ok((chunks, false));
+            }
+        }
+    }
+
     /// Next free `seq` and stored content size in bytes of a run
     async fn position<C: ConnectionTrait>(db: &C, run_id: i64) -> Result<(i64, u64), DbErr> {
         let row: Option<(i64, i64)> = Entity::find()

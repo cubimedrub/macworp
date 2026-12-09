@@ -349,6 +349,40 @@ async fn explain_sends_a_redacted_tail_and_streams_the_answer() {
     assert!(sent.contains("<email>"));
 }
 
+/// The `audience` query picks the instructions the provider gets, plain words by default, and an
+/// unknown audience is refused before anything is sent.
+#[tokio::test]
+async fn explain_audience_picks_the_instructions() {
+    let (url, received) = fake_llm(false).await;
+    let app = app_with_fake(&url, json!({})).await;
+    let alice = app.user("alice").await;
+    let (_, run_id) = run_with_log(&app, &alice, &["ERROR boom".to_string()]).await;
+
+    for (query, expected) in [
+        ("", "no idea what containers"),
+        ("?audience=user", "no idea what containers"),
+        ("?audience=expert", "technical reader"),
+    ] {
+        let (status, ..) = app
+            .post_raw(&alice, &format!("/llm/explain/{run_id}{query}"))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{query}");
+        let sent = received.lock().unwrap().last().unwrap().clone();
+        assert!(sent.contains(expected), "{query}: {sent}");
+        assert!(sent.contains("Workflow engine:"), "{query}: {sent}");
+        assert!(
+            sent.contains("role on the project: owner"),
+            "{query}: {sent}"
+        );
+    }
+    let before = received.lock().unwrap().len();
+    let (status, ..) = app
+        .post_raw(&alice, &format!("/llm/explain/{run_id}?audience=pirate"))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(received.lock().unwrap().len(), before, "nothing was sent");
+}
+
 /// A user who cannot see the project gets nothing and nothing is sent; a viewer may ask.
 #[tokio::test]
 async fn explain_needs_the_viewer_role() {

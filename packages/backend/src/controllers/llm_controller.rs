@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::{
     Json, Router,
     body::{Body, Bytes},
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -15,7 +15,7 @@ use macworp_core::llm::{
     OwnProviderSummary, SelectLocalProviderRequest, TestProviderResponse,
 };
 use macworp_core::{
-    llm::{LlmStatusResponse, SetOwnProviderRequest},
+    llm::{ExplainAudience, LlmStatusResponse, SetOwnProviderRequest},
     routing::LlmRouting,
 };
 use sea_orm::{DbErr, EntityTrait};
@@ -25,12 +25,20 @@ use crate::{
     authentication::middleware::RequireUser,
     authorization::{Error as AuthorizationError, Viewer, authorize},
     llm::{
-        Error as LlmError, HttpLlm, LlmBackend, LlmEvent, LlmRequest, Provider, RunOutcome,
-        UserProviders, UserProvidersError, explain_request,
+        Deployment, Error as LlmError, HttpLlm, LlmBackend, LlmEvent, LlmRequest, Provider,
+        RunOutcome, UserProviders, UserProvidersError, explain_request,
     },
     models::{Project, RunLogTable, RunTable},
     state::State as AppState,
 };
+
+/// The query of the explain route.
+#[derive(Debug, serde::Deserialize)]
+struct ExplainQuery {
+    /// Who the answer is for, plain words when absent
+    #[serde(default)]
+    audience: ExplainAudience,
+}
 
 /// Why an LLM request failed. The messages carry no key and no server detail.
 #[derive(Debug, Error)]
@@ -188,17 +196,22 @@ impl LlmController {
     ///
     /// # Arguments
     /// * `run_id` - the run to explain; the user needs the Viewer role on its project
+    /// * `query` - the `audience` the answer is written for, plain words by default
     async fn explain(
         State(state): State<Arc<AppState>>,
         RequireUser(user): RequireUser,
         Path(run_id): Path<i64>,
+        Query(query): Query<ExplainQuery>,
     ) -> Result<Response, Error> {
         let user_id = user.id;
+        let is_admin = user.is_admin;
         let run = RunTable::find_by_id(run_id)
             .one(state.db())
             .await?
             .ok_or(Error::RunNotFound)?;
-        authorize::<Project, Viewer>(&state, user, run.project_id).await?;
+        let role = authorize::<Project, Viewer>(&state, user, run.project_id)
+            .await?
+            .role;
 
         let configuration = state.config().llm();
         let provider = Self::provider_of(&state, user_id)
@@ -220,8 +233,19 @@ impl LlmController {
             status: format!("{:?}", run.status).to_lowercase(),
             exit_code: run.exit_code,
             error: run.error,
+            failure_reason: run.failure_reason,
+            engine: format!("{:?}", run.configuration.engine()),
+            engine_version: run.configuration.engine_version().map(str::to_string),
+            role,
+            deployment: if Self::is_desktop(&state) {
+                Deployment::desktop_here()
+            } else {
+                Deployment::Server
+            },
+            container_runtime: run.container_runtime,
+            is_admin,
         };
-        let request = explain_request(&outcome, &log, max_bytes, earlier_omitted);
+        let request = explain_request(&outcome, &log, max_bytes, earlier_omitted, query.audience);
 
         let answer = HttpLlm::new(provider)?.stream(request).await?;
         let body = Body::from_stream(
@@ -244,6 +268,20 @@ impl LlmController {
             body,
         )
             .into_response())
+    }
+
+    /// Whether the backend runs inside the desktop app (it has a list of local providers).
+    ///
+    /// # Arguments
+    /// * `state` - the application state
+    fn is_desktop(state: &AppState) -> bool {
+        #[cfg(feature = "integration")]
+        return state.local_providers().is_some();
+        #[cfg(not(feature = "integration"))]
+        {
+            let _ = state;
+            false
+        }
     }
 
     /// The provider a request of the user goes to: the desktop user's chosen one, else the

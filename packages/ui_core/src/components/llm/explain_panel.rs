@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use macworp_core::llm::{ActiveProvider, LlmStatusResponse};
+use macworp_core::llm::{ActiveProvider, ExplainAudience, LlmStatusResponse};
 
 use super::key_dialog::KeyDialog;
 use crate::{
@@ -67,7 +67,7 @@ pub fn ExplainPanel<S: IsStorage + 'static>(props: ExplainPanelProps) -> Element
     let mut status: Signal<Option<LlmStatusResponse>> = use_signal(|| None);
     let mut answer = use_signal(String::new);
     let mut rendered: Signal<Option<String>> = use_signal(|| None);
-    let mut asked = use_signal(|| false);
+    let mut asked: Signal<Option<ExplainAudience>> = use_signal(|| None);
     let mut key_dialog_open = use_signal(|| false);
 
     // The offer is read once per run shown; a failure leaves the help hidden
@@ -82,20 +82,22 @@ pub fn ExplainPanel<S: IsStorage + 'static>(props: ExplainPanelProps) -> Element
     });
 
     let run_id = props.run_id;
-    let explain = move |_| {
+    let explain = move |audience: ExplainAudience| {
         if feedback.is_busy() {
             return;
         }
         spawn(async move {
             answer.set(String::new());
             rendered.set(None);
-            asked.set(true);
+            asked.set(Some(audience));
             let work = async {
                 let session = Session::new(storage, config)?;
                 session
                     .client
                     .llm()
-                    .explain(&session.jwt, run_id, |text| answer.set(text.to_string()))
+                    .explain(&session.jwt, run_id, audience, |text| {
+                        answer.set(text.to_string())
+                    })
                     .await
                     .map_err(|e| e.to_string())?;
                 let text = answer.peek().clone();
@@ -140,11 +142,20 @@ pub fn ExplainPanel<S: IsStorage + 'static>(props: ExplainPanelProps) -> Element
                     button {
                         r#type: "button",
                         class: "btn btn-sm btn-primary",
-                        title: "Ask the AI help why this run failed",
+                        title: "Plain words: what happened, who can fix it and what to do next",
                         disabled: feedback.is_busy(),
-                        onclick: explain,
-                        BusySpinner { busy: feedback.is_busy() }
-                        if asked() { "Explain again" } else { "Explain this failure" }
+                        onclick: move |_| explain(ExplainAudience::User),
+                        BusySpinner { busy: feedback.is_busy() && asked() == Some(ExplainAudience::User) }
+                        if asked() == Some(ExplainAudience::User) { "Explain for users again" } else { "Explain for users" }
+                    }
+                    button {
+                        r#type: "button",
+                        class: "btn btn-sm btn-outline-primary",
+                        title: "Technical: the log lines that show the cause and what to check",
+                        disabled: feedback.is_busy(),
+                        onclick: move |_| explain(ExplainAudience::Expert),
+                        BusySpinner { busy: feedback.is_busy() && asked() == Some(ExplainAudience::Expert) }
+                        if asked() == Some(ExplainAudience::Expert) { "Explain for experts again" } else { "Explain for experts" }
                     }
                 }
                 if current.allow_user_keys {

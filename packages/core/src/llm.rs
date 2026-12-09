@@ -77,6 +77,27 @@ impl ProviderKind {
     }
 }
 
+/// Who an explanation of a failed run is written for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExplainAudience {
+    /// Plain words, no jargon: what happened, who can fix it and what to do next
+    #[default]
+    User,
+    /// Technical: engine terms, the log lines that show the cause, parameters to try
+    Expert,
+}
+
+impl ExplainAudience {
+    /// The value of the `audience` query parameter of the explain route.
+    pub fn as_query_value(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Expert => "expert",
+        }
+    }
+}
+
 /// Which provider a user's requests go to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -299,5 +320,17 @@ mod tests {
         assert!(!ProviderKind::Ollama.requires_base_url());
         assert!(ProviderKind::OpenAiCompatible.requires_base_url());
         assert!(!ProviderKind::OpenAiCompatible.requires_api_key());
+    }
+
+    /// The audience travels as a lower-case word and defaults to the plain-words one.
+    #[test]
+    fn audience_names() {
+        assert_eq!(ExplainAudience::default(), ExplainAudience::User);
+        for audience in [ExplainAudience::User, ExplainAudience::Expert] {
+            assert_eq!(
+                serde_json::to_string(&audience).unwrap(),
+                format!("\"{}\"", audience.as_query_value())
+            );
+        }
     }
 }

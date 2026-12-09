@@ -12,7 +12,7 @@ use macworp_core::{
     entities::Role,
     hub::{HubEntryResponse, HubIndexResponse},
     llm::{
-        AddLocalProviderRequest, LlmStatusResponse, LocalProviderNameRequest,
+        AddLocalProviderRequest, ExplainAudience, LlmStatusResponse, LocalProviderNameRequest,
         LocalProvidersResponse, SelectLocalProviderRequest, SetOwnProviderRequest,
         TestProviderResponse,
     },
@@ -2450,14 +2450,20 @@ impl<'a> LlmClient<'a> {
     /// # Arguments
     /// * `jwt` - The JWT for authentication
     /// * `run_id` - The run to explain
+    /// * `audience` - Who the answer is written for
     /// * `on_text` - Called with the answer received so far
     pub async fn explain(
         &self,
         jwt: &str,
         run_id: i64,
+        audience: ExplainAudience,
         mut on_text: impl FnMut(&str),
     ) -> Result<(), Error> {
-        let url = self.url(&LlmRouting::EXPLAIN_PATH.replace("{run_id}", &run_id.to_string()));
+        let url = format!(
+            "{}?audience={}",
+            self.url(&LlmRouting::EXPLAIN_PATH.replace("{run_id}", &run_id.to_string())),
+            audience.as_query_value()
+        );
         let request = reqwest::Client::new()
             .post(&url)
             .timeout(std::time::Duration::from_secs(LLM_ANSWER_TIMEOUT_SECONDS));

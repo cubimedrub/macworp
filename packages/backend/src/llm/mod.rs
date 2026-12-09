@@ -33,7 +33,7 @@ mod http_tests;
 pub use backend::{LlmBackend, LlmEvent, LlmRequest};
 pub use configuration::{GlobalProvider, LlmConfiguration};
 pub use error::Error;
-pub use explain::{RunOutcome, request as explain_request, tail};
+pub use explain::{Deployment, RunOutcome, request as explain_request, tail};
 pub use http::HttpLlm;
 pub use key_cipher::{KeyCipher, Sealed};
 #[cfg(feature = "integration")]

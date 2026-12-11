@@ -2,7 +2,7 @@ use dioxus::{logger::tracing, prelude::*};
 use macworp_core::responses::LoginProviderResponse;
 use macworp_ui_core::{
     client::Client,
-    components::{BrandLogo, Spinner},
+    components::{BrandLogo, Spinner, SponsorLogos},
     configuration::Configuration,
 };
 
@@ -99,5 +99,6 @@ pub fn Login(props: LoginProps) -> Element {
                 Spinner {}
             }
         }
+        SponsorLogos {}
     }
 }

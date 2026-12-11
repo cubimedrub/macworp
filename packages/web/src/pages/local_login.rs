@@ -2,7 +2,7 @@ use dioxus::{logger::tracing, prelude::*};
 
 use macworp_ui_core::{
     client::Client,
-    components::{BrandLogo, BusySpinner, ErrorAlert},
+    components::{BrandLogo, BusySpinner, ErrorAlert, SponsorLogos},
     configuration::Configuration,
     storage::IsStorage,
 };
@@ -127,5 +127,6 @@ pub fn LocalLogin() -> Element {
                 }
             }
         }
+        SponsorLogos {}
     }
 }

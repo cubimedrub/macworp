@@ -37,6 +37,8 @@ pub mod sharing;
 /// Admin switch to list everything
 pub mod show_all_toggle;
 pub mod spiner;
+/// Logos of the organisations behind MAcWorP
+pub mod sponsor_logos;
 /// Components for workflow integration, e.g. the dynamic paramters.
 pub mod workflow_integrations;
 
@@ -55,3 +57,4 @@ pub use ownerless_badge::OwnerlessBadge;
 pub use previews::{LocalFileUrls, PdfSupport, Previews};
 pub use show_all_toggle::{ShowAll, ShowAllToggle};
 pub use spiner::Spinner;
+pub use sponsor_logos::SponsorLogos;

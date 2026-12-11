@@ -2,6 +2,8 @@
 
 MaCWorP is a web application to give workflow developers a simple way to make their workflows easily accessible via a web browser for everyone. 
 
+Documentation: <https://cubimedrub.github.io/macworp/> (source in [docs/](docs/), build with `make docs`).
+
 ## Introduction
 * What it **does** for you
     * Graphical user interface for
@@ -31,11 +33,11 @@ Snakemake needs Docker. CWL support is still planned.
 
 ## Permissions
 
-Which test covers which scenario: [docs/authorization-tests.md](docs/authorization-tests.md).
+Which test covers which scenario: [docs/developers/authorization-tests.md](docs/developers/authorization-tests.md).
 
-Checks that need a real machine or a person (sleep prevention, ...): [docs/manual-testing.md](docs/manual-testing.md).
+Checks that need a real machine or a person (sleep prevention, ...): [docs/developers/manual-testing.md](docs/developers/manual-testing.md).
 
-For workflow developers (result files and previews, Plotly naming, more to come): [docs/workflow_development.md](docs/workflow_development.md).
+For workflow developers (result files and previews, Plotly naming, more to come): [docs/workflow_integration.md](docs/workflow_integration.md).
 
 Projects and workflows are private: only users (or groups) they are shared with can see them. A user's role on a resource is the highest of the roles granted to them directly, to a group they belong to and to everybody (public). The sharing UI exists on the web deployment only (the backend routes are mounted in both builds); the desktop app has a single local user who owns everything.
 

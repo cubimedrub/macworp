@@ -53,7 +53,7 @@ ARG PANOPTES_PLUGIN_VER=0.3.0
 # Apptainer from its PPA: the release .deb files exist for amd64 only, the PPA also serves arm64
 # (Apple silicon). Inside a container there is no loop device and usually no /dev/fuse, so the
 # FUSE helper (bundled squashfuse) is removed: Apptainer then unpacks images with unsquashfs into
-# a temporary sandbox. It must run as a non-root user for that, see docs/container-runtimes.md.
+# a temporary sandbox. It must run as a non-root user for that, see docs/developers/container-runtimes.md.
 # gcc and python3-dev only build wheels that have none for the platform (psutil, datrie on arm64);
 # they are removed again. Per major version: 9 reports progress through the Panoptes logger plugin
 # (needs Snakemake 9, `--wms-monitor` was removed there), 8 and 7 use `--wms-monitor` and need no

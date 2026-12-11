@@ -50,6 +50,17 @@ jobs:
       # above only sees the embedded mode, enabled by the desktop crate
       - run: cargo check -p macworp_backend
 
+  # The documentation site (docs/book.toml) must build; the link check fails on a broken link
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: mdBook and link checker (pinned)
+        run: cargo install --locked mdbook@0.5.4 mdbook-linkcheck2@0.13.0
+      - run: make docs
+
   test:
     needs: lint
     strategy:
@@ -73,7 +84,7 @@ jobs:
       - run: cargo test --workspace
 
   # Real container runtimes exist only on the Linux runner (no nested virtualisation on macOS
-  # and Windows runners); those checks stay manual, see docs/manual-testing.md
+  # and Windows runners); those checks stay manual, see docs/developers/manual-testing.md
   container-smoke:
     needs: test
     runs-on: ubuntu-24.04

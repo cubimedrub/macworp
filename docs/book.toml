@@ -1,0 +1,25 @@
+# Documentation site (mdBook). Build: `mdbook build docs`, preview: `mdbook serve docs --open`.
+# Only files listed in SUMMARY.md are published; docs/adr, docs/spikes and the handoff notes stay in the repository only.
+[book]
+title = "MAcWorP"
+description = "Massive aCcessible Workflow Platform"
+src = "."
+language = "en"
+
+[build]
+# Outside the docs folder, so the output is never read as a source
+build-dir = "../target/book"
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/cubimedrub/macworp"
+edit-url-template = "https://github.com/cubimedrub/macworp/edit/dev/docs/{path}"
+additional-css = ["assets/rub-book.css"]
+additional-js = ["assets/version-selector.js"]
+
+[output.html.search]
+enable = true
+
+# Fails the build on a broken link
+[output.linkcheck2]

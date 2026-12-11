@@ -1,6 +1,6 @@
 # Demo workflows: protein statistics
 
-One analysis in three engines (Nextflow, Snakemake, CWL) that share this folder. Each reads a protein FASTA file with pyteomics and writes statistics (length, molecular weight, isoelectric point, GRAVY, amino-acid composition, tryptic digest with peptide counts) in one file format per result viewer of the project's Preview section, so the demos double as test data for the viewers (`docs/manual-testing.md`, "Demo workflows").
+One analysis in three engines (Nextflow, Snakemake, CWL) that share this folder. Each reads a protein FASTA file with pyteomics and writes statistics (length, molecular weight, isoelectric point, GRAVY, amino-acid composition, tryptic digest with peptide counts) in one file format per result viewer of the project's Preview section, so the demos double as test data for the viewers (`docs/developers/manual-testing.md`, "Demo workflows").
 
 | Path | What |
 | :--- | :--- |

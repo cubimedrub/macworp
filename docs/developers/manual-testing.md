@@ -149,7 +149,7 @@ Needs at least five workflows of two engines (the demo workflows plus copies), o
 3. Engine chips list only engines that occur. Select one: only its workflows stay; select two: both show; deselect all: everything shows.
 4. Type something that matches nothing: "No workflow matches" with "Clear filters"; the button restores the list and the chips.
 5. Each card shows the engine badge and the first line of the description; with sharing on (web) also the owner badge. A workflow whose engine cannot run here (stop the runtime, or an engine the worker lacks) is half transparent, cannot be clicked and shows the reason.
-6. Keep a query that hides the last run's workflow, close and reopen the dialog, then **Back**: a note "Hidden by filter: <name>" with a "Show" button appears; "Show" clears the filter. Editing the search or a chip removes the note.
+6. Keep a query that hides the last run's workflow, close and reopen the dialog, then **Back**: a note "Hidden by filter: `<name>`" with a "Show" button appears; "Show" clears the filter. Editing the search or a chip removes the note.
 7. The query and chips are still set after closing and reopening the dialog, also on another project; a page reload resets them.
 8. Keyboard: with exactly one startable match, Enter in the search field opens it; with several, Enter does nothing. Arrow Down/Up move between the search field and the cards, Enter on a card opens it, Esc closes the dialog from anywhere (also in the parameter view).
 9. Resume a failed run: no list, no search field, the dialog opens on the run's workflow as before.
@@ -184,7 +184,7 @@ One rule: whole resources (project, workflow, group, user, account) and bulk cle
 4. **Desktop settings:** "Clean up now" opens "Clean up now?" with "Cancel" and a red "Clean up"; Cancel (or Esc) cleans nothing, "Clean up" cleans and shows the result message.
 
 ## Feedback on actions (web and desktop)
-One wording and look: every failed action shows a red alert "Failed to <what you tried>: <reason>" under the page header (`role=alert`); a successful save shows a green "Saved."; a button is disabled and shows a small spinner while its request runs.
+One wording and look: every failed action shows a red alert "Failed to `<what you tried>`: `<reason>`" under the page header (`role=alert`); a successful save shows a green "Saved."; a button is disabled and shows a small spinner while its request runs.
 1. **Create pages (project, group, user, workflow) and login:** stop the backend, submit: the alert reads "Failed to create the group: ..." (login: "Failed to send request: ..."), never "fetch projects". While the request runs the button is disabled with a spinner (use a throttled network in the browser tools); a second Enter does not send a second request.
 2. **Edit user and group:** Save shows "Saved." after success and a failure alert with the backend's reason otherwise; Save, Enable/Disable, Set password, add and remove member are all blocked while one of them runs; "Set password" shows "Password set.".
 3. **Edit workflow:** Save shows the spinner and then "Saved."; a failed save reads "Failed to save the workflow integration: ..."; a failed delete reads "Failed to delete the workflow integration: ..." (not "project").
@@ -219,7 +219,7 @@ One wording and look: every failed action shows a red alert "Failed to <what you
 
 ## Export and import of workflows (web and desktop)
 1. Open a remote (or nf-core) workflow, press Export: web downloads `<name>.macworp-wf-integration.json`, desktop opens the save dialog. The file is JSON with `format_version`, no owner, id or share.
-2. On the workflow list press Import and pick the file (as another user, or after deleting the original): the list shows "Imported <name>. It is private to you." and the new workflow equals the original (parameters, engine options, source).
+2. On the workflow list press Import and pick the file (as another user, or after deleting the original): the list shows "Imported `<name>`. It is private to you." and the new workflow equals the original (parameters, engine options, source).
 3. Export a local workflow: the file has the placeholder `my-workflow` as location, not your folder. Import it: the note says to choose the folder; open it, choose the folder (desktop) or upload the zip (web) and run it.
 4. Edit the file: set `format_version` to 2, add a key `"owner": 1`, or put `../../x` as script: each import is refused with a message and nothing is added to the list. A file over 256 KiB is refused.
 5. Cancel the desktop save dialog: no error is shown.
@@ -227,11 +227,11 @@ One wording and look: every failed action shows a red alert "Failed to <what you
 ## Workflow contact (web and desktop)
 1. In the workflow editor type a contact name with spaces ("Dr. Jane Doe"): every space stays while typing. Enter an e-mail, save: both stay after a reload, without leading or trailing spaces. Clear both and save: the fields are empty again.
 2. Save with the address `Name <a@b.de>` or `nope`: the save is refused ("The e-mail address is not valid").
-3. Open the start dialog of the workflow (as another user it is shared with): "Questions about this workflow: <name>, <address>" with a mail link that opens the mail program.
+3. Open the start dialog of the workflow (as another user it is shared with): "Questions about this workflow: `<name>`, `<address>`" with a mail link that opens the mail program.
 4. Export and import the workflow: the contact is kept.
 
 ## Copy a workflow (web and desktop)
-1. As a user with only the Viewer role on a shared workflow press Copy on its page: the page of "<name> (copy)" opens (not the original), you are its Owner, it is not shared, and it is editable.
+1. As a user with only the Viewer role on a shared workflow press Copy on its page: the page of "`<name>` (copy)" opens (not the original), you are its Owner, it is not shared, and it is editable.
 2. Change the copy and save; the original is unchanged. Delete the copy; the original stays.
 3. Web, local workflow: the copy shows the placeholder location and has no files: upload the zip again. Desktop: the copy points to the same folder.
 
@@ -323,3 +323,14 @@ After testing: note system and date in `docs/adr/0010-llm-integration.md`.
 
 ## What CI does not cover
 CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Windows runners, so only unit tests run there. Everything that starts a real engine on those systems (podman machine, Docker Desktop, native Windows podman, `wslc`) is checked by hand with the sections above. On Linux, CI runs the `Container` end-to-end test on Docker and Podman; Snakemake and CWL runs are not in CI.
+
+## Documentation site
+
+Not automatable: needs the deployed GitHub Pages site (ADR 0011; the build and link check run in CI as job `docs`).
+
+1. Once: Settings > Pages > Source = "GitHub Actions". Run the **Docs** workflow by hand (`workflow_dispatch`) on `dev`: both jobs green.
+2. Open `https://cubimedrub.github.io/macworp/`: it redirects to `latest/`. The page list is the one in `docs/SUMMARY.md`; no ADR, spike or handoff page exists (`.../dev/adr/` is a 404).
+3. Light and dark theme, search ("doctor" finds the install page), images of the wireframes page load, no console errors.
+4. The version dropdown in the menu bar lists `dev` and `latest`; selecting `dev` on a page opens the same page in `dev`.
+5. After the first release tag: its folder `v<version>/` exists, `latest` is that release, the dropdown lists it, and a pre-release tag (`-rc1`) is listed but not `latest`.
+6. In the desktop app and on the web, the sidebar link "Documentation" opens the site in the system browser (desktop) or a new tab (web) at the version of the build (`latest/` in a debug build).

@@ -1,6 +1,6 @@
 # Container runtimes and engine images: decisions
 
-Every workflow engine runs **inside an engine image**, started by the worker through the host's container runtime (Docker, Podman, later WSL containers). This page records what was tried, what works on which runtime, and why. It is the place for every runtime-related decision; ADRs ([0004](adr/0004-windows-strategy.md) for the overall strategy) link here for the details. When a spike changes a rule, update the table and the section below, and put the date and the host in the entry.
+Every workflow engine runs **inside an engine image**, started by the worker through the host's container runtime (Docker, Podman, later WSL containers). This page records what was tried, what works on which runtime, and why. It is the place for every runtime-related decision; ADRs ([0004](https://github.com/cubimedrub/macworp/blob/dev/docs/adr/0004-windows-strategy.md) for the overall strategy) link here for the details. When a spike changes a rule, update the table and the section below, and put the date and the host in the entry.
 
 ## What runs where
 
@@ -30,7 +30,7 @@ The code side of this table is `RuntimeKind::supports_engine` (`packages/worker/
 
 ## Nextflow: sibling containers through the runtime socket
 
-Decided in [ADR 0004](adr/0004-windows-strategy.md), spike 2026-10-22 on macOS.
+Decided in [ADR 0004](https://github.com/cubimedrub/macworp/blob/dev/docs/adr/0004-windows-strategy.md), spike 2026-10-22 on macOS.
 
 - Nextflow starts the tool containers of its processes itself. The engine container gets the runtime socket (`RuntimeInfo::engine_access_args`) and a docker CLI, so the tool containers are **siblings** on the host runtime.
 - The project directory is bind-mounted at the **identical path** inside the engine container, so mounts the engine creates resolve on the host.
@@ -240,14 +240,14 @@ Host: Fedora 45 ARM VM, Podman 6.2 rootless, SELinux `Enforcing`. All engine ima
 
 ## Non-public images (spike 2026-11-23, macOS: Docker Desktop 29.9 and podman 6.1.4 machine)
 
-Decision proposal in [ADR 0007](adr/0007-non-public-container-images.md). Verified by hand with the `macworp-nextflow:26.10.6` engine image and the socket arguments of `engine_access_args`: an image built on the host (`docker build` / `podman build`) is used by Nextflow's tool containers; a private registry pull from the engine container fails without credentials (`no basic auth credentials`) and works with a credential-store-free `config.json` via `DOCKER_CONFIG`; an image pulled on the host beforehand needs no credentials; Apptainer in the Snakemake image authenticates with `APPTAINER_DOCKER_USERNAME` / `APPTAINER_DOCKER_PASSWORD`. Not checked: Linux, rootless Docker, wslc, Snakemake/CWL with a locally built image.
+Decision proposal in [ADR 0007](https://github.com/cubimedrub/macworp/blob/dev/docs/adr/0007-non-public-container-images.md). Verified by hand with the `macworp-nextflow:26.10.6` engine image and the socket arguments of `engine_access_args`: an image built on the host (`docker build` / `podman build`) is used by Nextflow's tool containers; a private registry pull from the engine container fails without credentials (`no basic auth credentials`) and works with a credential-store-free `config.json` via `DOCKER_CONFIG`; an image pulled on the host beforehand needs no credentials; Apptainer in the Snakemake image authenticates with `APPTAINER_DOCKER_USERNAME` / `APPTAINER_DOCKER_PASSWORD`. Not checked: Linux, rootless Docker, wslc, Snakemake/CWL with a locally built image.
 
 ### Locally built images per engine (2026-11-23, macOS, same spike)
 
 - **Toil 9.6.0:** `cwl-docker-extract` (pre-pull) fails for a local image and aborts the run; `toil-cwl-runner --no-prepull` runs it (Docker, and Podman with `--podman`).
 - **Snakemake 7.32.4 / 8.30.0 / 9.27.2:** Apptainer does not see the runtime's images. A SIF placed at `<apptainer-prefix>/<md5 of "docker://name:tag">.simg` is used without pulling (the md5 naming is Snakemake internal); `docker-daemon:name:tag` (socket mounted) and `docker-archive:<tar>` URLs also work but need a changed Snakefile. Not checked: Podman on Linux, building the SIF from an archive in a helper container.
 
-## Image builds from the workflow (implemented 2026-11-23, [ADR 0007](adr/0007-non-public-container-images.md))
+## Image builds from the workflow (implemented 2026-11-23, [ADR 0007](https://github.com/cubimedrub/macworp/blob/dev/docs/adr/0007-non-public-container-images.md))
 
 Local workflows can map their `Dockerfile`s to image names (`WorkflowConfiguration.images`); the worker builds them before the engine starts.
 
@@ -264,7 +264,7 @@ Local workflows can map their `Dockerfile`s to image names (`WorkflowConfigurati
 
 - **Validation:** the switch excludes image build mappings (`validate_no_image_pull`, 400 on save and again at run start); `host_images` need the switch; a name is one reference without whitespace or a leading `-`. Unlike mapped names, official, registry, `latest` and `name@sha256:...` names are allowed because nothing is built.
 - **CWL (Toil):** gets `--no-prepull` like for built images (unit test `built_images_disable_the_prepull`).
-- **Snakemake:** the names in `host_images` are converted into the Apptainer image cache like built images (`apptainer_seed::seeded_names`); a missing image fails the run with "Cannot read image <name>".
+- **Snakemake:** the names in `host_images` are converted into the Apptainer image cache like built images (`apptainer_seed::seeded_names`); a missing image fails the run with "Cannot read image `<name>`".
 - **Nextflow, Container:** use the runtime's local image by name; nothing to do.
 - **Garbage collection:** runs of such workflows record no image use (`ImageStore::begin_run(false)`), so the host's images never become eviction candidates. Seeded `.simg` files in the Apptainer cache are ordinary cache files and may be trimmed; they are made again on the next run.
 - **Not done:** recording the image digest in the run, advertising the images a worker holds so claiming matches them (document for single worker and desktop use until then), restricting the switch by role, the end-to-end tests per engine with a locally built image.

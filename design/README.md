@@ -9,7 +9,7 @@ and provides:
 - the sizing rules for inline icons.
 
 The markup is plain Bootstrap. There is no build step and no JavaScript. The design does not depend
-on MAcWorP. Its visual source is the SVG wireframes in `docs/wireframes/`.
+on MAcWorP. Its visual source is the SVG wireframes in `docs/developers/wireframes/`.
 
 | File | Purpose |
 | --- | --- |

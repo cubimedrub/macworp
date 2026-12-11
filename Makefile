@@ -74,3 +74,17 @@ VENV ?= .venv
 demo-venv:
 	$(PYTHON) -m venv $(VENV)
 	$(VENV)/bin/pip install -r demo_workflows/pysrc/requirements.txt
+
+# Documentation site (docs/book.toml, mdBook + mdbook-linkcheck2, versions in docs/adr/0011-documentation-site.md).
+# mdBook copies every non-Markdown file of the source folder, so what must not be published
+# (decision records, spikes, the book configuration) is removed from the output afterwards.
+#
+#   make docs          build into target/book/html, fails on a broken link
+#   make docs-serve    live preview in the browser
+DOCS_OUTPUT ?= target/book/html
+.PHONY: docs docs-serve
+docs:
+	mdbook build docs
+	rm -rf $(DOCS_OUTPUT)/adr $(DOCS_OUTPUT)/spikes $(DOCS_OUTPUT)/book.toml $(DOCS_OUTPUT)/handoff* $(DOCS_OUTPUT)/database-entities.svg
+docs-serve:
+	mdbook serve docs --open

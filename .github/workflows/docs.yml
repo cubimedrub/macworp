@@ -1,0 +1,49 @@
+# Publishes the documentation site to GitHub Pages: one build per version (`dev` and every release
+# tag with docs/book.toml) plus `latest`, assembled by docs/build-site.sh. Pull requests only
+# build and check the site (job `docs` in ci.yml).
+#
+# One-time repository setting: Settings > Pages > Source = "GitHub Actions".
+name: Docs
+
+on:
+  push:
+    branches: [dev]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a newer one replaces a waiting one but never cancels a running one
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # All tags are needed to build the older versions
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: mdBook and link checker (pinned)
+        run: cargo install --locked mdbook@0.5.4 mdbook-linkcheck2@0.13.0
+      - run: docs/build-site.sh site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,6 +1,14 @@
-# Developing workflows for MAcWorP
+# Integrating workflows into MAcWorP
 
-Everything a workflow author needs to know to integrate a workflow into MAcWorP. The page grows with the features; sections marked *to be written* are placeholders for what is still missing.
+**Every workflow can be used in MAcWorP.** A Nextflow, Snakemake or CWL workflow, or a single container image, can be added as it is: MAcWorP runs the engine in a container, collects the parameters in a form, shows the log and progress, and keeps the result files in the project folder for download. No change to the workflow is needed.
+
+For a **full integration** the workflow author can go further and make the workflow's inputs and outputs fit MAcWorP:
+
+* **Inputs:** describe the parameters with a schema (`nextflow_schema.json`, a Snakemake config schema) so the form has typed fields, defaults, help texts and sample sheets instead of free text.
+* **Outputs:** write results in file formats MAcWorP can render, so users see them in the browser or the app without downloading: interactive Plotly plots, images, SVG, HTML reports, PDFs and tables (see [Result files and previews](#result-files-and-previews)), with titles and descriptions from `.mmdata` sidecar files.
+* **Presentation:** a Markdown description, a contact address, and publishing in the workflow hub.
+
+This page covers both levels. The page grows with the features; sections marked *to be written* are placeholders for what is still missing.
 
 ## Contents
 
@@ -80,7 +88,7 @@ HTML reports and interactive SVGs run in a sandboxed frame (scripts, popups and 
 - `.csv` and `.tsv` files over 50 MiB are refused; spreadsheets that unpack to more than 256 MiB are refused.
 - The Linux desktop app has no built-in PDF viewer; the card says so and the file opens with "Open folder" in the system reader. The web and the macOS and Windows desktop apps show PDFs in the card.
 
-Why the previews work this way: [ADR 0008](adr/0008-result-previews.md).
+Why the previews work this way: [ADR 0008](https://github.com/cubimedrub/macworp/blob/dev/docs/adr/0008-result-previews.md).
 
 ## Plotly result files
 
@@ -183,7 +191,7 @@ A folder is shown as one card with a drop-down of the plots inside when it has a
 
 ## Images that already exist on the worker (no image pull)
 
-By default a local workflow can map its `Dockerfile`s to image names and MAcWorP builds them (see `docs/container-runtimes.md`). If you prepared an image on the worker yourself (`docker build`, an air-gapped load), switch on **Use images that already exist on the worker** in the editor instead. The switch replaces the image mappings (turning it on removes them).
+By default a local workflow can map its `Dockerfile`s to image names and MAcWorP builds them (see `docs/developers/container-runtimes.md`). If you prepared an image on the worker yourself (`docker build`, an air-gapped load), switch on **Use images that already exist on the worker** in the editor instead. The switch replaces the image mappings (turning it on removes them).
 
 You are responsible for the image on every worker that may run the workflow:
 
@@ -231,4 +239,4 @@ Enter a contact name (person or institute, optional) and an e-mail address in th
 
 The workflow hub is a catalog of remote and nf-core workflows that users install as their own private workflow (the sidebar entry "Workflow hub", shown when the server has a hub). To list yours, send a pull request to the hub repository with one `entries/<id>.json` file. The file is an exported workflow (see above) plus `title`, `summary`, `tags`, `license` and `maintainers`. Start from `hub_template/` in this repository: its README explains the steps, `entry.schema.json` describes the file and `macworp-hub-validate check <hub directory>` runs the same rules as the hub's CI and the app.
 
-Entries must: use a remote or nf-core source pinned to a tag or commit (no branch), use no image build, `no_image_pull` or `host_images`, and carry a license and a real contact e-mail (not `example.com` and similar). The e-mail is public in the hub repository and its history. Installing copies your settings; the user then runs your code at the pinned version, so pin the commit you reviewed. Details and the trust model: [ADR 0009](adr/0009-workflow-hub.md).
+Entries must: use a remote or nf-core source pinned to a tag or commit (no branch), use no image build, `no_image_pull` or `host_images`, and carry a license and a real contact e-mail (not `example.com` and similar). The e-mail is public in the hub repository and its history. Installing copies your settings; the user then runs your code at the pinned version, so pin the commit you reviewed. Details and the trust model: [ADR 0009](https://github.com/cubimedrub/macworp/blob/dev/docs/adr/0009-workflow-hub.md).

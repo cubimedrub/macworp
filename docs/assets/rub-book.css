@@ -1,0 +1,62 @@
+/* RUB colours for the documentation site (mdBook, docs/book.toml). Overrides the variables of
+   the built-in `light` and `navy` themes with the tokens of rub-design.css; values are repeated
+   here because mdBook loads only this file. Accent colours are used as backgrounds only, text is
+   rub-blue on light or white on rub-blue. */
+.light {
+  --bg: #ffffff;
+  --fg: #003560;
+  --sidebar-bg: #003560;
+  --sidebar-fg: #ffffff;
+  --sidebar-non-existant: #66b3fb;
+  --sidebar-active: #ffdf41;
+  --sidebar-spacer: #0f416a;
+  --links: #003560;
+  --inline-code-color: #003560;
+  --quote-bg: #dcebfb;
+  --quote-border: #66b3fb;
+  --table-border-color: #66b3fb;
+  --table-header-bg: #dcebfb;
+  --table-alternate-bg: #f4f9fe;
+  --searchbar-border-color: #66b3fb;
+  --searchbar-bg: #ffffff;
+  --searchbar-fg: #003560;
+  --searchresults-header-fg: #003560;
+  --searchresults-border-color: #66b3fb;
+  --search-mark-bg: #ffdf41;
+}
+.navy {
+  --bg: #003560;
+  --fg: #ffffff;
+  --sidebar-bg: #003560;
+  --sidebar-fg: #ffffff;
+  --sidebar-non-existant: #66b3fb;
+  --sidebar-active: #ffdf41;
+  --sidebar-spacer: #0f416a;
+  --links: #66b3fb;
+  --quote-bg: #0f416a;
+  --quote-border: #66b3fb;
+  --table-border-color: #0f416a;
+  --table-header-bg: #0f416a;
+  --table-alternate-bg: #0a3b65;
+  --search-mark-bg: #ffdf41;
+}
+/* Version dropdown added by version-selector.js */
+#version-selector {
+  margin: 0 0.5rem;
+  border: 1px solid var(--table-border-color);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+/* Logo on top of the sidebar: images/macworp-lockup-on-dark.svg is a copy of
+   packages/ui_core/assets/macworp-lockup-on-dark.svg (mdBook 0.5 has no logo setting) and carries
+   its own rub-blue background, as does the sidebar. */
+.sidebar .sidebar-scrollbox::before {
+  content: "";
+  display: block;
+  height: 64px;
+  margin: 0 0 8px;
+  background: url("../images/macworp-lockup-on-dark.svg") left center / contain no-repeat;
+}

@@ -29,9 +29,19 @@ Contributions are always welcome!
 - `lint` (Linux): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo check -p macworp_web --target wasm32-unknown-unknown`, `cargo check -p macworp_backend` (standalone build).
 - `test` (Linux, macOS, Windows): `cargo test --workspace`.
 - `container-smoke` (Linux, Docker and Podman): `macworp_worker doctor` and the `Container` end-to-end test; the Nextflow end-to-end test is allowed to fail for now.
+- `docs` (Linux): `make docs` builds the documentation site and fails on a broken link (see "Documentation" below).
 - `desktop-build` (all three systems, not on pull requests): `cargo build -p macworp_desktop --release`.
 
-Run the `lint` and `test` commands locally before opening a PR. macOS and Windows runners have no container runtime, so runs there stay manual (`docs/manual-testing.md`).
+Run the `lint` and `test` commands locally before opening a PR. macOS and Windows runners have no container runtime, so runs there stay manual (`docs/developers/manual-testing.md`).
+
+## Documentation
+The documentation site is built from `docs/` with [mdBook](https://rust-lang.github.io/mdBook/) and published to GitHub Pages (`.github/workflows/docs.yml`: `dev` and every release tag, with a version dropdown). The pages and their order are listed in `docs/SUMMARY.md`; a new page must be added there. `docs/adr/`, `docs/spikes/` and the `handoff*` notes stay in the repository and are not published, so a published page links to them with a full GitHub URL, never with a relative path.
+
+```bash
+cargo install --locked mdbook@0.5.4 mdbook-linkcheck2@0.13.0   # once, versions as in the workflows
+make docs         # build into target/book/html, fails on a broken link
+make docs-serve   # live preview in the browser
+```
 
 Thanks and happy coding!
 

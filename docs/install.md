@@ -9,7 +9,7 @@ MAcWorP runs workflow engines inside containers, so it needs one container engin
 * **Podman** (recommended) or **Docker** on Linux.
 * **Podman** (podman machine started) or **Docker Desktop** on macOS and Windows.
 
-On first start the app runs a self check (the *doctor*) and lists the result in the status bar and on the Settings page: engine found, version, API socket reachable, memory of the container VM, folders shared with the VM. Fix anything marked as a warning or error before starting a workflow; the messages name the fix. The same check is available on the command line with `macworp_worker doctor`. Details: [container-runtimes.md](container-runtimes.md).
+On first start the app runs a self check (the *doctor*) and lists the result in the status bar and on the Settings page: engine found, version, API socket reachable, memory of the container VM, folders shared with the VM. Fix anything marked as a warning or error before starting a workflow; the messages name the fix. The same check is available on the command line with `macworp_worker doctor`. Details: [container-runtimes.md](developers/container-runtimes.md).
 
 ## The installers are not code signed
 

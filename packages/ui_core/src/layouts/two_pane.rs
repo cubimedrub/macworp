@@ -3,7 +3,10 @@ use dioxus::prelude::*;
 
 use crate::{
     client::Client,
-    components::{llm::OwnLlmButton, AccountDeletionRules, ConfirmationDialog, ShowAllToggle},
+    components::{
+        llm::OwnLlmButton, AccountDeletionRules, BrandLogo, BrandLogoVariant, ConfirmationDialog,
+        ShowAllToggle,
+    },
     configuration::Configuration,
     current_user::CurrentUser,
     logout::{return_to_login, LogoutEnabled},
@@ -237,7 +240,7 @@ pub fn TwoPane<R: IsRouter, S: IsStorage + 'static>() -> Element {
                     onclick: move |_| drawer_open.set(!drawer_open()),
                     Icon { name: IconName::Menu }
                 }
-                strong { "MAcWorP" }
+                BrandLogo { variant: BrandLogoVariant::Lockup, height: 28 }
             }
 
             if drawer_open() {
@@ -256,8 +259,10 @@ pub fn TwoPane<R: IsRouter, S: IsStorage + 'static>() -> Element {
 
                 div {
                     class: "d-flex align-items-center justify-content-between gap-2 p-3",
-                    if !collapsed {
-                        h5 { class: "mb-0", "MAcWorP" }
+                    if collapsed {
+                        BrandLogo { variant: BrandLogoVariant::Mark, height: 28 }
+                    } else {
+                        BrandLogo { variant: BrandLogoVariant::Lockup, height: 36 }
                     }
                     button {
                         id: "collapse-btn",

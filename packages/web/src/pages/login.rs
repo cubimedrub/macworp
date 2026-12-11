@@ -1,6 +1,10 @@
 use dioxus::{logger::tracing, prelude::*};
 use macworp_core::responses::LoginProviderResponse;
-use macworp_ui_core::{client::Client, components::Spinner, configuration::Configuration};
+use macworp_ui_core::{
+    client::Client,
+    components::{BrandLogo, Spinner},
+    configuration::Configuration,
+};
 
 use crate::router::Router;
 
@@ -44,7 +48,10 @@ pub fn Login(props: LoginProps) -> Element {
     });
 
     rsx! {
-        h1 {
+        div { class: "text-center my-4",
+            BrandLogo { height: 72 }
+        }
+        h1 { class: "text-center",
             "Login"
         }
         if let Some(message) = &props.message {

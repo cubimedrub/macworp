@@ -1,5 +1,7 @@
 /// Explains what deleting a user account does to what it owns
 pub mod account_deletion_rules;
+/// The MAcWorP logo
+pub mod brand_logo;
 /// A folded card with a title, opened by its header button
 pub mod collapsible;
 pub mod confirmation_dialog;
@@ -40,6 +42,7 @@ pub mod workflow_integrations;
 
 // Re-export components
 pub use account_deletion_rules::AccountDeletionRules;
+pub use brand_logo::{BrandLogo, BrandLogoVariant};
 pub use confirmation_dialog::ConfirmationDialog;
 pub use design_styles::DesignStyles;
 pub use empty_state::EmptyState;

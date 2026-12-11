@@ -2,7 +2,7 @@ use dioxus::{logger::tracing, prelude::*};
 
 use macworp_ui_core::{
     client::Client,
-    components::{BusySpinner, ErrorAlert},
+    components::{BrandLogo, BusySpinner, ErrorAlert},
     configuration::Configuration,
     storage::IsStorage,
 };
@@ -60,7 +60,10 @@ pub fn LocalLogin() -> Element {
     });
 
     rsx! {
-        h1 {
+        div { class: "text-center my-4",
+            BrandLogo { height: 72 }
+        }
+        h1 { class: "text-center",
             "Login"
         }
         match login.value() {

@@ -14,12 +14,7 @@ impl MigrationTrait for Migration {
             .alter_table(
                 Table::alter()
                     .table("llm_user_providers")
-                    .add_column(
-                        ColumnDef::new("base_url")
-                            .string()
-                            .not_null()
-                            .default(""),
-                    )
+                    .add_column(ColumnDef::new("base_url").string().not_null().default(""))
                     .to_owned(),
             )
             .await

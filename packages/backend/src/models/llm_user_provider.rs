@@ -16,6 +16,8 @@ pub struct Model {
     pub kind: String,
     /// Model name
     pub model: String,
+    /// Address of the user's own self-hosted server, empty for a hosted provider
+    pub base_url: String,
     /// Random nonce of the encryption
     pub nonce: Vec<u8>,
     /// The encrypted API key

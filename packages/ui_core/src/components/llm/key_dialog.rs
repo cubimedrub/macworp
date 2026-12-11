@@ -22,15 +22,21 @@ pub struct KeyDialogProps {
     pub on_changed: Callback<LlmStatusResponse>,
 }
 
-/// The hosted providers a user may choose: the ones with a fixed endpoint.
-fn hosted_kinds() -> Vec<ProviderKind> {
+/// The providers a user may choose: all of them while the administrator allows own LLMs, none
+/// otherwise.
+///
+/// # Arguments
+/// * `status` - what the server offers the user
+fn offered_kinds(status: &LlmStatusResponse) -> Vec<ProviderKind> {
     ProviderKind::iter()
-        .filter(|kind| kind.has_fixed_endpoint())
+        .filter(|_| status.allow_user_llms)
         .collect()
 }
 
-/// Dialog where a user stores their own API key for one hosted provider. The key is sent to the
-/// server once, kept there encrypted and never shown again; only its last characters are.
+/// Dialog where a user stores their own provider: an API key for a hosted provider, or the
+/// address of their own model server (Ollama, llama.cpp, another OpenAI-compatible server). The
+/// key is sent to the server once, kept there encrypted and never shown again; only its last
+/// characters are. The address is not a secret and is shown again.
 ///
 /// # Arguments
 /// * `is_open` - whether the dialog is shown
@@ -44,7 +50,14 @@ pub fn KeyDialog<S: IsStorage + 'static>(props: KeyDialogProps) -> Element {
     let mut feedback = use_feedback();
 
     let own = props.status.own.clone();
-    let mut kind = use_signal(|| own.as_ref().map_or(ProviderKind::OpenAi, |own| own.kind));
+    let kinds = offered_kinds(&props.status);
+    let first_kind = kinds.first().copied().unwrap_or(ProviderKind::OpenAi);
+    let mut kind = use_signal(|| own.as_ref().map_or(first_kind, |own| own.kind));
+    let mut base_url = use_signal(|| {
+        own.as_ref()
+            .map(|own| own.base_url.clone())
+            .unwrap_or_default()
+    });
     let mut model = use_signal(|| {
         own.as_ref()
             .map(|own| own.model.clone())
@@ -52,8 +65,15 @@ pub fn KeyDialog<S: IsStorage + 'static>(props: KeyDialogProps) -> Element {
     });
     let mut api_key = use_signal(String::new);
 
-    let can_save =
-        !feedback.is_busy() && !model().trim().is_empty() && !api_key().trim().is_empty();
+    // A hosted provider needs a key; an own server an address and may do without a key
+    let hosted = kind().has_fixed_endpoint();
+    let can_save = !feedback.is_busy()
+        && !model().trim().is_empty()
+        && if hosted {
+            !api_key().trim().is_empty()
+        } else {
+            !base_url().trim().is_empty()
+        };
 
     let save = move || {
         if !can_save {
@@ -66,6 +86,11 @@ pub fn KeyDialog<S: IsStorage + 'static>(props: KeyDialogProps) -> Element {
                     kind: kind(),
                     model: model().trim().to_string(),
                     api_key: api_key().trim().to_string(),
+                    base_url: if kind().has_fixed_endpoint() {
+                        String::new()
+                    } else {
+                        base_url().trim().to_string()
+                    },
                 };
                 session
                     .client
@@ -74,7 +99,7 @@ pub fn KeyDialog<S: IsStorage + 'static>(props: KeyDialogProps) -> Element {
                     .await
                     .map_err(|e| e.to_string())
             };
-            if let Some(status) = feedback.run("save the API key", work).await {
+            if let Some(status) = feedback.run("save the provider", work).await {
                 // The key must not stay in the page
                 api_key.set(String::new());
                 props.on_changed.call(status);
@@ -97,7 +122,7 @@ pub fn KeyDialog<S: IsStorage + 'static>(props: KeyDialogProps) -> Element {
                     .await
                     .map_err(|e| e.to_string())
             };
-            if let Some(status) = feedback.run("remove the API key", work).await {
+            if let Some(status) = feedback.run("remove the provider", work).await {
                 props.on_changed.call(status);
                 props.on_close.call(());
             }
@@ -113,16 +138,16 @@ pub fn KeyDialog<S: IsStorage + 'static>(props: KeyDialogProps) -> Element {
                 props.on_close.call(());
             },
             size: ModalSize::Md,
-            title: rsx! { "Your API key for the AI help" },
+            title: rsx! { "Your own provider for the AI help" },
             footer: rsx! {
                 if let Some(own) = props.status.own.as_ref() {
                     button {
                         r#type: "button",
                         class: "btn btn-outline-danger me-auto",
-                        title: "Delete the stored key from the server",
+                        title: "Delete the stored provider and key from the server",
                         disabled: feedback.is_busy(),
                         onclick: remove,
-                        "Remove key ({own.kind.label()})"
+                        "Remove ({own.kind.label()})"
                     }
                 }
                 button {
@@ -149,10 +174,21 @@ pub fn KeyDialog<S: IsStorage + 'static>(props: KeyDialogProps) -> Element {
                 "The AI help sends the end of a failed run's log to the provider you choose here. \
                  Your key is stored encrypted on this server and is never shown again."
             }
+            if !hosted {
+                p { class: "text-muted",
+                    "This server connects to your model's address, so it must be reachable from the \
+                     server (not only from your computer) and speak the OpenAI API, as Ollama and \
+                     llama.cpp do. Addresses in networks the administrator blocked are refused."
+                }
+            }
             if let Some(own) = props.status.own.as_ref() {
                 p {
-                    "Stored key: "
+                    "Stored: "
                     strong { "{own.kind.label()}" }
+                    if !own.destination.is_empty() && own.destination != own.kind.label() {
+                        " at "
+                        code { "{own.destination}" }
+                    }
                     if !own.key_hint.is_empty() {
                         " ending in "
                         code { "{own.key_hint}" }
@@ -178,7 +214,7 @@ pub fn KeyDialog<S: IsStorage + 'static>(props: KeyDialogProps) -> Element {
                                 kind.set(chosen);
                             }
                         },
-                        for option in hosted_kinds() {
+                        for option in kinds.clone() {
                             option { value: "{option}", selected: option == kind(), "{option.label()}" }
                         }
                     }
@@ -195,8 +231,24 @@ pub fn KeyDialog<S: IsStorage + 'static>(props: KeyDialogProps) -> Element {
                         oninput: move |event| model.set(event.value()),
                     }
                 }
+                if !hosted {
+                    div { class: "mb-3",
+                        label { class: "form-label", r#for: "llm-key-url", "Address of your server" }
+                        input {
+                            id: "llm-key-url",
+                            class: "form-control",
+                            r#type: "url",
+                            autocomplete: "off",
+                            placeholder: "http://host:11434 or https://llm.example.org/v1/",
+                            value: "{base_url()}",
+                            oninput: move |event| base_url.set(event.value()),
+                        }
+                    }
+                }
                 div { class: "mb-3",
-                    label { class: "form-label", r#for: "llm-key-secret", "API key" }
+                    label { class: "form-label", r#for: "llm-key-secret",
+                        if hosted { "API key" } else { "API key (only if your server asks for one)" }
+                    }
                     input {
                         id: "llm-key-secret",
                         class: "form-control",

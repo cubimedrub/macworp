@@ -7,7 +7,7 @@ use macworp_core::llm::ProviderKind;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-use super::{Error, Provider};
+use super::{DEFAULT_BLOCKED_NETWORKS, Error, NetworkPolicy, Provider};
 
 /// Smallest accepted length of `key_secret` in bytes.
 const MIN_KEY_SECRET_LENGTH: usize = 32;
@@ -32,12 +32,13 @@ pub struct LlmConfiguration {
     /// Set by the administrator, so it may be a self-hosted server (Ollama, llama.cpp, ...).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     global_provider: Option<GlobalProvider>,
-    /// Whether web users may store an API key of their own for one of the hosted providers.
-    /// Off by default.
+    /// Whether web users may set up an LLM of their own: an API key for one of the hosted
+    /// providers, or the address of their own server (Ollama, llama.cpp or another
+    /// OpenAI-compatible server, limited by `blocked_networks`). Off by default.
     #[serde(default)]
-    allow_user_keys: bool,
+    allow_user_llms: bool,
     /// Secret that protects the stored user keys (they are encrypted with a key derived from
-    /// it). Required (at least 32 bytes) when `allow_user_keys` is on; the generated
+    /// it). Required (at least 32 bytes) when `allow_user_llms` is on; the generated
     /// configuration holds a random one. Different from the login `secret`; losing or changing
     /// it makes stored keys unreadable, users enter them again.
     #[serde(default)]
@@ -48,6 +49,20 @@ pub struct LlmConfiguration {
     /// Requests one user may make per hour, `0` for no limit.
     #[serde(default = "default_requests_per_hour_per_user")]
     requests_per_hour_per_user: u32,
+    /// Networks (CIDR, for example `10.0.0.0/8`) the backend must not connect to for a user's own
+    /// server. Replaces the default list (loopback, `0.0.0.0/8`, `169.254.0.0/16`, `fe80::/10`
+    /// and the IPv6 metadata address), so an administrator who runs the model on the backend's
+    /// own host can allow it by listing something else. Does not apply to the global provider.
+    #[serde(default = "default_blocked_networks")]
+    blocked_networks: Vec<String>,
+}
+
+/// Default of `blocked_networks`.
+fn default_blocked_networks() -> Vec<String> {
+    DEFAULT_BLOCKED_NETWORKS
+        .iter()
+        .map(|network| network.to_string())
+        .collect()
 }
 
 /// The administrator's provider.
@@ -119,17 +134,18 @@ impl Default for LlmConfiguration {
     fn default() -> Self {
         Self {
             global_provider: None,
-            allow_user_keys: false,
+            allow_user_llms: false,
             key_secret: String::new(),
             max_log_bytes: default_max_log_bytes(),
             requests_per_hour_per_user: default_requests_per_hour_per_user(),
+            blocked_networks: default_blocked_networks(),
         }
     }
 }
 
 impl LlmConfiguration {
     /// The section for a newly generated configuration: everything off, with a random
-    /// `key_secret` ready for the day `allow_user_keys` is switched on. (The plain default has no
+    /// `key_secret` ready for the day `allow_user_llms` is switched on. (The plain default has no
     /// secret, so a file without the table does not get a new one at every start.)
     pub fn generated() -> Self {
         Self {
@@ -147,11 +163,12 @@ impl LlmConfiguration {
         if let Some(global) = &self.global_provider {
             global.provider()?;
         }
-        if self.allow_user_keys && self.key_secret.len() < MIN_KEY_SECRET_LENGTH {
+        if self.allow_user_llms && self.key_secret.len() < MIN_KEY_SECRET_LENGTH {
             return Err(Error::NotConfigured(format!(
-                "llm.key_secret must be at least {MIN_KEY_SECRET_LENGTH} bytes long when allow_user_keys is on"
+                "llm.key_secret must be at least {MIN_KEY_SECRET_LENGTH} bytes long when allow_user_llms is on"
             )));
         }
+        NetworkPolicy::parse(&self.blocked_networks)?;
         if self.max_log_bytes < MIN_LOG_BYTES {
             return Err(Error::NotConfigured(format!(
                 "llm.max_log_bytes must be at least {MIN_LOG_BYTES}"
@@ -171,9 +188,15 @@ impl LlmConfiguration {
             .transpose()
     }
 
-    /// Whether web users may store a key of their own.
-    pub fn allow_user_keys(&self) -> bool {
-        self.allow_user_keys
+    /// Whether web users may set up an LLM of their own (hosted key or own server).
+    pub fn allow_user_llms(&self) -> bool {
+        self.allow_user_llms
+    }
+
+    /// The networks a user's own server must not be in; [`Self::validate`] checks the entries at
+    /// start.
+    pub fn network_policy(&self) -> Result<NetworkPolicy, Error> {
+        NetworkPolicy::parse(&self.blocked_networks)
     }
 
     /// The secret that protects stored user keys.
@@ -193,7 +216,7 @@ impl LlmConfiguration {
 
     /// Whether anything is switched on: a global provider or user keys.
     pub fn enabled(&self) -> bool {
-        self.global_provider.is_some() || self.allow_user_keys
+        self.global_provider.is_some() || self.allow_user_llms
     }
 }
 
@@ -266,17 +289,17 @@ mod tests {
         assert!(unreadable.validate().is_err());
     }
 
-    /// User keys need a long enough secret.
+    /// Own LLMs need a long enough secret.
     #[test]
-    fn user_keys_need_a_secret() {
-        assert!(parse("allow_user_keys = true\n").validate().is_err());
+    fn own_llms_need_a_secret() {
+        assert!(parse("allow_user_llms = true\n").validate().is_err());
         assert!(
-            parse("allow_user_keys = true\nkey_secret = \"short\"\n")
+            parse("allow_user_llms = true\nkey_secret = \"short\"\n")
                 .validate()
                 .is_err()
         );
         let long = format!(
-            "allow_user_keys = true\nkey_secret = \"{}\"\n",
+            "allow_user_llms = true\nkey_secret = \"{}\"\n",
             "x".repeat(32)
         );
         assert!(parse(&long).validate().is_ok());
@@ -290,6 +313,37 @@ mod tests {
             parse("requests_per_hour_per_user = 0\n").requests_per_hour_per_user(),
             None
         );
+    }
+
+    /// Own LLMs are off by default and the blocked networks are checked.
+    #[test]
+    fn user_endpoints_and_blocked_networks() {
+        let default = LlmConfiguration::default();
+        assert!(!default.allow_user_llms());
+        assert!(
+            !default
+                .network_policy()
+                .unwrap()
+                .allows("127.0.0.1".parse().unwrap())
+        );
+        assert!(
+            default
+                .network_policy()
+                .unwrap()
+                .allows("10.0.0.1".parse().unwrap())
+        );
+        assert!(parse("allow_user_llms = true\n").validate().is_err());
+        let secret = "x".repeat(32);
+        let own = parse(&format!(
+            "allow_user_llms = true\nkey_secret = \"{secret}\"\nblocked_networks = [\"10.0.0.0/8\"]\n"
+        ));
+        assert!(own.validate().is_ok() && own.enabled());
+        assert!(
+            !own.network_policy()
+                .unwrap()
+                .allows("10.1.1.1".parse().unwrap())
+        );
+        assert!(parse("blocked_networks = [\"lan\"]\n").validate().is_err());
     }
 
     /// The key never shows up in the Debug output.

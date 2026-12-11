@@ -23,6 +23,7 @@ csv = { workspace = true }
 futures-util = { workspace = true }
 genai = { workspace = true }
 http = { workspace = true }
+ipnet = { workspace = true }
 jsonwebtoken = { workspace = true, features = ["rust_crypto"] }
 libsodium-rs = { workspace = true }
 macworp_core = { workspace = true, features = ["database"] }

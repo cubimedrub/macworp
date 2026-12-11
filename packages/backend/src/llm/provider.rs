@@ -3,7 +3,7 @@
 use macworp_core::llm::ProviderKind;
 use std::fmt;
 
-use super::Error;
+use super::{Error, NetworkPolicy};
 
 /// Everything needed to talk to one LLM provider.
 #[derive(Clone, PartialEq)]
@@ -16,6 +16,9 @@ pub struct Provider {
     api_key: Option<String>,
     /// Base URL of the server, only for [`ProviderKind::OpenAiCompatible`]
     base_url: Option<String>,
+    /// Networks this provider's server must not be in: set for an address a web user typed,
+    /// `None` for the administrator's provider and the desktop user's list (trusted)
+    restriction: Option<NetworkPolicy>,
 }
 
 impl Provider {
@@ -72,7 +75,23 @@ impl Provider {
             model: model.to_string(),
             api_key: api_key.map(str::to_string),
             base_url,
+            restriction: None,
         })
+    }
+
+    /// Marks the provider's server address as user supplied: requests only go to addresses
+    /// outside the blocked networks.
+    ///
+    /// # Arguments
+    /// * `policy` - the networks that must not be reached
+    pub fn restricted(mut self, policy: NetworkPolicy) -> Self {
+        self.restriction = Some(policy);
+        self
+    }
+
+    /// The network restriction of a user supplied address, if any.
+    pub(super) fn restriction(&self) -> Option<&NetworkPolicy> {
+        self.restriction.as_ref()
     }
 
     /// Which API the provider speaks.

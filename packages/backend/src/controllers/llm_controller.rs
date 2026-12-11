@@ -25,8 +25,8 @@ use crate::{
     authentication::middleware::RequireUser,
     authorization::{Error as AuthorizationError, Viewer, authorize},
     llm::{
-        Deployment, Error as LlmError, HttpLlm, LlmBackend, LlmEvent, LlmRequest, Provider,
-        RunOutcome, UserProviders, UserProvidersError, explain_request,
+        Deployment, Error as LlmError, HttpLlm, LlmBackend, LlmEvent, Provider, RunOutcome,
+        UserProviders, UserProvidersError, explain_request,
     },
     models::{Project, RunLogTable, RunTable},
     state::State as AppState,
@@ -98,7 +98,6 @@ impl IntoResponse for Error {
             }
             Error::Providers(error) => match error {
                 UserProvidersError::NotAllowed => StatusCode::FORBIDDEN,
-                UserProvidersError::NotHosted => StatusCode::BAD_REQUEST,
                 UserProvidersError::Llm(error) => llm_status(error),
                 UserProvidersError::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
             },
@@ -349,6 +348,7 @@ impl LlmController {
             Some(OwnProviderSummary {
                 kind: provider.kind(),
                 model: provider.model().to_string(),
+                base_url: String::new(),
                 key_hint: entry.key_hint.clone(),
                 destination: provider.destination(),
             })
@@ -359,7 +359,7 @@ impl LlmController {
             } else {
                 ActiveProvider::None
             },
-            allow_user_keys: false,
+            allow_user_llms: false,
             global: None,
             own,
         })
@@ -450,7 +450,7 @@ impl LlmController {
         let local = Self::local(&state)?;
         let provider = Self::blocking(move || local.provider(&request.name)).await?;
         let llm = HttpLlm::new(provider)?;
-        let prompt = LlmRequest {
+        let prompt = crate::llm::LlmRequest {
             system: None,
             prompt: "Reply with the single word: ok".to_string(),
         };

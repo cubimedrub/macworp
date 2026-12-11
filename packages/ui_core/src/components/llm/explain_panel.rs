@@ -124,15 +124,16 @@ pub fn ExplainPanel<S: IsStorage + 'static>(props: ExplainPanelProps) -> Element
         return rsx! {};
     };
     let usable = current.active != ActiveProvider::None;
-    if !usable && !current.allow_user_keys {
+    let may_set_own = current.allow_user_llms;
+    if !usable && !may_set_own {
         return rsx! {};
     }
     let note = destination_note(&current);
     let answer_text = answer();
     let key_button_label = if current.own.is_some() {
-        "Change my API key"
+        "Change my LLM"
     } else {
-        "Use my own API key"
+        "Use my own LLM"
     };
 
     rsx! {
@@ -158,11 +159,11 @@ pub fn ExplainPanel<S: IsStorage + 'static>(props: ExplainPanelProps) -> Element
                         if asked() == Some(ExplainAudience::Expert) { "Explain for experts again" } else { "Explain for experts" }
                     }
                 }
-                if current.allow_user_keys {
+                if may_set_own {
                     button {
                         r#type: "button",
                         class: "btn btn-sm btn-outline-primary",
-                        title: "Store your own API key for a hosted provider",
+                        title: "Store your own API key, or the address of your own model server",
                         onclick: move |_| key_dialog_open.set(true),
                         "{key_button_label}"
                     }
@@ -172,7 +173,7 @@ pub fn ExplainPanel<S: IsStorage + 'static>(props: ExplainPanelProps) -> Element
                 small { class: "text-muted d-block", "{note}" }
             } else {
                 small { class: "text-muted d-block",
-                    "The AI help is not set up. Add your own API key to use it."
+                    "The AI help is not set up. Add your own API key or your own model server to use it."
                 }
             }
             {feedback.alerts()}
@@ -214,7 +215,7 @@ mod tests {
     fn status(active: ActiveProvider) -> LlmStatusResponse {
         LlmStatusResponse {
             active,
-            allow_user_keys: true,
+            allow_user_llms: true,
             global: Some(ProviderSummary {
                 kind: ProviderKind::Ollama,
                 model: "llama3.2".to_string(),
@@ -223,6 +224,7 @@ mod tests {
             own: Some(OwnProviderSummary {
                 kind: ProviderKind::Anthropic,
                 model: "claude".to_string(),
+                base_url: String::new(),
                 key_hint: "WXYZ".to_string(),
                 destination: "Anthropic".to_string(),
             }),

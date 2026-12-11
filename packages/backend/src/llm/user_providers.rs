@@ -1,8 +1,10 @@
 //! The provider a user's requests go to: their own stored key, or the administrator's provider.
 //!
-//! Order (ADR 0010): the user's own provider while `llm.allow_user_keys` is on, otherwise the
-//! global provider, otherwise none. A stored own provider stays in the database when the
-//! administrator switches user keys off, but is not used.
+//! Order (ADR 0010): the user's own provider while the administrator allows it (`llm.allow_user_llms`),
+//! otherwise the global
+//! provider, otherwise none. A stored own provider stays in the database when the administrator
+//! switches that off, but is not used. An own server's address is checked against
+//! `llm.blocked_networks` when it is saved and on every request ([`super::NetworkPolicy`]).
 
 use macworp_core::llm::{
     ActiveProvider, LlmStatusResponse, OwnProviderSummary, ProviderKind, ProviderSummary,
@@ -21,13 +23,9 @@ pub enum Error {
     /// The database failed, 500
     #[error("Database error: {0}")]
     Database(#[from] DbErr),
-    /// The administrator does not allow user keys, 403
-    #[error("Own API keys are not allowed on this server")]
+    /// The administrator does not allow own LLMs, 403
+    #[error("Own LLMs are not allowed on this server")]
     NotAllowed,
-    /// The kind has no fixed endpoint (Ollama, OpenAI-compatible): a web user may not name a
-    /// server, 400
-    #[error("This provider kind cannot be chosen: only hosted providers are allowed")]
-    NotHosted,
     /// The settings are unusable or the stored key cannot be read
     #[error(transparent)]
     Llm(#[from] LlmError),
@@ -78,7 +76,10 @@ impl<'a> UserProviders<'a> {
     pub async fn status(&self) -> Result<LlmStatusResponse, Error> {
         let own = StoredProvider::of_user(self.db, self.user_id).await?;
         let global = self.global();
-        let own_usable = self.configuration.allow_user_keys() && own.is_some();
+        let own_usable = own
+            .as_ref()
+            .is_some_and(|row| ProviderKind::from_str(&row.kind).is_ok())
+            && self.configuration.allow_user_llms();
         let active = if own_usable {
             ActiveProvider::Own
         } else if global.is_some() {
@@ -88,17 +89,25 @@ impl<'a> UserProviders<'a> {
         };
         let own = own.and_then(|row| {
             let kind = ProviderKind::from_str(&row.kind).ok()?;
+            // Where the text goes: the vendor, or the host of the user's own server
+            let destination = if kind.has_fixed_endpoint() {
+                kind.label().to_string()
+            } else {
+                Provider::new(kind, &row.model, None, Some(&row.base_url))
+                    .map(|provider| provider.destination())
+                    .unwrap_or_else(|_| kind.label().to_string())
+            };
             Some(OwnProviderSummary {
                 kind,
                 model: row.model,
+                base_url: row.base_url,
                 key_hint: row.key_hint,
-                // Hosted kinds only: the vendor is where the text goes
-                destination: kind.label().to_string(),
+                destination,
             })
         });
         Ok(LlmStatusResponse {
             active,
-            allow_user_keys: self.configuration.allow_user_keys(),
+            allow_user_llms: self.configuration.allow_user_llms(),
             global: global.map(|provider| ProviderSummary {
                 kind: provider.kind(),
                 model: provider.model().to_string(),
@@ -115,22 +124,27 @@ impl<'a> UserProviders<'a> {
     /// request is refused instead of silently using the global provider (which would send the
     /// user's text somewhere they did not choose).
     pub async fn resolve(&self) -> Result<Option<(ActiveProvider, Provider)>, Error> {
-        if self.configuration.allow_user_keys()
-            && let Some(row) = StoredProvider::of_user(self.db, self.user_id).await?
-        {
+        if let Some(row) = StoredProvider::of_user(self.db, self.user_id).await? {
             let kind =
                 ProviderKind::from_str(&row.kind).map_err(|_| LlmError::StoredKeyUnreadable)?;
-            let cipher = KeyCipher::new(self.configuration.key_secret())?;
-            let key = cipher.open(
-                self.user_id,
-                &row.kind,
-                &Sealed {
-                    nonce: row.nonce,
-                    ciphertext: row.ciphertext,
-                },
-            )?;
-            let provider = Provider::new(kind, &row.model, Some(&key), None)?;
-            return Ok(Some((ActiveProvider::Own, provider)));
+            if self.configuration.allow_user_llms() {
+                let cipher = KeyCipher::new(self.configuration.key_secret())?;
+                let key = cipher.open(
+                    self.user_id,
+                    &row.kind,
+                    &Sealed {
+                        nonce: row.nonce,
+                        ciphertext: row.ciphertext,
+                    },
+                )?;
+                let base_url = Some(row.base_url.as_str()).filter(|url| !url.is_empty());
+                let mut provider = Provider::new(kind, &row.model, Some(&key), base_url)?;
+                if !kind.has_fixed_endpoint() {
+                    // The address was typed by a user: the blocked networks apply
+                    provider = provider.restricted(self.configuration.network_policy()?);
+                }
+                return Ok(Some((ActiveProvider::Own, provider)));
+            }
         }
         Ok(self
             .global()
@@ -140,22 +154,32 @@ impl<'a> UserProviders<'a> {
     /// Stores the user's own provider and key, encrypted, replacing a previous one.
     ///
     /// # Arguments
-    /// * `request` - kind, model and key; the kind must be a hosted one
+    /// * `request` - kind, model, key and, for an own server, its address
     ///
     /// # Errors
-    /// [`Error::NotAllowed`] unless the administrator allows user keys, [`Error::NotHosted`] for
-    /// a kind without a fixed endpoint, [`LlmError::NotConfigured`] (wrapped) for a blank model
-    /// or key.
+    /// [`Error::NotAllowed`] unless the administrator allows own LLMs,
+    /// [`LlmError::NotConfigured`] (wrapped) for a blank model or key, a missing or unusable
+    /// address, or an address in a blocked network.
     pub async fn set(&self, request: SetOwnProviderRequest) -> Result<(), Error> {
-        if !self.configuration.allow_user_keys() {
+        let hosted = request.kind.has_fixed_endpoint();
+        if !self.configuration.allow_user_llms() {
             return Err(Error::NotAllowed);
         }
-        if !request.kind.has_fixed_endpoint() {
-            return Err(Error::NotHosted);
-        }
-        // Validates kind, model and key the same way a request will later
-        let provider = Provider::new(request.kind, &request.model, Some(&request.api_key), None)?;
         let key = request.api_key.trim();
+        let base_url = request.base_url.trim();
+        let provider = if hosted {
+            // Validates kind, model and key the same way a request will later
+            Provider::new(request.kind, &request.model, Some(key), None)?
+        } else {
+            if base_url.is_empty() {
+                return Err(LlmError::NotConfigured("the base URL is required".to_string()).into());
+            }
+            self.configuration
+                .network_policy()?
+                .verify(base_url)
+                .await?;
+            Provider::new(request.kind, &request.model, Some(key), Some(base_url))?
+        };
         let cipher = KeyCipher::new(self.configuration.key_secret())?;
         let kind = request.kind.to_string();
         let sealed = cipher.seal(self.user_id, &kind, key)?;
@@ -165,6 +189,7 @@ impl<'a> UserProviders<'a> {
                 user_id: self.user_id,
                 kind,
                 model: provider.model().to_string(),
+                base_url: base_url.to_string(),
                 nonce: sealed.nonce,
                 ciphertext: sealed.ciphertext,
                 key_hint: Self::hint(key),

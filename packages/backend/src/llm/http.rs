@@ -38,6 +38,7 @@ impl HttpLlm {
     /// # Errors
     /// [`Error::NotConfigured`] when the client cannot be built.
     pub fn new(provider: Provider) -> Result<Self, Error> {
+        let restriction = provider.restriction().cloned();
         let mut web_config = WebConfig::default()
             .with_connect_timeout(CONNECT_TIMEOUT)
             .with_timeout(TOTAL_TIMEOUT);
@@ -59,6 +60,14 @@ impl HttpLlm {
                 target.endpoint = Endpoint::from_owned(base_url.clone());
                 Ok(target)
             });
+        }
+        if let Some(policy) = &restriction {
+            // An address typed by a user: no connection into a blocked network, whatever the
+            // name resolves to later, and no redirect that leads there
+            if let Some(url) = provider.base_url() {
+                policy.check_address(url)?;
+            }
+            builder = builder.with_reqwest(policy.client()?);
         }
         let client = builder.build().map_err(Error::from_provider)?;
         Ok(Self { provider, client })

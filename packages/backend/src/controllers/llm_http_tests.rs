@@ -37,7 +37,7 @@ async fn app_with_user_keys() -> TestApp {
     TestApp::new_with(|configuration| {
         set_llm(
             configuration,
-            json!({"allow_user_keys": true, "key_secret": SECRET}),
+            json!({"allow_user_llms": true, "key_secret": SECRET}),
         )
     })
     .await
@@ -61,7 +61,7 @@ async fn off_by_default() {
     let (status, body) = app.get(&alice, "/llm/status").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["active"], "none");
-    assert_eq!(body["allow_user_keys"], false);
+    assert_eq!(body["allow_user_llms"], false);
     assert!(body["global"].is_null() && body["own"].is_null());
     let (status, _) = app
         .post(&alice, "/llm/provider", Some(own("openai", "gpt", KEY)))
@@ -147,17 +147,12 @@ async fn replace_and_remove() {
     );
 }
 
-/// A web user cannot name a server, and blank settings are refused.
+/// Blank settings are refused.
 #[tokio::test]
 async fn bad_requests_are_refused() {
     let app = app_with_user_keys().await;
     let alice = app.user("alice").await;
-    for (kind, model, key) in [
-        ("ollama", "m", KEY),
-        ("openai-compatible", "m", KEY),
-        ("openai", " ", KEY),
-        ("openai", "m", " "),
-    ] {
+    for (kind, model, key) in [("openai", " ", KEY), ("openai", "m", " ")] {
         let (status, body) = app
             .post(&alice, "/llm/provider", Some(own(kind, model, key)))
             .await;
@@ -173,6 +168,171 @@ async fn bad_requests_are_refused() {
     assert!(status.is_client_error());
 }
 
+/// An app on which users may also name their own server; `blocked` replaces the default list of
+/// blocked networks.
+///
+/// # Arguments
+/// * `blocked` - the blocked networks in CIDR notation
+async fn app_with_user_endpoints(blocked: Value) -> TestApp {
+    TestApp::new_with(move |configuration| {
+        set_llm(
+            configuration,
+            json!({
+                "allow_user_llms": true,
+                "key_secret": SECRET,
+                "blocked_networks": blocked,
+            }),
+        )
+    })
+    .await
+}
+
+/// The body that stores an own server.
+///
+/// # Arguments
+/// * `kind` - `ollama` or `openai-compatible`
+/// * `base_url` - the server's address
+/// * `key` - API key, may be empty
+fn own_server(kind: &str, base_url: &str, key: &str) -> Value {
+    json!({"kind": kind, "model": "m", "api_key": key, "base_url": base_url})
+}
+
+/// A user may not name a server unless the administrator allows own LLMs.
+#[tokio::test]
+async fn own_server_needs_the_administrators_permission() {
+    let app = TestApp::new().await;
+    let alice = app.user("alice").await;
+    for kind in ["ollama", "openai-compatible"] {
+        let (status, _) = app
+            .post(
+                &alice,
+                "/llm/provider",
+                Some(own_server(kind, "http://10.0.0.5:11434", "")),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{kind}");
+    }
+    let (_, body) = app.get(&alice, "/llm/status").await;
+    assert_eq!(body["allow_user_llms"], false);
+    assert!(body["own"].is_null());
+}
+
+/// Addresses in blocked networks, credentials in the URL and a missing address are refused with
+/// a readable reason; nothing is stored.
+#[tokio::test]
+async fn own_server_address_is_checked() {
+    let app = app_with_user_endpoints(json!(["10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16"])).await;
+    let alice = app.user("alice").await;
+    for (url, reason) in [
+        ("http://127.0.0.1:11434", "blocked"),
+        ("http://localhost:11434", "blocked"),
+        ("http://[::ffff:10.1.2.3]:11434", "blocked"),
+        ("http://10.1.2.3:11434/v1/", "blocked"),
+        ("http://169.254.169.254/latest/", "blocked"),
+        ("http://user:pw@192.168.1.5/", "user name"),
+        ("ftp://192.168.1.5/", "http"),
+        ("", "required"),
+    ] {
+        let (status, body) = app
+            .post(
+                &alice,
+                "/llm/provider",
+                Some(own_server("openai-compatible", url, "")),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{url}: {body}");
+        // The HTTP error body is plain text; the reason is checked on the handle
+        let configuration = app.state.config().llm();
+        let error = UserProviders::new(app.state.db(), configuration, alice.id)
+            .set(serde_json::from_value(own_server("openai-compatible", url, "")).unwrap())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains(reason), "{url}: {error}");
+    }
+    let (_, body) = app.get(&alice, "/llm/status").await;
+    assert!(body["own"].is_null(), "nothing is stored: {body}");
+    // A network outside the list is fine
+    let (status, body) = app
+        .post(
+            &alice,
+            "/llm/provider",
+            Some(own_server("ollama", "http://192.168.1.5:11434", "")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["own"]["kind"], "ollama");
+    assert_eq!(body["own"]["base_url"], "http://192.168.1.5:11434");
+    assert_eq!(body["own"]["destination"], "192.168.1.5");
+    assert_eq!(body["own"]["key_hint"], "");
+    assert_eq!(body["active"], "own");
+}
+
+/// An own server answers a failed run: its address, model and (empty) key are stored, the
+/// request reaches it, and a policy that later blocks its network stops the request before it
+/// is made.
+#[tokio::test]
+async fn own_server_explains_a_run_until_its_network_is_blocked() {
+    let (url, received) = fake_llm(false).await;
+    // Loopback is allowed here only because the fake server lives there
+    let app = app_with_user_endpoints(json!(["10.0.0.0/8"])).await;
+    let alice = app.user("alice").await;
+    let (status, body) = app
+        .post(
+            &alice,
+            "/llm/provider",
+            Some(own_server("openai-compatible", &url, "")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["own"]["destination"], "127.0.0.1");
+    let (_, run_id) = run_with_log(&app, &alice, &["ERROR boom".to_string()]).await;
+    let (status, _, answer) = app
+        .post_raw(&alice, &format!("/llm/explain/{run_id}"))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(String::from_utf8(answer).unwrap(), "Out of memory.");
+    assert_eq!(received.lock().unwrap().len(), 1);
+
+    // The administrator blocks the network afterwards: no request is made
+    let stricter: LlmConfiguration = serde_json::from_value(json!({
+        "allow_user_llms": true,
+        "key_secret": SECRET,
+        "blocked_networks": ["127.0.0.0/8"],
+    }))
+    .unwrap();
+    let (_, provider) = UserProviders::new(app.state.db(), &stricter, alice.id)
+        .resolve()
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(crate::llm::HttpLlm::new(provider).is_err());
+    assert_eq!(received.lock().unwrap().len(), 1);
+}
+
+/// A stored own server is ignored while the administrator does not allow own servers, and the
+/// global provider takes over.
+#[tokio::test]
+async fn stored_own_server_is_ignored_when_not_allowed() {
+    let app = app_with_user_endpoints(json!(["10.0.0.0/8"])).await;
+    let alice = app.user("alice").await;
+    let (status, _) = app
+        .post(
+            &alice,
+            "/llm/provider",
+            Some(own_server("ollama", "http://192.168.1.5:11434", "")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let not_allowed: LlmConfiguration =
+        serde_json::from_value(json!({"key_secret": SECRET})).unwrap();
+    let providers = UserProviders::new(app.state.db(), &not_allowed, alice.id);
+    assert_eq!(
+        format!("{:?}", providers.status().await.unwrap().active),
+        "None"
+    );
+    assert!(providers.resolve().await.unwrap().is_none());
+}
+
 /// The global provider is offered to everybody; an own key wins while user keys are allowed.
 #[tokio::test]
 async fn global_provider_and_precedence() {
@@ -180,7 +340,7 @@ async fn global_provider_and_precedence() {
         set_llm(
             configuration,
             json!({
-                "allow_user_keys": true,
+                "allow_user_llms": true,
                 "key_secret": SECRET,
                 "global_provider": {
                     "kind": "ollama", "model": "llama3.2", "base_url": "http://10.1.2.3:11434"
@@ -225,7 +385,7 @@ async fn unreadable_key_is_not_silently_replaced() {
     app.post(&alice, "/llm/provider", Some(own("openai", "gpt", KEY)))
         .await;
     let changed: LlmConfiguration = serde_json::from_value(json!({
-        "allow_user_keys": true,
+        "allow_user_llms": true,
         "key_secret": "fedcba9876543210fedcba9876543210",
         "global_provider": {"kind": "ollama", "model": "m"}
     }))
@@ -235,7 +395,7 @@ async fn unreadable_key_is_not_silently_replaced() {
     assert!(error.to_string().contains("enter it again"), "{error}");
     // The right secret still opens it
     let right: LlmConfiguration =
-        serde_json::from_value(json!({"allow_user_keys": true, "key_secret": SECRET})).unwrap();
+        serde_json::from_value(json!({"allow_user_llms": true, "key_secret": SECRET})).unwrap();
     let resolved = UserProviders::new(app.state.db(), &right, alice.id)
         .resolve()
         .await
@@ -624,7 +784,7 @@ async fn local_list_add_select_remove() {
     assert_eq!(body["providers"][0]["selected"], true);
     let (_, body) = app.get(&alice, "/llm/status").await;
     assert_eq!(body["active"], "own");
-    assert_eq!(body["allow_user_keys"], false);
+    assert_eq!(body["allow_user_llms"], false);
     assert_eq!(body["own"]["model"], "m");
     assert_eq!(body["own"]["destination"], "10.1.2.3");
     assert!(!body.to_string().contains(KEY), "{body}");

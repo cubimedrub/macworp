@@ -5098,6 +5098,7 @@ dependencies = [
  "genai",
  "git2",
  "http",
+ "ipnet",
  "jsonwebtoken",
  "libsodium-rs",
  "macworp_core",

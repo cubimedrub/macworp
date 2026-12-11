@@ -125,11 +125,15 @@ pub struct ProviderSummary {
 /// The user's own provider as stored; the key itself is never returned.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OwnProviderSummary {
-    /// Which hosted API it speaks
+    /// Which API it speaks
     pub kind: ProviderKind,
     /// Model name
     pub model: String,
-    /// Last characters of the key so the user can recognise it; empty for short keys
+    /// Address of the user's own server, empty for a hosted provider (not a secret)
+    #[serde(default)]
+    pub base_url: String,
+    /// Last characters of the key so the user can recognise it; empty for short keys and for a
+    /// server without a key
     pub key_hint: String,
     /// Where the text goes: the vendor's name for a hosted kind, the host of a self-hosted
     /// server. Empty from servers that do not send it.
@@ -142,23 +146,30 @@ pub struct OwnProviderSummary {
 pub struct LlmStatusResponse {
     /// Which provider a request would use
     pub active: ActiveProvider,
-    /// Whether the user may store an own key (the administrator allows it)
-    pub allow_user_keys: bool,
+    /// Whether the user may set up an own LLM, a key for a hosted provider or the address of an
+    /// own server (Ollama, llama.cpp, another OpenAI-compatible server); the administrator
+    /// allows it
+    pub allow_user_llms: bool,
     /// The administrator's provider, if one is set
     pub global: Option<ProviderSummary>,
-    /// The user's own stored provider, if any (it is only used while `allow_user_keys`)
+    /// The user's own stored provider, if any (it is only used while `allow_user_llms`)
     pub own: Option<OwnProviderSummary>,
 }
 
 /// Request to store the user's own provider and key (write-only: no response returns the key).
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetOwnProviderRequest {
-    /// Which hosted API; kinds without a fixed endpoint are refused
+    /// Which API. A kind without a fixed endpoint (Ollama, OpenAI-compatible) is refused unless
+    /// the administrator allows own servers
     pub kind: ProviderKind,
     /// Model name
     pub model: String,
-    /// The API key
+    /// The API key; may be empty for an own server without authentication
     pub api_key: String,
+    /// Address of the own server (`http://` or `https://`); required for the OpenAI-compatible
+    /// kind, optional for Ollama, refused for a hosted kind
+    #[serde(default)]
+    pub base_url: String,
 }
 
 /// Debug output leaves the key out.
@@ -168,6 +179,7 @@ impl std::fmt::Debug for SetOwnProviderRequest {
             .debug_struct("SetOwnProviderRequest")
             .field("kind", &self.kind)
             .field("model", &self.model)
+            .field("base_url", &self.base_url)
             .field("api_key", &"<hidden>")
             .finish()
     }
@@ -298,6 +310,7 @@ mod tests {
             kind: ProviderKind::OpenAi,
             model: "m".to_string(),
             api_key: "sk-secret".to_string(),
+            base_url: String::new(),
         };
         assert!(!format!("{request:?}").contains("sk-secret"));
     }

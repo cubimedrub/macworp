@@ -17,6 +17,8 @@ mod key_cipher;
 #[cfg(feature = "integration")]
 /// `LocalProviders`: the desktop user's providers, kept by the desktop app
 mod local_providers;
+/// `NetworkPolicy`: networks a user's own server must not be in
+mod network_policy;
 /// `Provider`: one configured provider
 mod provider;
 /// `RateLimiter`: requests per user and hour
@@ -38,6 +40,7 @@ pub use http::HttpLlm;
 pub use key_cipher::{KeyCipher, Sealed};
 #[cfg(feature = "integration")]
 pub use local_providers::{Error as LocalProvidersError, LocalProviders, check_new_provider};
+pub use network_policy::{DEFAULT_BLOCKED_NETWORKS, NetworkPolicy};
 pub use provider::Provider;
 pub use rate_limit::RateLimiter;
 pub use redaction::redact;

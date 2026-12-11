@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 
 use crate::{
     client::Client,
-    components::{AccountDeletionRules, ConfirmationDialog, ShowAllToggle},
+    components::{llm::OwnLlmButton, AccountDeletionRules, ConfirmationDialog, ShowAllToggle},
     configuration::Configuration,
     current_user::CurrentUser,
     logout::{return_to_login, LogoutEnabled},
@@ -315,6 +315,7 @@ pub fn TwoPane<R: IsRouter, S: IsStorage + 'static>() -> Element {
                                 Icon { name: IconName::Logout, class: "me-2" }
                                 "Log out"
                             }
+                            OwnLlmButton::<S> {}
                             if sharing_enabled {
                                 button {
                                     class: "btn btn-sm btn-outline-danger",

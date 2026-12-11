@@ -25,7 +25,7 @@ pub fn image() -> String {
 
 /// Environment variable naming an AppArmor profile for the engine container (Docker on Linux),
 /// for example `macworp-snakemake` from `docker/apparmor-macworp-snakemake`. Hosts that restrict
-/// unprivileged user namespaces (Ubuntu 24.04+) need it, see `docs/container-runtimes.md`. Not
+/// unprivileged user namespaces (Ubuntu 24.04+) need it, see `docs/developers/container-runtimes.md`. Not
 /// detected automatically: the runtime refuses to start a container with a profile that is not
 /// loaded, and loaded profiles are not readable without root.
 pub const APPARMOR_PROFILE_VARIABLE: &str = "MACWORP_SNAKEMAKE_APPARMOR_PROFILE";
@@ -75,7 +75,7 @@ fn shell_word(word: &str) -> String {
 }
 
 /// `run` options Apptainer needs inside the engine container on Docker, see
-/// `docs/container-runtimes.md`: it creates user namespaces and mounts `/proc` in them, which the
+/// `docs/developers/container-runtimes.md`: it creates user namespaces and mounts `/proc` in them, which the
 /// default seccomp profile and the masked `/proc` paths of the runtime forbid. No extra
 /// capability, no device and no socket.
 const DOCKER_APPTAINER_RUN_ARGS: [&str; 4] = [

@@ -1,4 +1,5 @@
 use crate::components::icon::{Icon, IconName};
+use crate::documentation::documentation_url;
 use dioxus::prelude::*;
 
 use crate::{
@@ -329,6 +330,18 @@ pub fn TwoPane<R: IsRouter, S: IsStorage + 'static>() -> Element {
                                     "Delete my account"
                                 }
                             }
+                        }
+                    }
+
+                    a {
+                        class: "btn btn-sm btn-outline-secondary",
+                        href: documentation_url(),
+                        target: "_blank",
+                        rel: "noopener noreferrer",
+                        title: "Open the documentation in the browser",
+                        Icon { name: IconName::OpenExternal, class: if collapsed { "" } else { "me-2" } }
+                        if !collapsed {
+                            "Documentation"
                         }
                     }
 

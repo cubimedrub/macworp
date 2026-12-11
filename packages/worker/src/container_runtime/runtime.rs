@@ -66,7 +66,7 @@ impl RuntimeKind {
     /// Docker (macOS) and on rootless Podman on Linux, but Podman on a macOS machine VM fails
     /// mounting `/proc`, so Podman only counts as Snakemake-capable on Linux hosts, and not on
     /// those enforcing SELinux (see [`Self::podman_runs_snakemake`] and
-    /// `docs/container-runtimes.md`). `wslc` offers no sibling-container access, so it only runs
+    /// `docs/developers/container-runtimes.md`). `wslc` offers no sibling-container access, so it only runs
     /// plain `Container` workflows.
     pub fn supports_engine(self, engine: &Engine) -> bool {
         match self {

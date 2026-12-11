@@ -8,6 +8,8 @@ pub mod components;
 pub mod configuration;
 /// The logged in user as context, e.g. to show admin-only navigation
 pub mod current_user;
+/// Address of the documentation site
+pub mod documentation;
 /// Folder picker for local workflows (desktop), the zip upload is the default
 pub mod file_saver;
 /// Search, engine and tag filter of the hub catalog

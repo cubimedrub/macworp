@@ -63,7 +63,7 @@ impl ContainerRuntimeName {
     /// Whether this runtime can run workflows of `engine` on any host. This is an upper bound
     /// that does not depend on the machine: Docker runs everything; Podman runs Snakemake only
     /// on some Linux hosts (so it counts as possible here, the worker decides per host, see
-    /// `docs/container-runtimes.md`); `wslc` has no sibling-container access and only runs
+    /// `docs/developers/container-runtimes.md`); `wslc` has no sibling-container access and only runs
     /// plain `Container` workflows.
     ///
     /// # Arguments

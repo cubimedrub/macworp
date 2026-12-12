@@ -35,7 +35,7 @@ Contributions are always welcome!
 Run the `lint` and `test` commands locally before opening a PR. macOS and Windows runners have no container runtime, so runs there stay manual (`docs/developers/manual-testing.md`).
 
 ## Documentation
-The documentation site is built from `docs/` with [mdBook](https://rust-lang.github.io/mdBook/) and published to GitHub Pages (`.github/workflows/docs.yml`: `dev` and every release tag, with a version dropdown). The pages and their order are listed in `docs/SUMMARY.md`; a new page must be added there. `docs/adr/`, `docs/spikes/` and the `handoff*` notes stay in the repository and are not published, so a published page links to them with a full GitHub URL, never with a relative path.
+The documentation site is built from `docs/` with [mdBook](https://rust-lang.github.io/mdBook/) and published to GitHub Pages (`.github/workflows/docs.yml`, only after a release tag was pushed and the Release workflow succeeded: the default branch and every release tag, with a version dropdown). The pages and their order are listed in `docs/SUMMARY.md`; a new page must be added there. `docs/adr/`, `docs/spikes/` and the `handoff*` notes stay in the repository and are not published, so a published page links to them with a full GitHub URL, never with a relative path.
 
 ```bash
 cargo install --locked mdbook@0.5.4 mdbook-linkcheck2@0.13.0   # once, versions as in the workflows

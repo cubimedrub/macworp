@@ -328,9 +328,9 @@ CI (`.github/workflows/ci.yml`) has no container runtime on its macOS and Window
 
 Not automatable: needs the deployed GitHub Pages site (ADR 0011; the build and link check run in CI as job `docs`).
 
-1. Once: Settings > Pages > Source = "GitHub Actions". Run the **Docs** workflow by hand (`workflow_dispatch`) on `dev`: both jobs green.
-2. Open `https://cubimedrub.github.io/macworp/`: it redirects to `latest/`. The page list is the one in `docs/SUMMARY.md`; no ADR, spike or handoff page exists (`.../dev/adr/` is a 404).
+1. Once: Settings > Pages > Source = "GitHub Actions". Run the **Docs** workflow by hand (`workflow_dispatch`, on the default branch): both jobs green. Afterwards a release tag push must start **Release** and, when that succeeds, **Docs** on the default branch (not on the tag); a dry run of Release (branch `release-dry-run`) must not start a Docs deploy.
+2. Open `https://cubimedrub.github.io/macworp/`: it redirects to `latest/`. The page list is the one in `docs/SUMMARY.md`; no ADR, spike or handoff page exists (`.../<default branch>/adr/` is a 404).
 3. Light and dark theme, search ("doctor" finds the install page), images of the wireframes page load, no console errors.
-4. The version dropdown in the menu bar lists `dev` and `latest`; selecting `dev` on a page opens the same page in `dev`.
+4. The version dropdown in the menu bar lists the default branch (e.g. `main`) and `latest`; selecting it on a page opens the same page in that version.
 5. After the first release tag: its folder `v<version>/` exists, `latest` is that release, the dropdown lists it, and a pre-release tag (`-rc1`) is listed but not `latest`.
 6. In the desktop app and on the web, the sidebar link "Documentation" opens the site in the system browser (desktop) or a new tab (web) at the version of the build (`latest/` in a debug build).

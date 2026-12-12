@@ -1,14 +1,22 @@
-# Publishes the documentation site to GitHub Pages: one build per version (`dev` and every release
-# tag with docs/book.toml) plus `latest`, assembled by docs/build-site.sh. Pull requests only
-# build and check the site (job `docs` in ci.yml).
+# Publishes the documentation site to GitHub Pages, only after a release: when the Release
+# workflow has finished successfully for a pushed tag `v*`. One build per version (the default
+# branch plus every release tag with docs/book.toml) and `latest`, assembled by
+# docs/build-site.sh. Pull requests only build and check the site (job `docs` in ci.yml).
 #
-# One-time repository setting: Settings > Pages > Source = "GitHub Actions".
+# Why `workflow_run`: the `github-pages` environment only accepts deployments from the default
+# branch, and a run started by a tag push has the tag as its ref ("Tag ... is not allowed to deploy
+# to github-pages due to environment protection rules"). A `workflow_run` always runs on the
+# default branch. Dry runs of the Release workflow (branch `release-dry-run`, manual start) have no
+# tag and are ignored.
+#
+# One-time repository setting: Settings > Pages > Source = "GitHub Actions". A manual start
+# (`workflow_dispatch`) republishes without a release.
 name: Docs
 
 on:
-  push:
-    branches: [dev]
-    tags: ["v*"]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +31,12 @@ concurrency:
 
 jobs:
   build:
+    # For the Release workflow, `head_branch` is the tag name when a tag was pushed
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +47,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: mdBook and link checker (pinned)
         run: cargo install --locked mdbook@0.5.4 mdbook-linkcheck2@0.13.0
-      - run: docs/build-site.sh site
+      - run: docs/build-site.sh site "${{ github.event.repository.default_branch }}"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

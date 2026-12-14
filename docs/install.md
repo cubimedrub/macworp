@@ -21,6 +21,8 @@ Signing certificates are not affordable for this project, so Windows and macOS w
 2. SmartScreen shows "Windows protected your PC": click **More info**, then **Run anyway**.
 3. Start MAcWorP from the Start menu.
 
+**Portable zip (no installer):** if antivirus or a company policy blocks the installer, download `macworp-desktop-<version>-windows-x86_64-portable.zip` (or `-windows-arm64-portable.zip`) instead. Unzip it into a local folder (not a network share), keep the `assets` folder next to the exe and start `macworp_desktop.exe`. No administrator rights are needed and nothing is installed. Antivirus may still flag the unsigned exe; add an exclusion for the folder you unzipped it to, which stays valid across releases. If the download is blocked, tick **Unblock** in the file's Properties before unzipping.
+
 ### macOS (`macworp-desktop-<version>-macos-arm64.dmg`, Apple silicon only)
 
 1. Open the `.dmg` and drag MAcWorP to Applications.

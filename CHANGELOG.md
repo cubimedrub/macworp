@@ -6,8 +6,8 @@ section of the version it precedes.
 
 ## 0.1.0
 
-First packaged release: desktop installers (Windows per-user installer, macOS arm64 disk image,
-Linux AppImage), standalone worker binary and backend, web and worker container images. Installers
+First packaged release: desktop installers (Windows per-user installer and portable zip, macOS arm64
+disk image, Linux AppImage), standalone worker binary and backend, web and worker container images. Installers
 are not code signed, see `docs/install.md`.
 
 ### AI help for failed runs

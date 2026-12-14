@@ -6,7 +6,7 @@
 # release is created and no image is pushed.
 #
 # Artifacts: desktop installers (Windows NSIS per-user .exe for x86_64 and arm64, macOS arm64 .dmg,
-# Linux AppImage for x86_64 and arm64),
+# Linux AppImage for x86_64 and arm64), Windows portable .zip (no installer, for x86_64 and arm64),
 # the standalone worker binary (Linux x86_64 and arm64), SHA256SUMS, and the backend, web and
 # worker images (amd64 + arm64, built natively) on ghcr.io/<owner>/macworp-<name>:<version>.
 # Nothing is code signed (see docs/install.md for the OS warnings this causes).
@@ -133,6 +133,19 @@ jobs:
           rm -f "$work"/squashfs-root/usr/lib/lib{gtk-3,gdk-3,gdk_pixbuf-2.0,pango-1.0,pangocairo-1.0,pangoft2-1.0,cairo,cairo-gobject,atk-1.0,atk-bridge-2.0,atspi,epoxy}.so*
           ARCH="$arch" "$RUNNER_TEMP/appimagetool" "$work/squashfs-root" "$work/repacked.AppImage"
           mv "$work/repacked.AppImage" "$image"
+      # Portable Windows build: the bundled app folder (exe + assets/, the exe needs the assets next to
+      # it) as a zip, for machines where antivirus or policy blocks the unsigned installer.
+      - name: Portable Windows zip
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -eu
+          exe=$(find target/dx -maxdepth 8 -type f -path '*/release/windows/app/*' -name 'macworp_desktop.exe' | head -n1)
+          [ -n "$exe" ] || { echo "::error::bundled macworp_desktop.exe not found under target/dx"; find target/dx -maxdepth 6 | head -50; exit 1; }
+          app=$(dirname "$exe")
+          ls -la "$app"
+          zip_path="$GITHUB_WORKSPACE/dist/macworp-desktop-${{ needs.version.outputs.version }}-${{ matrix.suffix }}-portable.zip"
+          pwsh -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$app")\\*' -DestinationPath '$(cygpath -w "$zip_path")'"
       - name: Name the installer
         shell: bash
         run: |
@@ -248,7 +261,10 @@ jobs:
         working-directory: ${{ runner.temp }}/digests
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/macworp-${{ matrix.name }}"
-          docker buildx imagetools create -t "$image:${{ needs.version.outputs.version }}" $(printf "$image@sha256:%s " *)
+          tags="-t $image:${{ needs.version.outputs.version }}"
+          # `latest` follows stable releases only, a pre-release such as 1.2.3-rc1 never moves it
+          case "${{ needs.version.outputs.version }}" in *-*) ;; *) tags="$tags -t $image:latest" ;; esac
+          docker buildx imagetools create $tags $(printf "$image@sha256:%s " *)
           docker buildx imagetools inspect "$image:${{ needs.version.outputs.version }}"
 
   release:

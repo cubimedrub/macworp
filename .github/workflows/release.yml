@@ -262,8 +262,9 @@ jobs:
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/macworp-${{ matrix.name }}"
           tags="-t $image:${{ needs.version.outputs.version }}"
-          # `latest` follows stable releases only, a pre-release such as 1.2.3-rc1 never moves it
-          case "${{ needs.version.outputs.version }}" in *-*) ;; *) tags="$tags -t $image:latest" ;; esac
+          # `latest` follows stable releases only: a pre-release tag such as v1.2.3-rc1 never moves it
+          # (the version output is the Cargo.toml version, so look at the tag name)
+          case "${GITHUB_REF_NAME}" in *-*) ;; *) tags="$tags -t $image:latest" ;; esac
           docker buildx imagetools create $tags $(printf "$image@sha256:%s " *)
           docker buildx imagetools inspect "$image:${{ needs.version.outputs.version }}"
 

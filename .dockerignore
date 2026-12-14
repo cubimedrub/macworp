@@ -1,0 +1,13 @@
+# Keeps the build context small: build output and local data never belong in an image
+target/
+.git/
+dev_storage/
+desktop_project/
+dev_projects/
+demo_workflows.zip
+*.secret
+dev/config.toml
+dev/worker.password
+ansible/
+docs/book/
+.DS_Store

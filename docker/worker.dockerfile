@@ -1,6 +1,7 @@
 # Must equal `rust-version` in the root Cargo.toml (checked by CI).
 ARG RUST_VERSION=1.95
-FROM rust:${RUST_VERSION} AS build-stage
+# Same Debian release as the runtime stage below: a newer one links against a newer glibc
+FROM rust:${RUST_VERSION}-bookworm AS build-stage
 
 WORKDIR /usr/src/macworp
 COPY . .

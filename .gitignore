@@ -23,3 +23,6 @@ dev/worker.password
 # Real inventories hold hosts and credentials, only the template is committed
 /ansible/inventory/*
 !/ansible/inventory/template.yml
+# Ansible test hosts: generated key and locally built images/binary
+/ansible/test/.keys/
+/ansible/test/artifacts/

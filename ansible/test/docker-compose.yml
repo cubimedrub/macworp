@@ -1,0 +1,54 @@
+# Two fresh Ubuntu "hosts" and a controller to test the Ansible playbooks without real servers.
+# Use `./run.sh`; it builds the images, starts this and runs the playbooks.
+name: macworp-ansible-test
+
+x-node: &node
+  build:
+    context: .
+    dockerfile: node.dockerfile
+  # The playbooks install Docker, which needs a full machine (and cgroups) inside the container
+  privileged: true
+  cgroup: host
+  tmpfs: [/run, /run/lock, /tmp]
+
+services:
+  server:
+    <<: *node
+    hostname: server
+    ports:
+      - "127.0.0.1:8080:80"
+    networks:
+      default:
+        # the public name of the test installation (macworp_domain), reachable from the worker
+        aliases: [macworp.test]
+    volumes:
+      - ./.keys:/keys:ro
+      # The shared storage (NFS in a real deployment), same path on both hosts
+      - storage:/opt/macworp/storage
+      - server-docker:/var/lib/docker
+
+  worker:
+    <<: *node
+    hostname: worker
+    volumes:
+      - ./.keys:/keys:ro
+      - storage:/opt/macworp/storage
+      - worker-docker:/var/lib/docker
+
+  controller:
+    build:
+      context: ..
+      dockerfile: test/controller.dockerfile
+    profiles: [tools]
+    working_dir: /ansible
+    environment:
+      ANSIBLE_CONFIG: /ansible/ansible.cfg
+      ANSIBLE_HOST_KEY_CHECKING: "false"
+    volumes:
+      - ..:/ansible
+      - ./.keys:/keys:ro
+
+volumes:
+  storage:
+  server-docker:
+  worker-docker:

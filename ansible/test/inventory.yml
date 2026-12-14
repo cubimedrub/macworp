@@ -1,0 +1,30 @@
+# Inventory for the test nodes of docker-compose.yml. Images and the worker binary are the local
+# ones that run.sh builds into artifacts/, which also tries the "local" options of the playbooks.
+all:
+  vars:
+    ansible_user: ansible
+    ansible_ssh_private_key_file: /keys/id_ed25519
+
+    macworp_domain: macworp.test
+    macworp_tls_mode: http
+
+    macworp_backend_dockerimage: macworp-backend:test
+    macworp_backend_dockerimage_file: /ansible/test/artifacts/backend.tar
+    macworp_web_dockerimage: macworp-web:test
+    macworp_web_dockerimage_file: /ansible/test/artifacts/web.tar
+
+    macworp_worker_source: local
+    macworp_worker_local_path: /ansible/test/artifacts/macworp_worker
+    # Docker works in the test nodes without user namespaces; rootless Podman is not tried here
+    macworp_worker_container_runtime: docker
+
+  children:
+    server:
+      hosts:
+        server:
+    postgresql:
+      hosts:
+        server:
+    worker:
+      hosts:
+        worker:

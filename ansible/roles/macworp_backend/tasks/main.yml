@@ -1,0 +1,149 @@
+---
+# Backend container: configuration under /opt/macworp/backend/config, storage mounted at the
+# same path as on the workers, migrations before every (re)start.
+
+- name: Check required variables
+  ansible.builtin.assert:
+    that:
+      - macworp_database_url is not none or (groups['postgresql'] | default([]) | length > 0)
+    fail_msg: "Set macworp_database_url or put a host into the `postgresql` group"
+    quiet: true
+
+- name: Set the database URL
+  ansible.builtin.set_fact:
+    macworp_effective_database_url: >-
+      {{ macworp_database_url if macworp_database_url is not none else
+         'postgresql://' ~ macworp_postgresql_user ~ ':' ~ (macworp_postgresql_password | urlencode) ~ '@'
+         ~ macworp_postgresql_host ~ ':' ~ macworp_postgresql_port ~ '/' ~ macworp_postgresql_database }}
+  no_log: true
+
+- name: Create configuration directory
+  ansible.builtin.file:
+    path: "{{ macworp_base_dir }}/backend/config"
+    state: directory
+    owner: root
+    group: "{{ macworp_group }}"
+    mode: "0750"
+
+- name: Create storage directory
+  when: inventory_hostname not in groups['nfs_client'] | default([])
+  ansible.builtin.file:
+    path: "{{ macworp_storage_path }}"
+    state: directory
+    owner: "{{ macworp_uid }}"
+    group: "{{ macworp_gid }}"
+    mode: "0750"
+
+- name: Create Docker network
+  community.docker.docker_network:
+    name: "{{ macworp_docker_network }}"
+
+- name: Make the image available
+  ansible.builtin.include_role:
+    name: docker_image
+  vars:
+    docker_image_name: "{{ macworp_backend_dockerimage }}"
+    docker_image_file: "{{ macworp_backend_dockerimage_file }}"
+
+# The backend stores the worker password as an argon2 hash, which is salted: hash it again only
+# when the password changed, otherwise every run would rewrite the configuration.
+- name: Look for the stored worker password fingerprint
+  ansible.builtin.stat:
+    path: "{{ macworp_base_dir }}/backend/config/worker-password.sha256"
+  register: worker_fingerprint_file
+
+- name: Read the stored worker password fingerprint
+  when: worker_fingerprint_file.stat.exists
+  ansible.builtin.slurp:
+    src: "{{ macworp_base_dir }}/backend/config/worker-password.sha256"
+  register: worker_fingerprint
+  no_log: true
+
+- name: Hash the worker password
+  when: >-
+    not worker_fingerprint_file.stat.exists or
+    (worker_fingerprint.content | b64decode | trim) != (macworp_worker_password | hash('sha256'))
+  ansible.builtin.command:
+    argv: [docker, run, --rm, -i, "{{ macworp_backend_dockerimage }}", hash-password]
+    stdin: "{{ macworp_worker_password }}"
+  register: worker_password_hash
+  changed_when: true
+  no_log: true
+
+- name: Store the worker password hash
+  when: worker_password_hash is changed
+  ansible.builtin.copy:
+    content: "{{ worker_password_hash.stdout | trim }}\n"
+    dest: "{{ macworp_base_dir }}/backend/config/worker-password.hash"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Store the worker password fingerprint
+  when: worker_password_hash is changed
+  ansible.builtin.copy:
+    content: "{{ macworp_worker_password | hash('sha256') }}\n"
+    dest: "{{ macworp_base_dir }}/backend/config/worker-password.sha256"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Read the worker password hash
+  ansible.builtin.slurp:
+    src: "{{ macworp_base_dir }}/backend/config/worker-password.hash"
+  register: worker_password_hash_file
+  no_log: true
+
+- name: Write the backend configuration
+  ansible.builtin.template:
+    src: config.toml.j2
+    dest: "{{ macworp_base_dir }}/backend/config/config.toml"
+    owner: root
+    group: "{{ macworp_group }}"
+    mode: "0640"
+  vars:
+    macworp_worker_password_hash: "{{ worker_password_hash_file.content | b64decode | trim }}"
+  register: backend_configuration
+  no_log: true
+
+- name: Migrate the database
+  community.docker.docker_container:
+    name: macworp-migrate
+    image: "{{ macworp_backend_dockerimage }}"
+    command: [db-migrate, /config/config.toml]
+    user: "{{ macworp_uid }}:{{ macworp_gid }}"
+    detach: false
+    auto_remove: true
+    networks:
+      - name: "{{ macworp_docker_network }}"
+    volumes:
+      - "{{ macworp_base_dir }}/backend/config:/config:ro"
+    security_opts:
+      - no-new-privileges
+
+- name: Run the backend
+  community.docker.docker_container:
+    name: backend
+    image: "{{ macworp_backend_dockerimage }}"
+    user: "{{ macworp_uid }}:{{ macworp_gid }}"
+    restart_policy: unless-stopped
+    recreate: "{{ backend_configuration is changed }}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opts:
+      - no-new-privileges
+    tmpfs:
+      - /tmp
+    networks:
+      - name: "{{ macworp_docker_network }}"
+    volumes:
+      - "{{ macworp_base_dir }}/backend/config:/config:ro"
+      - "{{ macworp_storage_path }}:{{ macworp_storage_path }}"
+
+- name: Remove dangling images
+  community.docker.docker_prune:
+    images: true
+    images_filters:
+      dangling: true

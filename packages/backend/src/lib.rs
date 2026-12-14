@@ -262,6 +262,9 @@ where
         // After the last route: the extractors read the state from this extension, routes added
         // later would answer 500 "State missing"
         let router = router.layer(Extension(state.clone()));
+        // Every route lives below the API prefix, so a reverse proxy can serve the frontend pages
+        // (which share path names with the API) on the same domain
+        let router = Router::new().nest(macworp_core::routing::API_PREFIX, router);
         let router = match cors {
             Some(cors) => router.layer(cors),
             None => router,

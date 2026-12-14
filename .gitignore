@@ -17,3 +17,9 @@ desktop_project/
 # Local web deployment config (secrets)
 dev/config.toml
 dev/worker.password
+
+# Ansible deployment: secrets generated on the controller between runs
+/ansible/.generated/
+# Real inventories hold hosts and credentials, only the template is committed
+/ansible/inventory/*
+!/ansible/inventory/template.yml

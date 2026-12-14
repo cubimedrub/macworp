@@ -1,0 +1,21 @@
+---
+# Workers: native binary + systemd, Podman (or Docker) on the host. Run after web.yml: it also
+# mounts the NFS storage on `nfs_client` workers and the backend must be reachable.
+#   ansible-playbook -i inventory/<env>.yml worker.yml
+- name: Common
+  hosts: worker
+  become: true
+  roles: [common]
+  tags: [common]
+
+- name: Container runtime
+  hosts: worker
+  become: true
+  roles: [container_runtime]
+  tags: [runtime]
+
+- name: Worker
+  hosts: worker
+  become: true
+  roles: [macworp_worker]
+  tags: [worker]

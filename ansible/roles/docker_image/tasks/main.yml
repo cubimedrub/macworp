@@ -1,0 +1,30 @@
+---
+# Makes one image available on the host: loads a tarball from the controller when
+# `docker_image_file` is set, otherwise pulls `docker_image_name` (re-pulled every run so mutable
+# tags such as `latest` do not stay stale).
+#
+# Variables: docker_image_name (image reference), docker_image_file (path on the controller or ~).
+
+- name: Copy image tarball
+  when: docker_image_file is not none
+  ansible.builtin.copy:
+    src: "{{ docker_image_file }}"
+    dest: /tmp/macworp-image-ansible.tar
+    mode: "0600"
+
+- name: Load image tarball
+  when: docker_image_file is not none
+  community.docker.docker_image_load:
+    path: /tmp/macworp-image-ansible.tar
+
+- name: Delete image tarball
+  when: docker_image_file is not none
+  ansible.builtin.file:
+    path: /tmp/macworp-image-ansible.tar
+    state: absent
+
+- name: Pull image
+  when: docker_image_file is none
+  community.docker.docker_image_pull:
+    name: "{{ docker_image_name }}"
+    pull: always

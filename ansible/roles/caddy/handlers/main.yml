@@ -1,0 +1,8 @@
+---
+# Caddy reads the Caddyfile and the certificate files at start, so a change recreates the container
+# (the next task starts it again).
+- name: Recreate Caddy
+  community.docker.docker_container:
+    name: caddy
+    state: absent
+    stop_timeout: 30

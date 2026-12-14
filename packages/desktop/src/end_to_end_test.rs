@@ -400,7 +400,11 @@ impl TestApp {
         *backend_config.worker_mut().password_mut() =
             password_auth::generate_hash(password.as_bytes());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let base_url = format!(
+            "http://{}{}",
+            listener.local_addr().unwrap(),
+            macworp_core::routing::API_PREFIX
+        );
         *backend_config.port_mut() = listener.local_addr().unwrap().port();
         let (shutdown, shutdown_receiver) = tokio::sync::oneshot::channel::<()>();
         let reference_directory = root.join("reference");

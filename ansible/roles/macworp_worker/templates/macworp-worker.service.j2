@@ -1,0 +1,34 @@
+# Managed by Ansible (role macworp_worker), changes are overwritten.
+[Unit]
+Description=MAcWorP worker
+After=network-online.target
+Wants=network-online.target
+{% if macworp_worker_container_runtime == 'docker' %}
+After=docker.service
+Requires=docker.service
+{% endif %}
+RequiresMountsFor={{ macworp_storage_path }}
+
+[Service]
+User={{ macworp_user }}
+Group={{ macworp_group }}
+Environment=MACWORP_BACKEND_URL={{ macworp_worker_backend_url }}
+Environment=MACWORP_WORKER_USERNAME={{ macworp_worker_username }}
+Environment=MACWORP_WORKER_PASSWORD_FILE={{ macworp_base_dir }}/worker/worker.password
+Environment=MACWORP_WORKER_NAME={{ inventory_hostname }}
+Environment=MACWORP_WORKER_CAPACITY={{ macworp_worker_capacity }}
+Environment=MACWORP_STORAGE_PATH={{ macworp_storage_path }}
+Environment=MACWORP_CONTAINER_RUNTIME={{ macworp_worker_container_runtime }}
+Environment=MACWORP_STATE_DIRECTORY={{ macworp_base_dir }}/worker/state
+{% if macworp_worker_container_runtime == 'podman' %}
+Environment=XDG_RUNTIME_DIR=/run/user/{{ macworp_uid }}
+{% endif %}
+ExecStart={{ macworp_base_dir }}/worker/bin/macworp_worker run
+Restart=always
+RestartSec=5
+# No NoNewPrivileges: rootless Podman needs the setuid newuidmap/newgidmap helpers
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

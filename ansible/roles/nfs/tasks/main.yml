@@ -1,0 +1,54 @@
+---
+# Optional shared storage over NFS. Hosts of `nfs_server` export `macworp_storage_path`, hosts of
+# `nfs_client` mount it at the same path. Skip the role when storage is mounted by hand.
+
+- name: Export the storage (nfs_server)
+  when: inventory_hostname in groups['nfs_server'] | default([])
+  block:
+    - name: Install NFS server
+      ansible.builtin.apt:
+        name: nfs-kernel-server
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create the storage directory
+      ansible.builtin.file:
+        path: "{{ macworp_storage_path }}"
+        state: directory
+        owner: "{{ macworp_uid }}"
+        group: "{{ macworp_gid }}"
+        mode: "0750"
+
+    - name: Export the storage
+      ansible.builtin.lineinfile:
+        path: /etc/exports
+        regexp: '^{{ macworp_storage_path | regex_escape }}\s'
+        line: >-
+          {{ macworp_storage_path }}
+          {% for client in macworp_nfs_clients %}{{ client }}(rw,sync,no_subtree_check,root_squash) {% endfor %}
+      notify: Reload exports
+
+    - name: Start NFS server
+      ansible.builtin.service:
+        name: nfs-kernel-server
+        state: started
+        enabled: true
+
+- name: Mount the storage (nfs_client)
+  when: inventory_hostname in groups['nfs_client'] | default([])
+  block:
+    - name: Install NFS client
+      ansible.builtin.apt:
+        name: nfs-common
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Mount the storage
+      ansible.posix.mount:
+        src: "{{ macworp_nfs_server }}:{{ macworp_storage_path }}"
+        path: "{{ macworp_storage_path }}"
+        fstype: nfs4
+        opts: rw,hard,_netdev
+        state: mounted

@@ -1,0 +1,31 @@
+---
+# Base packages and the unprivileged MAcWorP user/group (same ids on every host).
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [ca-certificates, curl, gnupg, python3, python3-apt]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create group
+  ansible.builtin.group:
+    name: "{{ macworp_group }}"
+    gid: "{{ macworp_gid }}"
+
+- name: Create user
+  ansible.builtin.user:
+    name: "{{ macworp_user }}"
+    uid: "{{ macworp_uid }}"
+    group: "{{ macworp_group }}"
+    home: "{{ macworp_base_dir }}/home"
+    create_home: true
+    shell: /usr/sbin/nologin
+
+- name: Create base directory
+  ansible.builtin.file:
+    path: "{{ macworp_base_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"

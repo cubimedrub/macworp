@@ -1,0 +1,6 @@
+# Variables registered inside roles keep short names; hash and fingerprint tasks depend on each
+# other, so they are not handlers.
+profile: production
+skip_list:
+  - var-naming[no-role-prefix]
+  - no-handler

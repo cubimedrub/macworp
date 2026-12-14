@@ -102,6 +102,10 @@ enum CacheSubCommand {
 enum SubCommand {
     /// Prints a new config
     Config {},
+    /// Reads a password from standard input (one trailing line break is ignored) and prints its
+    /// argon2 hash, the format of `worker.password` in the configuration. Used by deployment
+    /// tooling; the password never appears in the process arguments.
+    HashPassword {},
     /// Database migration, default is updated to latest migration
     DbMigrate {
         /// Direction ot migrate
@@ -157,6 +161,17 @@ async fn main() -> Result<(), StandaloneError> {
             let config = Configuration::default();
 
             println!("{}", toml::to_string_pretty(&config).unwrap());
+        }
+        SubCommand::HashPassword {} => {
+            let mut password = String::new();
+            std::io::stdin()
+                .read_line(&mut password)
+                .map_err(StandaloneError::ConfigurationReadError)?;
+            let password = password.trim_end_matches(['\r', '\n']);
+            if password.is_empty() {
+                return Err(StandaloneError::ConfigurationMissing);
+            }
+            println!("{}", password_auth::generate_hash(password.as_bytes()));
         }
         SubCommand::DbMigrate {
             config,

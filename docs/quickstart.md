@@ -11,7 +11,7 @@
 
 ## Web deployment
 
-The web deployment consists of the backend, the web frontend and one or more workers. Container images for all three are published with each release (see [Server components](install.md#server-components)). A step-by-step guide for operators will be added with the operations documentation.
+The web deployment consists of the backend, the web frontend and one or more workers. Container images for all three are published with each release (see [Server components](install.md#server-components)). The Ansible playbooks in [Deploying a server with Ansible](deployment.md) install all of it.
 
 ## Next steps
 

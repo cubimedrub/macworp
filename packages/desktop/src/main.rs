@@ -372,9 +372,10 @@ async fn start(
         .port();
 
     let base_url = format!(
-        "http://{}:{}",
+        "http://{}:{}{}",
         backend_config.interface(),
-        backend_config.port()
+        backend_config.port(),
+        macworp_core::routing::API_PREFIX
     );
 
     let (backend_shutdown_signal_sender, backend_shutdown_signal_receiver) =

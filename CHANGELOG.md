@@ -10,6 +10,22 @@ First packaged release: desktop installers (Windows per-user installer and porta
 disk image, Linux AppImage), standalone worker binary and backend, web and worker container images. Installers
 are not code signed, see `docs/install.md`.
 
+### Ansible deployment
+
+`ansible/` installs a server on Debian or Ubuntu: backend, web frontend and Caddy as containers
+(PostgreSQL optional), workers as native systemd services with rootless Podman, optional NFS
+storage. Caddy serves one domain over HTTP only, HTTPS with your certificate or automatic HTTPS,
+with secure headers. Images can be the latest release, another name, or a local tarball. See
+`docs/deployment.md`.
+
+- **API prefix:** the backend now serves every route below `/api` (`core::routing::API_PREFIX`),
+  so frontend pages and API routes can share one domain. **Breaking:** reverse proxies in front of
+  the backend must forward `/api/*`; worker `--backend-url` and `MACWORP_BASE_URL` stay the plain
+  address (the clients add `/api`). The `macworp_backend` image
+  has an entrypoint (`serve /config/config.toml`), a new `hash-password` command, and releases push
+  a `latest` image tag.
+- **Web image:** the Caddyfile no longer sends `Access-Control-Allow-Origin: *`.
+
 ### AI help for failed runs
 
 A failed run now has two buttons, "Explain for users" and "Explain for experts". They ask a large

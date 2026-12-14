@@ -37,8 +37,13 @@ fn create_config() -> Result<Configuration, Error> {
     let base_url_override: Option<&'static str> = option_env!("MACWORP_BASE_URL");
 
     if let Some(base_url) = base_url_override {
+        // Backend address without the API path, e.g. http://127.0.0.1:3001
         return Ok(Configuration::new(
-            base_url.to_string(),
+            format!(
+                "{}{}",
+                base_url.trim_end_matches('/'),
+                macworp_core::routing::API_PREFIX
+            ),
             60,
             10 * 1024 * 1024,
         ));
@@ -50,8 +55,15 @@ fn create_config() -> Result<Configuration, Error> {
 
     let protocol = location.protocol().map_err(Error::Protocol)?;
 
+    // The backend serves every route below the API prefix, frontend pages and API routes share
+    // path names
     Ok(Configuration::new(
-        format!("{}//{}", protocol, host),
+        format!(
+            "{}//{}{}",
+            protocol,
+            host,
+            macworp_core::routing::API_PREFIX
+        ),
         60,
         10 * 1024 * 1024,
     ))

@@ -1,0 +1,103 @@
+# Inventory template. Copy to inventory/<env>.yml (git-ignored) and replace every <PLACEHOLDER>.
+#
+# Usage (from the ansible/ directory, after `ansible-galaxy collection install -r requirements.yml`):
+#   ansible-playbook -i inventory/<env>.yml web.yml      # backend, web, Caddy (+ Postgres, NFS)
+#   ansible-playbook -i inventory/<env>.yml worker.yml   # workers (run after web.yml)
+# Secrets (JWT secret, database and worker password) are generated on first run and kept in
+# ansible/.generated/ on the controller. To choose your own, set macworp_secret,
+# macworp_postgresql_password and macworp_worker_password below, encrypted with ansible-vault.
+#
+# Groups (a host may be in several):
+#   common      : not needed, the playbooks add it where required
+#   server      : runs the backend, web frontend and edge Caddy containers (exactly one host)
+#   postgresql  : optional PostgreSQL container. Leave empty and set macworp_database_url instead.
+#   nfs_server  : optional, exports the storage directory
+#   nfs_client  : optional, mounts it (workers, and the server if it is not the NFS server).
+#                 Without NFS mount the shared storage yourself at macworp_storage_path on every
+#                 server and worker host (same path everywhere).
+#   worker      : native workers, need Podman or Docker (installed by the playbook)
+all:
+  vars:
+    ansible_user: ubuntu
+    # Direct access: only the key file. Via a jump host also set ansible_ssh_common_args.
+    ansible_ssh_private_key_file: <PATH_TO_PRIVATE_KEY>   # e.g. ~/.ssh/ansible.id_ed25519
+    # ansible_ssh_common_args: >-
+    #   -o IdentitiesOnly=yes
+    #   -o StrictHostKeyChecking=accept-new
+    #   -o ProxyCommand="ssh -W %h:%p -o IdentitiesOnly=yes -i <JUMP_HOST_KEY> ubuntu@<JUMP_HOST_IP>"
+
+    # --- What to install -----------------------------------------------------------------------
+    # `latest` = newest stable release, or a version such as 1.2.3 (image tag and worker release).
+    macworp_version: latest
+
+    # Images of the server containers. The defaults follow macworp_version on ghcr.io; set an
+    # image name to use another one.
+    # macworp_backend_dockerimage: ghcr.io/cubimedrub/macworp-backend:<TAG>
+    # macworp_web_dockerimage: ghcr.io/cubimedrub/macworp-web:<TAG>
+    # Local development images: `docker save -o backend.tar <name>:<tag>` on your machine, set the
+    # image name to <name>:<tag> and the file here; it is copied and loaded instead of pulled.
+    # macworp_backend_dockerimage_file: /path/to/backend.tar
+    # macworp_web_dockerimage_file: /path/to/web.tar
+    # macworp_caddy_dockerimage: caddy:2
+    # macworp_caddy_dockerimage_file: ~
+
+    # The worker is a native binary: `release` (default), `url` or `local` (file on this machine).
+    macworp_worker_source: release
+    # macworp_worker_url: https://example.org/macworp-worker-linux-x86_64
+    # macworp_worker_local_path: /path/to/target/release/macworp_worker
+
+    # --- Site ----------------------------------------------------------------------------------
+    macworp_domain: <PUBLIC_DOMAIN>          # e.g. macworp.example.org
+    # auto        automatic HTTPS with Let's Encrypt (ports 80 and 443 must be reachable)
+    # certificate HTTPS with your own certificate (set the two files below)
+    # http        plain HTTP only (internal network, or another proxy terminates TLS)
+    macworp_tls_mode: auto
+    # macworp_acme_email: <ADMIN_EMAIL>
+    # macworp_tls_cert_file: /path/to/fullchain.pem    # on this machine, copied to the server
+    # macworp_tls_key_file: /path/to/privkey.pem
+
+    # macworp_database_url: "postgresql://<USER>:<PASSWORD>@<DB_HOST>:5432/<DB_NAME>"
+
+    # --- Storage shared by the backend and all workers -------------------------------------------
+    macworp_storage_path: /opt/macworp/storage
+
+    # --- Backend options -----------------------------------------------------------------------
+    macworp_login_registration: false         # may visitors register themselves?
+    macworp_permit_local_workflows: admin-only   # no | admin-only | all (uploads run code on workers)
+    # macworp_backend_extra_config: |         # raw TOML appended to the backend configuration
+    #   [llm]
+    #   allow_user_llms = false
+
+    # --- Worker options ------------------------------------------------------------------------
+    macworp_worker_container_runtime: podman  # podman (rootless, recommended) | docker
+    macworp_worker_capacity: 1                # runs at the same time per worker
+    # macworp_worker_prepull_images:
+    #   - ghcr.io/cubimedrub/macworp-nextflow:<ENGINE_VERSION>
+
+  children:
+    server:
+      hosts:
+        <SERVER_HOST>:
+
+    # --- Optional: PostgreSQL container on a host (may be the server) --------------------------
+    # With the server host here the backend reaches it over the Docker network. On another host
+    # also publish the port: macworp_postgresql_bind: 0.0.0.0 (and restrict it with a firewall).
+    postgresql:
+      hosts:
+        <SERVER_HOST>:
+    # ... or use an existing database: remove the postgresql group above and set
+    # macworp_database_url under `all.vars` (encrypt it with ansible-vault, it holds a password).
+
+    # --- Optional: NFS storage -----------------------------------------------------------------
+    # nfs_server:
+    #   hosts:
+    #     <NFS_HOST>:
+    # nfs_client:
+    #   hosts:
+    #     <SERVER_HOST>:
+    #     <WORKER_HOST_1>:
+
+    worker:
+      hosts:
+        <WORKER_HOST_1>:
+        # <WORKER_HOST_2>:

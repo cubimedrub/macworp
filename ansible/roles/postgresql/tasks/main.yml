@@ -1,0 +1,43 @@
+---
+# PostgreSQL as a container with its data on the host. Optional: leave the `postgresql` group
+# empty and set `macworp_database_url` to use an existing database.
+
+- name: Create data directory
+  ansible.builtin.file:
+    path: "{{ macworp_base_dir }}/postgresql/data"
+    state: directory
+    # postgres image runs as uid 999
+    owner: "999"
+    group: "999"
+    mode: "0700"
+
+- name: Make the image available
+  ansible.builtin.include_role:
+    name: docker_image
+  vars:
+    docker_image_name: "{{ macworp_postgresql_dockerimage }}"
+    docker_image_file: "{{ macworp_postgresql_dockerimage_file }}"
+
+- name: Create Docker network
+  community.docker.docker_network:
+    name: "{{ macworp_docker_network }}"
+
+- name: Run PostgreSQL
+  community.docker.docker_container:
+    name: postgres
+    image: "{{ macworp_postgresql_dockerimage }}"
+    restart_policy: unless-stopped
+    networks:
+      - name: "{{ macworp_docker_network }}"
+    # Published only when the backend runs on another host (`macworp_postgresql_bind`, e.g.
+    # 0.0.0.0, and restrict the port with a firewall)
+    published_ports: "{{ [macworp_postgresql_bind ~ ':' ~ macworp_postgresql_port ~ ':5432'] if macworp_postgresql_bind | default('') != '' else [] }}"
+    env:
+      POSTGRES_USER: "{{ macworp_postgresql_user }}"
+      POSTGRES_DB: "{{ macworp_postgresql_database }}"
+      POSTGRES_PASSWORD: "{{ macworp_postgresql_password }}"
+    volumes:
+      - "{{ macworp_base_dir }}/postgresql/data:/var/lib/postgresql"
+    security_opts:
+      - no-new-privileges
+  no_log: true

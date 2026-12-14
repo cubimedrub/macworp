@@ -1,0 +1,113 @@
+---
+# Edge proxy container: the only MAcWorP container with published ports. One domain serves the
+# frontend (`web:80`) and the API (`backend:<port>` below /api).
+
+- name: Check required variables
+  ansible.builtin.assert:
+    that:
+      - macworp_domain is defined
+      - macworp_tls_mode in ['auto', 'certificate', 'http']
+      - macworp_tls_mode != 'certificate' or (macworp_tls_cert_file is not none and macworp_tls_key_file is not none)
+    fail_msg: >-
+      Set macworp_domain, a macworp_tls_mode of auto, certificate or http, and for `certificate`
+      macworp_tls_cert_file and macworp_tls_key_file
+    quiet: true
+
+- name: Create directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ macworp_base_dir }}/caddy", mode: "0755" }
+    - { path: "{{ macworp_base_dir }}/caddy/caddyfile", mode: "0755" }
+    - { path: "{{ macworp_base_dir }}/caddy/data", mode: "0700" }
+    - { path: "{{ macworp_base_dir }}/caddy/config", mode: "0700" }
+    - { path: "{{ macworp_base_dir }}/caddy/certs", mode: "0700" }
+
+- name: Copy the certificate and key
+  when: macworp_tls_mode == 'certificate'
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ macworp_base_dir }}/caddy/certs/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop:
+    - { src: "{{ macworp_tls_cert_file }}", name: cert.pem }
+    - { src: "{{ macworp_tls_key_file }}", name: key.pem }
+  notify: Recreate Caddy
+  no_log: true
+
+- name: Create Docker network
+  community.docker.docker_network:
+    name: "{{ macworp_docker_network }}"
+
+- name: Make the image available
+  ansible.builtin.include_role:
+    name: docker_image
+  vars:
+    docker_image_name: "{{ macworp_caddy_dockerimage }}"
+    docker_image_file: "{{ macworp_caddy_dockerimage_file }}"
+
+# Render to a side file and validate it in a throwaway container before it replaces the live one
+- name: Render the Caddyfile
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: "{{ macworp_base_dir }}/caddy/caddyfile/Caddyfile.new"
+    owner: root
+    group: root
+    mode: "0644"
+  changed_when: false
+
+- name: Validate the Caddyfile
+  community.docker.docker_container:
+    name: macworp-caddy-validate
+    image: "{{ macworp_caddy_dockerimage }}"
+    command: [caddy, validate, --config, /etc/caddy/Caddyfile.new, --adapter, caddyfile]
+    detach: false
+    auto_remove: true
+    volumes:
+      - "{{ macworp_base_dir }}/caddy/caddyfile:/etc/caddy:ro"
+      - "{{ macworp_base_dir }}/caddy/certs:/certs:ro"
+  changed_when: false
+
+- name: Install the Caddyfile
+  ansible.builtin.copy:
+    src: "{{ macworp_base_dir }}/caddy/caddyfile/Caddyfile.new"
+    dest: "{{ macworp_base_dir }}/caddy/caddyfile/Caddyfile"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recreate Caddy
+
+- name: Apply pending changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Run Caddy
+  community.docker.docker_container:
+    name: caddy
+    image: "{{ macworp_caddy_dockerimage }}"
+    restart_policy: unless-stopped
+    cap_drop: [ALL]
+    capabilities: [NET_BIND_SERVICE]
+    security_opts:
+      - no-new-privileges
+    published_ports: >-
+      {{ ['80:80'] + ([] if macworp_tls_mode == 'http' else ['443:443', '443:443/udp']) }}
+    networks:
+      - name: "{{ macworp_docker_network }}"
+    volumes:
+      - "{{ macworp_base_dir }}/caddy/caddyfile:/etc/caddy:ro"
+      - "{{ macworp_base_dir }}/caddy/config:/config"
+      - "{{ macworp_base_dir }}/caddy/data:/data"
+      - "{{ macworp_base_dir }}/caddy/certs:/certs:ro"
+
+- name: Remove dangling images
+  community.docker.docker_prune:
+    images: true
+    images_filters:
+      dangling: true

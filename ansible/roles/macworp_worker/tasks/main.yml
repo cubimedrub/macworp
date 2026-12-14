@@ -1,0 +1,155 @@
+---
+# Native worker: binary in /opt/macworp/worker/bin, systemd unit as the unprivileged user.
+
+- name: Check required variables
+  ansible.builtin.assert:
+    that:
+      - macworp_domain is defined
+      - macworp_worker_source in ['release', 'url', 'local']
+      - macworp_worker_source != 'url' or macworp_worker_url is not none
+      - macworp_worker_source != 'local' or macworp_worker_local_path is not none
+      - macworp_worker_container_runtime in ['podman', 'docker']
+    fail_msg: "Set macworp_domain and the variables of the chosen macworp_worker_source"
+    quiet: true
+
+- name: Create directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ macworp_base_dir }}/worker", owner: root, group: root, mode: "0755" }
+    - { path: "{{ macworp_base_dir }}/worker/bin", owner: root, group: root, mode: "0755" }
+    - { path: "{{ macworp_base_dir }}/worker/state", owner: "{{ macworp_user }}", group: "{{ macworp_group }}", mode: "0750" }
+
+- name: Detect the CPU architecture
+  ansible.builtin.set_fact:
+    macworp_worker_suffix: "{{ 'linux-arm64' if ansible_facts['architecture'] in ['aarch64', 'arm64'] else 'linux-x86_64' }}"
+
+- name: Resolve the release
+  when: macworp_worker_source == 'release'
+  block:
+    - name: Ask GitHub for the newest stable release
+      when: macworp_version == 'latest'
+      ansible.builtin.uri:
+        url: "https://api.github.com/repos/{{ macworp_release_repository }}/releases/latest"
+        return_content: true
+      register: macworp_latest_release
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Set the release tag
+      ansible.builtin.set_fact:
+        macworp_release_tag: "{{ macworp_latest_release.json.tag_name if macworp_version == 'latest' else 'v' ~ (macworp_version | regex_replace('^v', '')) }}"
+
+    - name: Set the release download URLs
+      ansible.builtin.set_fact:
+        macworp_worker_asset: "macworp-worker-{{ macworp_release_tag | regex_replace('^v', '') }}-{{ macworp_worker_suffix }}"
+        macworp_release_url: "https://github.com/{{ macworp_release_repository }}/releases/download/{{ macworp_release_tag }}"
+
+    - name: Download the checksums
+      ansible.builtin.uri:
+        url: "{{ macworp_release_url }}/SHA256SUMS"
+        return_content: true
+      register: macworp_checksums
+
+    - name: Pick the checksum of the worker binary
+      ansible.builtin.set_fact:
+        macworp_checksum: >-
+          {{ macworp_checksums.content
+             | regex_search('([0-9a-f]{64})\s+\*?' ~ macworp_worker_asset ~ '\s*$', '\1', multiline=True)
+             | first }}
+
+    - name: Download the worker binary
+      ansible.builtin.get_url:
+        url: "{{ macworp_release_url }}/{{ macworp_worker_asset }}"
+        dest: "{{ macworp_base_dir }}/worker/bin/macworp_worker.download"
+        checksum: "sha256:{{ macworp_checksum }}"
+        owner: root
+        group: root
+        mode: "0755"
+      register: macworp_worker_download
+
+- name: Download the worker binary from the URL
+  when: macworp_worker_source == 'url'
+  ansible.builtin.get_url:
+    url: "{{ macworp_worker_url }}"
+    dest: "{{ macworp_base_dir }}/worker/bin/macworp_worker.download"
+    force: true
+    owner: root
+    group: root
+    mode: "0755"
+  register: macworp_worker_download
+
+- name: Copy the local worker binary
+  when: macworp_worker_source == 'local'
+  ansible.builtin.copy:
+    src: "{{ macworp_worker_local_path }}"
+    dest: "{{ macworp_base_dir }}/worker/bin/macworp_worker.download"
+    owner: root
+    group: root
+    mode: "0755"
+  register: macworp_worker_download
+
+- name: Install the worker binary
+  ansible.builtin.copy:
+    src: "{{ macworp_base_dir }}/worker/bin/macworp_worker.download"
+    dest: "{{ macworp_base_dir }}/worker/bin/macworp_worker"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart worker
+
+- name: Store the worker password
+  ansible.builtin.copy:
+    content: "{{ macworp_worker_password }}"
+    dest: "{{ macworp_base_dir }}/worker/worker.password"
+    owner: "{{ macworp_user }}"
+    group: "{{ macworp_group }}"
+    mode: "0600"
+  notify: Restart worker
+  no_log: true
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: macworp-worker.service.j2
+    dest: /etc/systemd/system/macworp-worker.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart worker
+
+- name: Apply pending changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Check the container runtime and the storage
+  ansible.builtin.command:
+    cmd: "{{ macworp_base_dir }}/worker/bin/macworp_worker doctor"
+  become: true
+  become_user: "{{ macworp_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ macworp_uid }}"
+    MACWORP_CONTAINER_RUNTIME: "{{ macworp_worker_container_runtime }}"
+  changed_when: false
+
+- name: Pull engine images
+  when: macworp_worker_prepull_images | length > 0
+  become: true
+  become_user: "{{ macworp_user }}"
+  ansible.builtin.command:
+    cmd: "{{ macworp_worker_container_runtime }} pull {{ item }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ macworp_uid }}"
+  loop: "{{ macworp_worker_prepull_images }}"
+  changed_when: true
+
+- name: Start the worker
+  ansible.builtin.systemd_service:
+    name: macworp-worker
+    daemon_reload: true
+    enabled: true
+    state: started

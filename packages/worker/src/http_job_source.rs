@@ -18,7 +18,7 @@ use macworp_core::{
     responses::{
         StorageProbe, WorkerAnnounceResponse, WorkerClaimResponse, WorkerHeartbeatResponse,
     },
-    routing::{IsRouting, WorkerRouting},
+    routing::{API_PREFIX, IsRouting, WorkerRouting},
     runtime_status::RuntimeProbe,
     workflow_configuration::{container_runtimes::EngineRuntimes, engine::Engine},
 };
@@ -65,7 +65,8 @@ impl HttpJobSource {
     /// Creates the source.
     ///
     /// # Arguments
-    /// * `base_url` - backend root, e.g. `https://macworp.example.org`
+    /// * `base_url` - backend address without the API path, e.g. `https://macworp.example.org`; the
+    ///   `/api` prefix is added here
     /// * `storage_path` - absolute mount point of the shared storage on this machine
     /// * `username` - worker credential
     /// * `password` - worker credential
@@ -118,8 +119,9 @@ impl HttpJobSource {
             None => path.to_string(),
         };
         format!(
-            "{}{}{}",
+            "{}{}{}{}",
             self.base_url,
+            API_PREFIX,
             WorkerRouting::controller_path(),
             path
         )
@@ -505,9 +507,9 @@ mod tests {
             StatusCode::NO_CONTENT
         }
         let router = Router::new()
-            .route("/worker/claim", post(claim))
-            .route("/worker/heartbeat/7", post(heartbeat))
-            .route("/worker/finish/7", post(finish))
+            .route("/api/worker/claim", post(claim))
+            .route("/api/worker/heartbeat/7", post(heartbeat))
+            .route("/api/worker/finish/7", post(finish))
             .with_state(seen.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -622,7 +624,7 @@ mod tests {
                 storage: None,
             })
         }
-        let router = Router::new().route("/worker/announce", post(announce));
+        let router = Router::new().route("/api/worker/announce", post(announce));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -679,8 +681,8 @@ mod tests {
             StatusCode::NO_CONTENT
         }
         let router = Router::new()
-            .route("/worker/announce", post(announce))
-            .route("/worker/claim", post(claim))
+            .route("/api/worker/announce", post(announce))
+            .route("/api/worker/claim", post(claim))
             .with_state(state);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());

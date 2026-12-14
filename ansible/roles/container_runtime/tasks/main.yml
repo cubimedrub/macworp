@@ -1,0 +1,59 @@
+---
+# Container runtime for the native worker. Podman runs rootless as the MAcWorP user; Docker is
+# the alternative (its group is root-equivalent).
+
+- name: Install Podman
+  when: macworp_worker_container_runtime == 'podman'
+  ansible.builtin.apt:
+    name: [podman, uidmap, slirp4netns, fuse-overlayfs, dbus-user-session]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Allocate subordinate ids for rootless containers
+  when: macworp_worker_container_runtime == 'podman'
+  ansible.builtin.lineinfile:
+    path: "{{ item }}"
+    regexp: '^{{ macworp_user }}:'
+    line: "{{ macworp_user }}:100000:65536"
+    create: true
+    mode: "0644"
+  loop: [/etc/subuid, /etc/subgid]
+
+- name: Keep the user's systemd instance running without a login
+  when: macworp_worker_container_runtime == 'podman'
+  ansible.builtin.command:
+    cmd: "loginctl enable-linger {{ macworp_user }}"
+    creates: "/var/lib/systemd/linger/{{ macworp_user }}"
+
+- name: Wait for the user's runtime directory
+  when: macworp_worker_container_runtime == 'podman'
+  ansible.builtin.wait_for:
+    path: "/run/user/{{ macworp_uid }}"
+    timeout: 30
+
+# The engines start their tool containers through this socket (rootless: user-scoped, never root)
+- name: Enable the user's Podman socket
+  when: macworp_worker_container_runtime == 'podman'
+  become: true
+  become_user: "{{ macworp_user }}"
+  ansible.builtin.systemd_service:
+    name: podman.socket
+    scope: user
+    enabled: true
+    state: started
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ macworp_uid }}"
+
+- name: Use Docker
+  when: macworp_worker_container_runtime == 'docker'
+  block:
+    - name: Install Docker
+      ansible.builtin.include_role:
+        name: docker
+
+    - name: Add the worker user to the docker group
+      ansible.builtin.user:
+        name: "{{ macworp_user }}"
+        groups: docker
+        append: true

@@ -93,7 +93,7 @@ impl WorkerConfiguration {
 /// Not needed by the embedded desktop worker, which reads the database directly.
 #[derive(Debug, Clone, Default, Args)]
 pub struct RemoteWorkerConfiguration {
-    /// Backend base URL, e.g. https://macworp.example.org
+    /// Backend address without the API path (added by the worker), e.g. https://macworp.example.org
     #[arg(long, env = "MACWORP_BACKEND_URL")]
     pub backend_url: Option<String>,
     /// Username of the worker credential configured in the backend

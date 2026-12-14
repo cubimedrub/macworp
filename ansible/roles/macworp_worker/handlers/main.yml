@@ -1,0 +1,6 @@
+---
+- name: Restart worker
+  ansible.builtin.systemd_service:
+    name: macworp-worker
+    daemon_reload: true
+    state: restarted

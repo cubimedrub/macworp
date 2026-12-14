@@ -1,0 +1,107 @@
+---
+# Defaults shared by all MAcWorP roles. Every role that needs them lists this role in its
+# `meta/main.yml` dependencies; override any of them in the inventory.
+
+# --- Versions and images ---------------------------------------------------------------------
+# `latest` follows the newest stable release. A release such as 1.2.3 is the image tag `1.2.3`
+# and the worker binary of the GitHub release `v1.2.3`.
+macworp_version: latest
+macworp_image_registry: ghcr.io/cubimedrub
+# Image of each container. Use another name/tag, or a tarball on the controller
+# (`docker save`) in `*_dockerimage_file` to distribute a locally built image; ~ pulls from the registry.
+macworp_backend_dockerimage: "{{ macworp_image_registry }}/macworp-backend:{{ macworp_version }}"
+macworp_backend_dockerimage_file: ~
+macworp_web_dockerimage: "{{ macworp_image_registry }}/macworp-web:{{ macworp_version }}"
+macworp_web_dockerimage_file: ~
+macworp_caddy_dockerimage: caddy:2
+macworp_caddy_dockerimage_file: ~
+macworp_postgresql_dockerimage: postgres:18
+macworp_postgresql_dockerimage_file: ~
+
+# --- Layout ----------------------------------------------------------------------------------
+macworp_base_dir: /opt/macworp
+# Unprivileged user the backend container and the worker run as. The numeric ids must be the
+# same on every host that mounts the storage (NFS maps files by id).
+macworp_user: macworp
+macworp_group: macworp
+macworp_uid: 10001
+macworp_gid: 10001
+# Shared storage root: the backend writes below it, workers mount it at the same path.
+macworp_storage_path: "{{ macworp_base_dir }}/storage"
+macworp_docker_network: macworp
+
+# --- Secrets ---------------------------------------------------------------------------------
+# Generated once and kept on the controller below `.generated/` (git-ignored). Set them in the
+# inventory (ansible-vault) to choose your own.
+macworp_generated_dir: "{{ playbook_dir }}/.generated"
+macworp_secret: "{{ lookup('ansible.builtin.password', macworp_generated_dir ~ '/secret length=64 chars=ascii_letters,digits') }}"
+macworp_worker_username: worker
+macworp_worker_password: "{{ lookup('ansible.builtin.password', macworp_generated_dir ~ '/worker_password length=40 chars=ascii_letters,digits') }}"
+
+# --- Database --------------------------------------------------------------------------------
+macworp_postgresql_user: macworp
+macworp_postgresql_database: macworp
+macworp_postgresql_password: "{{ lookup('ansible.builtin.password', macworp_generated_dir ~ '/postgresql_password length=32 chars=ascii_letters,digits') }}"
+# Address the backend uses for Postgres from the `postgresql` group: `postgres` (container name
+# on the shared Docker network) when both run on one host, else the address of that host.
+macworp_postgresql_host: >-
+  {{ 'postgres' if (groups['postgresql'] | default([]) | first | default('')) in (groups['server'] | default([]))
+     else hostvars[groups['postgresql'] | first].ansible_host | default(groups['postgresql'] | first) }}
+macworp_postgresql_port: 5432
+# Used instead of the Postgres role: full connection URL of an existing database (~ = use the role).
+macworp_database_url: ~
+
+# --- NFS (optional `nfs` role) ---------------------------------------------------------------
+# Address of the export host and the clients allowed to mount it (hostnames, addresses or CIDR).
+macworp_nfs_server: "{{ hostvars[groups['nfs_server'] | first].ansible_host | default(groups['nfs_server'] | first) }}"
+# Defaults to the inventory names of the `nfs_client` hosts, which the server must resolve;
+# otherwise list addresses or a CIDR (e.g. 10.0.0.0/24).
+macworp_nfs_clients: "{{ groups['nfs_client'] | default([]) }}"
+
+# --- Backend ---------------------------------------------------------------------------------
+# Port inside the Docker network; the edge Caddy proxies `/api/*` to `backend:<port>`.
+macworp_backend_port: 8080
+# Whether visitors may register themselves with the local login provider.
+macworp_login_registration: false
+# Who may create local workflows (uploads run code on the workers): no, admin-only or all.
+macworp_permit_local_workflows: admin-only
+# Raw TOML appended to the generated backend configuration (e.g. an `[llm]` section).
+macworp_backend_extra_config: ""
+
+# --- Edge proxy (Caddy) ----------------------------------------------------------------------
+# Public name of the installation (required): DNS name for `auto`/`certificate`, name or IP for `http`.
+# macworp_domain: macworp.example.org
+# How the edge serves the site:
+#   auto        automatic HTTPS (Let's Encrypt), HTTP redirects to HTTPS
+#   certificate HTTPS with your own certificate (`macworp_tls_cert_file`, `macworp_tls_key_file`
+#               on the controller, copied to the host), HTTP redirects to HTTPS
+#   http        plain HTTP only, no HSTS (internal networks, or behind another TLS terminator)
+macworp_tls_mode: auto
+macworp_tls_cert_file: ~
+macworp_tls_key_file: ~
+# Contact address for the ACME account (`auto`), optional.
+macworp_acme_email: ""
+# Content-Security-Policy of the web frontend pages (responses of /api keep the policy the
+# backend sets, e.g. the sandbox policy of result previews). Check it against the built app
+# after a frontend update and loosen only what the browser console reports.
+macworp_content_security_policy: >-
+  default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline';
+  img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self';
+  object-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+# --- Worker (native, systemd) ----------------------------------------------------------------
+# Where the worker binary comes from: `release` (GitHub release `macworp_version`, `latest` =
+# newest stable, checksum verified), `url` (`macworp_worker_url`) or `local` (file on the
+# controller, `macworp_worker_local_path`, e.g. a development build).
+macworp_worker_source: release
+macworp_worker_url: ~
+macworp_worker_local_path: ~
+macworp_release_repository: cubimedrub/macworp
+# Public address of the backend (the worker adds the `/api` prefix itself)
+macworp_worker_backend_url: "{{ 'http' if macworp_tls_mode == 'http' else 'https' }}://{{ macworp_domain }}"
+# podman (rootless, recommended) or docker (the worker user joins the `docker` group, which is
+# root-equivalent on that host).
+macworp_worker_container_runtime: podman
+macworp_worker_capacity: 1
+# Engine images to pull before the first run (e.g. ghcr.io/cubimedrub/macworp-nextflow:25.04.6).
+macworp_worker_prepull_images: []

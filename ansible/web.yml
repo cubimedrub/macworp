@@ -1,0 +1,45 @@
+---
+# Server side: Postgres (optional), NFS (optional), backend, web frontend and the edge Caddy.
+#   ansible-playbook -i inventory/<env>.yml web.yml
+# Run a subset with tags: common, docker, nfs, postgresql, backend, web, caddy.
+- name: Common
+  hosts: server:postgresql:nfs_server:nfs_client
+  become: true
+  roles: [common]
+  tags: [common]
+
+- name: Docker
+  hosts: server:postgresql
+  become: true
+  roles: [docker]
+  tags: [docker]
+
+- name: Shared storage
+  hosts: nfs_server:nfs_client
+  become: true
+  roles: [nfs]
+  tags: [nfs]
+
+- name: PostgreSQL
+  hosts: postgresql
+  become: true
+  roles: [postgresql]
+  tags: [postgresql]
+
+- name: Backend
+  hosts: server
+  become: true
+  roles: [macworp_backend]
+  tags: [backend]
+
+- name: Web frontend
+  hosts: server
+  become: true
+  roles: [macworp_web]
+  tags: [web]
+
+- name: Edge proxy
+  hosts: server
+  become: true
+  roles: [caddy]
+  tags: [caddy]

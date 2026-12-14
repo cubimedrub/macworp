@@ -1,0 +1,64 @@
+# Managed by Ansible (role caddy), changes are overwritten.
+{% if macworp_tls_mode == 'http' or macworp_acme_email %}
+{
+{% if macworp_tls_mode == 'http' %}
+	auto_https off
+{% endif %}
+{% if macworp_acme_email %}
+	email {{ macworp_acme_email }}
+{% endif %}
+}
+
+{% endif %}
+
+# Headers for every response. `?` sets a header only if the upstream did not (the backend sends its
+# own Content-Security-Policy for result previews), `defer` evaluates them after the upstream
+# response was copied, so proxied responses and errors are covered.
+(common_headers) {
+	header {
+		-Server
+		-Via
+{% if macworp_tls_mode != 'http' %}
+		?Strict-Transport-Security "max-age=31536000; includeSubDomains"
+{% endif %}
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "SAMEORIGIN"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?Permissions-Policy "geolocation=(), midi=(), notifications=(), push=(), sync-xhr=(), microphone=(), camera=(), magnetometer=(), gyroscope=(), payment=()"
+		?Cross-Origin-Opener-Policy "same-origin"
+		?X-Permitted-Cross-Domain-Policies "none"
+		defer
+	}
+}
+
+{% if macworp_tls_mode == 'http' %}
+http://{{ macworp_domain }} {
+{% else %}
+{{ macworp_domain }} {
+{% endif %}
+{% if macworp_tls_mode == 'certificate' %}
+	tls /certs/cert.pem /certs/key.pem
+{% endif %}
+	import common_headers
+	encode zstd gzip
+
+	# API and worker protocol, the backend serves everything below /api
+	handle /api/* {
+		header {
+			?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+			?Cache-Control "no-store"
+			defer
+		}
+		reverse_proxy backend:{{ macworp_backend_port }}
+	}
+
+	# Web frontend pages and files
+	handle {
+		header {
+			?Content-Security-Policy "{{ macworp_content_security_policy | trim }}"
+			?Cache-Control "no-cache"
+			defer
+		}
+		reverse_proxy web:80
+	}
+}

@@ -1,3 +1,8 @@
+/// Path every API route is served below, by the backend and for every client (`<origin>/api`).
+/// Frontend pages and API routes share path names (`/groups`, `/hub`, ...), so a reverse proxy
+/// needs this prefix to tell them apart on one domain.
+pub const API_PREFIX: &str = "/api";
+
 pub trait IsRouting {
     const CONTROLLER_PATH: &str;
 

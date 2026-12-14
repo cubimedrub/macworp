@@ -1,0 +1,20 @@
+# Managed by Ansible (role macworp_backend), changes are overwritten.
+interface = "0.0.0.0"
+port = {{ macworp_backend_port }}
+database_url = "{{ macworp_effective_database_url }}"
+secret = "{{ macworp_secret }}"
+storage_path = "{{ macworp_storage_path }}"
+permit_local_workflows = "{{ macworp_permit_local_workflows }}"
+
+[worker]
+username = "{{ macworp_worker_username }}"
+password = "{{ macworp_worker_password_hash }}"
+
+[[login_providers]]
+
+[login_providers.Local]
+registration = {{ macworp_login_registration | bool | lower }}
+{% if macworp_backend_extra_config %}
+
+{{ macworp_backend_extra_config }}
+{% endif %}

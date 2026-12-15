@@ -57,10 +57,14 @@ jobs:
             package_type: appimage
             suffix: linux-arm64
             extension: AppImage
-          - os: macos-15
+          # The arm64 DMG is cross-compiled on an Intel runner: GitHub's macOS arm64 runners are often
+          # short on capacity and a job that gets none is cancelled after 15 minutes (the Intel pool is
+          # separate). rustc and the Xcode SDK cross-compile between the two Apple architectures natively.
+          - os: macos-15-intel
             package_type: dmg
             suffix: macos-arm64
             extension: dmg
+            target: aarch64-apple-darwin
           - os: windows-2025
             package_type: nsis
             suffix: windows-x86_64
@@ -73,6 +77,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          # Only the cross-compiled build (empty otherwise) needs a second standard library
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
       - name: Desktop build dependencies
         if: runner.os == 'Linux'
@@ -97,7 +104,7 @@ jobs:
         env:
           # linuxdeploy is itself an AppImage and runners have no FUSE
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: dx bundle --release --desktop --package-types ${{ matrix.package_type }} --out-dir "$GITHUB_WORKSPACE/dist"
+        run: dx bundle --release --desktop ${{ matrix.target && format('--target {0}', matrix.target) || '' }} --package-types ${{ matrix.package_type }} --out-dir "$GITHUB_WORKSPACE/dist"
       # The bundled WebKitGTK is built for Ubuntu: it looks for its helper programs (WebKitNetworkProcess)
       # under /usr/lib/<triplet>/webkit2gtk-4.1, which other distributions do not have, and the AppImage
       # does not ship them (Fedora: "Failed to spawn child process WebKitNetworkProcess"). So the
@@ -146,6 +153,22 @@ jobs:
           ls -la "$app"
           zip_path="$GITHUB_WORKSPACE/dist/macworp-desktop-${{ needs.version.outputs.version }}-${{ matrix.suffix }}-portable.zip"
           pwsh -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$app")\\*' -DestinationPath '$(cygpath -w "$zip_path")'"
+      # A cross-compiled build must not silently ship the runner's own architecture
+      - name: Check the architecture of the macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -eu
+          dmg=$(find dist -maxdepth 1 -type f -name '*.dmg')
+          mount_point=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount_point" "$dmg" >/dev/null
+          description=$(file "$mount_point"/*.app/Contents/MacOS/macworp_desktop)
+          hdiutil detach "$mount_point" >/dev/null
+          echo "$description"
+          case "${{ matrix.target }}" in
+            aarch64-*) echo "$description" | grep -q arm64 ;;
+            x86_64-*) echo "$description" | grep -q x86_64 ;;
+          esac
       - name: Name the installer
         shell: bash
         run: |
